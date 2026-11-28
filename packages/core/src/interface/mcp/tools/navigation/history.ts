@@ -1,12 +1,4 @@
-/**
- * @module interface/mcp/tools/navigation/history — `go_back` / `go_forward` that settle on a page
- * restored from the back/forward cache (D59). Patchright 1.63 never reports `load` or
- * `domcontentloaded` for a restored page with an out-of-process frame, so `goBack({ waitUntil:
- * 'load' })` ran until its timeout although the page was back at once (measured: 8 s timeouts for
- * `load` and `domcontentloaded`, 13–18 ms for `commit`). The step therefore waits for the commit
- * only, then for the asked state: the driver's own event, or the document's `readyState` reaching
- * it (a restored document is `complete` already), whichever comes first, within the same timeout.
- */
+/** @module interface/mcp/tools/navigation/history — `go_back` / `go_forward` that settle on a page restored from the back/forward cache (D59). Patchright 1.63 never reports `load` or `domcontentloaded` for a restored page with an out-of-process frame, so `goBack({ waitUntil: 'load' })` ran until its timeout although the page was back at once (measured: 8 s timeouts for `load` and `domcontentloaded`, 13–18 ms for `commit`). The step therefore waits for the commit only, then for the asked state: the driver's own event, or the document's `readyState` reaching it (a restored document is `complete` already), whichever comes first, within the same timeout. */
 
 import type { WaitUntil } from '@browserhive/contracts/tools';
 import type { Page, Response } from '../../../../ports/page-types.ts';
