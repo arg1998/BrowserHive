@@ -97,6 +97,7 @@ export function wireTemplateHealth(input: TemplateHealthWiring): TemplateHealthP
     clock,
     random: input.random ?? Math.random,
     logger,
+    probeFloorMs: (site) => input.packs?.probeFloorMs?.(site.packId) ?? null,
   });
   const prelaunch = new PrelaunchCheck({ repos, health, clock });
   const relogin = new TemplateReloginService({
