@@ -195,6 +195,8 @@ function recordedVersion(repo) {
 
 /** A published index older than this may be a replayed old copy (14 days of life + a day). */
 const STALE_MS = 15 * DAY_MS;
+/** The most an owner's `index_jump` follows past the known floor (D89, verification #99 Low). */
+const INDEX_JUMP_MAX = 1000;
 
 /**
  * @typedef {{ keysBytes: Buffer, keys: KeysDoc, index: IndexDoc, signedBy: string,
@@ -477,6 +479,13 @@ function signCommand(flags, repo) {
         if (live > floor && flags['allow-jump'] !== true) {
           refuse(
             `the published index.json is version ${live}, above version ${floor}, the highest registry/state.json or GitHub's last signature knows: if ${live} is genuine, record it in registry/state.json, or run the website workflow with index_jump`,
+          );
+        }
+        // Even with index_jump, at most INDEX_JUMP_MAX past the floor (D89): an install whose
+        // stored floor is below CI's still accepts the next index inside its fast-forward bound.
+        if (live > floor + INDEX_JUMP_MAX) {
+          refuse(
+            `the published index.json is version ${live}, more than ${INDEX_JUMP_MAX} above version ${floor}, the highest registry/state.json or GitHub's last signature knows; index_jump follows at most ${INDEX_JUMP_MAX}: record the genuine version in registry/state.json first`,
           );
         }
         if (live + 1 > floor + INDEX_FAST_FORWARD - 1) {

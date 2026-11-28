@@ -1,4 +1,4 @@
-/** @module scripts/registry/last-signed.test — `registry-last-signed.mjs` (verification #99 N1, N4): only an artefact of this repository's own `website.yml` or `registry-resign.yml` run on `main` (push, schedule or dispatch, succeeded) counts, never a pull request's (a fork's `main` included), results are paged; the zip is unpacked as regular files only (no symlink, no `..`), and the command line against a fake GitHub API. */
+/** @module scripts/registry/last-signed.test — `registry-last-signed.mjs` (verification #99 N1, N4): only an artefact of this repository's own `website.yml` or `registry-resign.yml` run on `main` (push, schedule or dispatch, succeeded, its commit on the branch, not a tag named `main`) counts, never a pull request's (a fork's `main` included), results are paged; the zip is unpacked as regular files only (no symlink, no `..`), and the command line against a fake GitHub API. */
 
 import { afterAll, describe, expect, it } from 'bun:test';
 import { existsSync, mkdtempSync, readFileSync, rmSync } from 'node:fs';
@@ -8,6 +8,9 @@ import { zipSync } from 'fflate';
 import { findLastSigned, unzipRegular } from '../registry-last-signed.mjs';
 
 const REPO = 'owner/project';
+const TIP = 'a'.repeat(40);
+const ON_MAIN = 'b'.repeat(40);
+const OFF_MAIN = 'c'.repeat(40);
 const SCRIPT = resolve(import.meta.dir, '..', 'registry-last-signed.mjs');
 const dirs: string[] = [];
 afterAll(() => {
@@ -24,6 +27,7 @@ interface Run {
   event: string;
   path: string;
   head_branch: string;
+  head_sha: string;
   conclusion: string;
   head_repository: { full_name: string };
   repository: { full_name: string };
@@ -35,6 +39,7 @@ function run(id: number, extra: Partial<Run> = {}): Run {
     event: 'push',
     path: '.github/workflows/website.yml',
     head_branch: 'main',
+    head_sha: ON_MAIN,
     conclusion: 'success',
     head_repository: { full_name: REPO },
     repository: { full_name: REPO },
@@ -63,6 +68,11 @@ function fakeApi(artifacts: ReturnType<typeof artifact>[], runs: Run[]) {
     const page = Number(/[?&]page=(\d+)/.exec(path)?.[1] ?? 1);
     if (path.includes('/actions/artifacts?'))
       return { artifacts: artifacts.slice((page - 1) * 100, page * 100) };
+    if (path.endsWith('/git/ref/heads/main'))
+      return { ref: 'refs/heads/main', object: { sha: TIP } };
+    const compare = /\/compare\/([0-9a-f]{40})\.\.\.([0-9a-f]{40})$/.exec(path);
+    if (compare !== null)
+      return { status: compare[1] === ON_MAIN && compare[2] === TIP ? 'ahead' : 'diverged' };
     const id = Number(/runs\/(\d+)/.exec(path)?.[1]);
     return runs.find((r) => r.id === id) ?? {};
   };
@@ -105,6 +115,23 @@ describe('findLastSigned', () => {
     );
     expect((await findLastSigned(api, REPO))?.id).toBe(20);
     expect(calls.filter((c) => c.includes('artifacts?')).length).toBe(2);
+  });
+
+  it('skips a run on a tag named main: its commit is not on the branch (D89)', async () => {
+    const { api, calls } = fakeApi(
+      [artifact(40, 400, 1), artifact(41, 401, 2), artifact(42, 402, 3)],
+      [
+        run(400),
+        run(401, { event: 'workflow_dispatch', head_sha: OFF_MAIN }),
+        run(402, {
+          event: 'schedule',
+          path: '.github/workflows/registry-resign.yml@refs/tags/main',
+        }),
+      ],
+    );
+    expect((await findLastSigned(api, REPO))?.id).toBe(40);
+    expect(calls).toContain(`/repos/${REPO}/compare/${OFF_MAIN}...${TIP}`);
+    expect(calls.filter((c) => c.includes('/git/ref/')).length).toBe(1);
   });
 
   it('finds none when no run qualifies', async () => {
@@ -154,6 +181,10 @@ describe('registry-last-signed.mjs against a fake GitHub API', () => {
         }
         if (url.pathname.endsWith('/runs/60')) return Response.json(run(60));
         if (url.pathname.endsWith('/runs/50')) return Response.json(run(50));
+        if (url.pathname.endsWith('/git/ref/heads/main'))
+          return Response.json({ ref: 'refs/heads/main', object: { sha: TIP } });
+        if (url.pathname.endsWith(`/compare/${ON_MAIN}...${TIP}`))
+          return Response.json({ status: 'ahead' });
         if (url.pathname.endsWith('/artifacts/6/zip')) return new Response(zip);
         return new Response('no', { status: 404 });
       },

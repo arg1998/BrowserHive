@@ -521,6 +521,28 @@ describe('verification #99: bounded steps, placeholder roots, regular files', ()
   );
 
   it(
+    'index_jump follows at most 1000 past the known floor (D89)',
+    async () => {
+      const far = doctored('jumped-far', join(work, 'signed-3'), (i) => {
+        i['version'] = 3 + 1001;
+      });
+      const last = ['--last-signed', join(work, 'signed-3')];
+      const refused = signed(join(work, 'jump-far-refused'), far, [...last, '--allow-jump']);
+      expect(refused.code).toBe(1);
+      expect(refused.out).toContain('at most 1000');
+      const edge = doctored('jumped-edge', join(work, 'signed-3'), (i) => {
+        i['version'] = 3 + 1000;
+      });
+      const allowed = signed(join(work, 'jump-edge-allowed'), edge, [...last, '--allow-jump']);
+      expect(allowed.code).toBe(0);
+      expect((await verify(join(work, 'jump-edge-allowed'), root)).index?.value.version).toBe(
+        1004,
+      );
+    },
+    T,
+  );
+
+  it(
     'before the key ceremony a docs deploy ships no registry and succeeds',
     () => {
       const nothing = join(work, 'ceremony-nothing');
