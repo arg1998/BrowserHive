@@ -1639,7 +1639,7 @@ Tool-surface codes go in `packages/contracts/src/errors/codes-session.ts` (`URL_
 | `SITE_PACKS_STALE` | — | boot | never | `{index_version, expired_at, clock_skew_ms?}` (degradation record, warn) | | T4b |
 | `SITE_PACKS_FETCH_FAILED` | — | boot | backoff | `{failures, last_error}` (degradation record, warn) | | T4b |
 | `SITE_PACK_NOT_LISTED` | 409 | domain | never | `{pack_id, version}` | REST and CLI (Download & review of a version the verified index does not list as usable) | T4b |
-| `SITE_PACK_DOWNLOAD_FAILED` | 502 | domain | backoff | `{pack_id, version, reason, detail}` | REST and CLI (not fetched, or not the file the index lists) | T4b |
+| `SITE_PACK_DOWNLOAD_FAILED` | 502 | domain | backoff (`network`); `never` per instance for `verification` (D88) | `{pack_id, version, reason, detail, failure, failure_text}` | REST and CLI (`failure: network`: not fetched; `failure: verification`: not the file the index lists, which never changes and is not fetched again) | T4b |
 | `SITE_PACKS_REGISTRY_UNAVAILABLE` | 409 | domain | after_operator | `{reason, reason_text}` (`packs_off`, `update_check_off`, `no_trust_root`, `no_index`, `stale`) | REST and CLI | T4b |
 | `TEMPLATE_SITE_SIGNED_OUT`, `SESSION_RESOURCE_LIMIT`, `TEMPLATE_STATE_COPY`, `SITE_GUARD_WARNED`, `SITE_PACED`, `SITE_WRITE_HELD` | — | warning | — | `{session_id, message, details}` (SessionWarning, shown to operators; messages follow §5) | | T2, T1b, T1b, T3a, T3b, T3a |
 

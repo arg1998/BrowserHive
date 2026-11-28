@@ -110,6 +110,9 @@ describe('Download & review, Apply, Revert', () => {
       const before = kit.registry.get(PACK);
       await expect(kit.client.download(PACK, 2, 'admin')).rejects.toMatchObject({
         code: 'SITE_PACK_DOWNLOAD_FAILED',
+        // The file never changes: no retry hint (D88).
+        retryable: 'never',
+        details: expect.objectContaining({ failure: 'verification' }),
       });
       // Nothing changed but the refusal shown on the card; the file is not fetched again.
       const after = kit.registry.get(PACK);
@@ -126,6 +129,36 @@ describe('Download & review, Apply, Revert', () => {
       });
       expect(fetcher.requests).toEqual([]);
     }
+  });
+
+  it('a network failure is retryable and fetched again; a verification failure is not (D88)', async () => {
+    const { kit, fetcher } = await kitWith([{ pack: tighter(2) }]);
+    await kit.client.check();
+    fetcher.fail = {
+      kind: 'failed',
+      reason: 'network',
+      status: null,
+      detail: 'connection reset',
+      date: null,
+    };
+    const failed = kit.client.download(PACK, 2, 'admin');
+    await expect(failed).rejects.toMatchObject({
+      code: 'SITE_PACK_DOWNLOAD_FAILED',
+      retryable: 'backoff',
+      details: expect.objectContaining({
+        failure: 'network',
+        failure_text: 'could not be downloaded; try again later',
+      }),
+    });
+    await expect(failed).rejects.toMatchObject({
+      publicMessage: expect.stringContaining('try again later'),
+    });
+    // The transfer failed, not the file: the next try fetches it again and succeeds.
+    fetcher.fail = null;
+    fetcher.requests.length = 0;
+    const { view } = await kit.client.download(PACK, 2, 'admin');
+    expect(fetcher.requests).toHaveLength(1);
+    expect(view.pending[0]?.state).toBe('downloaded');
   });
 
   it('refuses a version the index does not list as available', async () => {

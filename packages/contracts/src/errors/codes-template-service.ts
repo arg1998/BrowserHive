@@ -232,19 +232,22 @@ export const TEMPLATE_SERVICE_ERRORS = {
     retryable: 'backoff',
     title: 'Pack download failed',
     message:
-      "Version {version} of site pack '{pack_id}' could not be downloaded or did not verify ({reason}): {detail}. Nothing changed.",
-    hint: 'Try again later; a file that does not match the signed index is never used.',
+      "Version {version} of site pack '{pack_id}' {failure_text} ({reason}: {detail}). Nothing changed.",
+    hint: 'A network failure (`failure: network`, retryable `backoff`) can be tried again later. A file that failed verification (`failure: verification`, retryable `never`) never changes, so trying again fails the same way and the file is never used.',
     details: z.object({
       pack_id: z.string(),
       version: z.number().int(),
       reason: z.string(),
       detail: z.string(),
+      /** `network`: not fetched (try again later); `verification`: the file is not the one the index lists (never retried). */
+      failure: z.enum(['network', 'verification']),
+      failure_text: z.string(),
     }),
     docs: true,
     cause:
-      "The registry did not answer, or the file's size, SHA-256, schema, refinements or client range is not the one the signed index lists (a swapped, truncated or oversized file; spec 13 §10.3 step 3).",
+      "`failure: network`: the registry did not answer, answered with an error, or broke off the transfer; the instance's `retryable` is `backoff`. `failure: verification`: the file's size, SHA-256, schema, refinements or client range is not the one the signed index lists (a swapped, truncated or oversized file, or a compressed body; spec 13 §10.3 step 3); pack files are content-addressed, so the same file fails the same way, BrowserHive does not fetch it again and the instance's `retryable` is `never`.",
     resolution:
-      'Retry when the registry is reachable; if it persists, the mirror serves wrong files: use the default `sitePacksUrl` or import a verified export.',
+      'For `network`, retry when the registry is reachable. For `verification`, the mirror serves wrong files: use the default `sitePacksUrl`, wait for a newer listed version, or import a verified export.',
   }),
   SITE_PACKS_REGISTRY_UNAVAILABLE: defineError({
     code: 'SITE_PACKS_REGISTRY_UNAVAILABLE',
