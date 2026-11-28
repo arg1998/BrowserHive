@@ -183,7 +183,10 @@ async function ownRead(
 
 /**
  * Redacts the whole text first, then cuts the page: a credential that straddles a page boundary is
- * still scrubbed, and the offsets index the text the agent actually receives.
+ * still scrubbed, and the offsets index the text the agent actually receives. This is the one place
+ * every reading tool's text passes before it is cut (`get_content`, `get_text`, `snapshot`): any
+ * further redaction whose matches a cut could split (a sealed session's cookie values, spec 13
+ * §5.4) belongs here, ahead of `pageText`, not only in the dispatcher.
  */
 function paged(
   ctx: ToolCallContext,

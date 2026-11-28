@@ -234,7 +234,14 @@ describe('get_text', () => {
     page.script.html = '<p>arrived</p>';
     page.failWith('content', new Error(NAVIGATING));
     const content = await executeTool(h, 'get_content', { session_id: id });
-    expect(content.value).toEqual({ session_id: id, url: 'about:blank', html: '<p>arrived</p>' });
+    expect(content.value).toEqual({
+      session_id: id,
+      url: 'about:blank',
+      html: '<p>arrived</p>',
+      total_chars: 14,
+      truncated: false,
+      next_offset: null,
+    });
     const methods = page.methods().filter((m) => m === 'content' || m === 'waitForLoadState');
     expect(methods).toEqual(['content', 'waitForLoadState', 'content']);
     expect(page.calls.find((c) => c.method === 'waitForLoadState')?.args).toEqual([
