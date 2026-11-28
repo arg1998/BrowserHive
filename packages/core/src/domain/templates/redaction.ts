@@ -124,7 +124,7 @@ function jsonEscaped(value: string): string {
   return JSON.stringify(value).slice(1, -1);
 }
 
-/** `value` as an HTML page shows it in its source (`page.content()`). */
+/** `value` with all five HTML-special characters written as named entities. */
 function htmlEscaped(value: string): string {
   return value
     .replace(/&/g, '&amp;')
@@ -134,9 +134,97 @@ function htmlEscaped(value: string): string {
     .replace(/'/g, '&#39;');
 }
 
+/** The named HTML entities a serializer writes (Chromium's `page.content()`, PHP, templating engines). */
+const NAMED_ENTITIES: Readonly<Record<string, readonly string[]>> = {
+  '&': ['&amp;'],
+  '"': ['&quot;'],
+  "'": ['&apos;'],
+  '<': ['&lt;'],
+  '>': ['&gt;'],
+  '\u00a0': ['&nbsp;'],
+  '/': ['&sol;'],
+  '=': ['&equals;'],
+};
+
+/** An ASCII letter or digit: the only characters no encoding of a value rewrites. */
+const PLAIN = /^[A-Za-z0-9]$/;
+
+/** `form` in lower case and in upper case (the hex digits of an escape). */
+function bothCases(form: string): readonly string[] {
+  return [form.toLowerCase(), form.toUpperCase()];
+}
+
+/** The hex of each UTF-8 byte of the code point `char` (`null` for a lone surrogate). */
+function utf8Bytes(char: string): readonly string[] | null {
+  let encoded: string;
+  try {
+    encoded = encodeURIComponent(char);
+  } catch {
+    return null;
+  }
+  // `-_.!~*'()` stay as they are in `encodeURIComponent`, other encoders write them as `%XX`.
+  if (encoded === char) return [(char.codePointAt(0) ?? 0).toString(16).padStart(2, '0')];
+  return encoded.slice(1).split('%');
+}
+
+/** The one-layer encodings of the code point `char` (spec 13 §5.4: every escaped or encoded form). */
+function baseForms(char: string): Set<string> {
+  const forms = new Set<string>([char, jsonEscaped(char)]);
+  if (char === '/') forms.add('\\/');
+  // JSON and JS `\uXXXX` (a UTF-16 surrogate pair for an astral character), JS `\xXX`.
+  let units = '';
+  for (let i = 0; i < char.length; i += 1) {
+    units += `\\u${char.charCodeAt(i).toString(16).padStart(4, '0')}`;
+  }
+  for (const form of bothCases(units)) forms.add(form.replace(/\\U/g, '\\u'));
+  const cp = char.codePointAt(0) ?? 0;
+  const hex = cp.toString(16);
+  if (cp < 0x100) for (const h of bothCases(hex.padStart(2, '0'))) forms.add(`\\x${h}`);
+  // Percent-encoding of the UTF-8 bytes, upper- or lower-case hex; `+` for a space (form encoding).
+  const bytes = utf8Bytes(char);
+  if (bytes !== null) for (const h of bothCases(bytes.join('%'))) forms.add(`%${h}`);
+  if (char === ' ') forms.add('+');
+  // HTML character references: named, decimal (also zero-padded: PHP's `&#039;`), hex.
+  for (const named of NAMED_ENTITIES[char] ?? []) forms.add(named);
+  forms.add(`&#${cp};`);
+  if (cp < 100) forms.add(`&#${cp.toString().padStart(3, '0')};`);
+  forms.add(`&#x${hex.toLowerCase()};`);
+  forms.add(`&#x${hex.toUpperCase()};`);
+  forms.add(`&#X${hex.toUpperCase()};`);
+  return forms;
+}
+
+const charForms = new Map<string, readonly string[]>();
+
 /**
- * Every form a value can take in a result: as is, JSON-escaped (the text block of a JSON result;
- * twice for a YAML `snapshot` inside JSON), URL-encoded (a cookie value in a URL) and HTML-escaped.
+ * Every form the code point `char` can take in a result, longest first: each one-layer encoding
+ * ({@link baseForms}) as is, JSON-escaped once or twice (the JSON text block of a result; a YAML
+ * `snapshot` inside JSON) and HTML-escaped (an encoded value inside an attribute). A value's
+ * characters are matched independently, so a value whose `&` is escaped but whose `"` is not
+ * (Chromium's text-node serializer) is matched too. ASCII letters and digits are matched only as
+ * they are: an encoder that escapes them as well is not covered.
+ */
+function formsOf(char: string): readonly string[] {
+  let forms = charForms.get(char);
+  if (forms === undefined) {
+    const all = new Set<string>();
+    for (const base of baseForms(char)) {
+      const once = jsonEscaped(base);
+      for (const form of [base, once, jsonEscaped(once), htmlEscaped(base), htmlEscaped(once)]) {
+        all.add(form);
+      }
+    }
+    forms = [...all].sort((a, b) => b.length - a.length);
+    charForms.set(char, forms);
+  }
+  return forms;
+}
+
+/**
+ * Some whole forms of `value` in a result: as is, JSON-escaped (once and twice), URL-encoded (upper-
+ * and lower-case hex), JSON with `\/`, HTML-escaped. {@link redactSealed} matches far more than these
+ * (every per-character mix of the forms of {@link formsOf}); they are what it matches for a value
+ * without an ASCII letter or digit, and what tests pin.
  */
 export function sealedForms(value: string): readonly string[] {
   const once = jsonEscaped(value);
@@ -147,18 +235,22 @@ export function sealedForms(value: string): readonly string[] {
     // A lone surrogate cannot be URL-encoded; the other forms still apply.
   }
   return [
-    value,
-    once,
-    jsonEscaped(once),
-    encoded,
-    htmlEscaped(value),
-    jsonEscaped(htmlEscaped(value)),
+    ...new Set([
+      value,
+      once,
+      jsonEscaped(once),
+      once.replace(/\//g, '\\/'),
+      encoded,
+      encoded.replace(/%[0-9A-F]{2}/g, (m) => m.toLowerCase()),
+      htmlEscaped(value),
+      jsonEscaped(htmlEscaped(value)),
+    ]),
   ];
 }
 
 /**
  * The strings worth redacting for `values` (cookie and storage values): each value that could be a
- * secret ({@link couldBeSecret}, with the session's `identity` values public) in every form of {@link sealedForms}, de-duplicated, longest first
+ * secret ({@link couldBeSecret}, with the session's `identity` values public), once, longest first
  * so a value that contains another is replaced whole.
  */
 export function sealedValues(
@@ -167,17 +259,140 @@ export function sealedValues(
 ): readonly string[] {
   const kept = new Set<string>();
   for (const value of values) {
-    if (!couldBeSecret(value, identity)) continue;
-    for (const form of sealedForms(value)) kept.add(form);
+    if (couldBeSecret(value, identity)) kept.add(value);
   }
   return [...kept].sort((a, b) => b.length - a.length || (a < b ? -1 : a > b ? 1 : 0));
 }
 
-/** Replaces every occurrence of each of `values` (from {@link sealedValues}) in `text` with `[sealed]`. */
+/**
+ * A value as a matcher: its runs of ASCII letters and digits (written the same in every form) and
+ * its other code points (each matched by any of {@link formsOf}); `anchor` is the index of the
+ * longest run, searched for literally, or -1 when the value has none.
+ */
+interface Matcher {
+  readonly parts: readonly (readonly string[])[];
+  readonly anchor: number;
+  readonly forms: readonly string[];
+}
+
+function matcherOf(value: string): Matcher {
+  const parts: (readonly string[])[] = [];
+  let run = '';
+  let anchor = -1;
+  let longest = 0;
+  const flush = (): void => {
+    if (run.length === 0) return;
+    if (run.length > longest) {
+      longest = run.length;
+      anchor = parts.length;
+    }
+    parts.push([run]);
+    run = '';
+  };
+  for (const char of value) {
+    if (PLAIN.test(char)) {
+      run += char;
+    } else {
+      flush();
+      parts.push(formsOf(char));
+    }
+  }
+  flush();
+  return { parts, anchor, forms: sealedForms(value) };
+}
+
+/**
+ * The text positions reached from each of `from` by matching `parts` in order, forwards (`dir` 1)
+ * or backwards (-1). A set of positions per step (not a backtracking regex), so a value of many
+ * backslashes against a page of many backslashes stays linear in the value's length.
+ */
+function walk(
+  text: string,
+  from: number,
+  parts: readonly (readonly string[])[],
+  dir: 1 | -1,
+): Set<number> {
+  let at = new Set([from]);
+  for (const forms of parts) {
+    const next = new Set<number>();
+    for (const p of at) {
+      for (const form of forms) {
+        const start = dir === 1 ? p : p - form.length;
+        if (start >= 0 && text.startsWith(form, start))
+          next.add(dir === 1 ? p + form.length : start);
+      }
+    }
+    if (next.size === 0) return next;
+    at = next;
+  }
+  return at;
+}
+
+/** `spans` sorted, overlapping or touching ones merged. */
+function merged(spans: [number, number][]): [number, number][] {
+  const out: [number, number][] = [];
+  for (const [start, end] of spans.sort((x, y) => x[0] - y[0])) {
+    const last = out[out.length - 1];
+    if (last !== undefined && start <= last[1]) last[1] = Math.max(last[1], end);
+    else out.push([start, end]);
+  }
+  return out;
+}
+
+/** The `[start, end)` spans of `text` that hold `m`'s value in some form, in order, merged. */
+function spansOf(text: string, m: Matcher): [number, number][] {
+  const spans: [number, number][] = [];
+  if (m.anchor === -1) {
+    // No letter or digit to anchor on: the whole forms only.
+    for (const form of m.forms) {
+      for (let i = text.indexOf(form); i !== -1; i = text.indexOf(form, i + form.length)) {
+        spans.push([i, i + form.length]);
+      }
+    }
+    return merged(spans);
+  }
+  const anchor = m.parts[m.anchor]?.[0] ?? '';
+  const before = m.parts.slice(0, m.anchor).reverse();
+  const after = m.parts.slice(m.anchor + 1);
+  let i = text.indexOf(anchor);
+  while (i !== -1) {
+    const starts = walk(text, i, before, -1);
+    const ends = starts.size === 0 ? starts : walk(text, i + anchor.length, after, 1);
+    if (ends.size > 0) {
+      const end = Math.max(...ends);
+      spans.push([Math.min(...starts), end]);
+      i = text.indexOf(anchor, end);
+    } else {
+      i = text.indexOf(anchor, i + 1);
+    }
+  }
+  return merged(spans);
+}
+
+const matchers = new WeakMap<readonly string[], readonly Matcher[]>();
+
+/**
+ * Replaces every occurrence of each of `values` (from {@link sealedValues}) in `text` with
+ * `[sealed]`, in any form: each character of the value as is or in any of its escaped or encoded
+ * forms ({@link formsOf}), the ASCII letters and digits as they are. Values are taken longest first.
+ */
 export function redactSealed(text: string, values: readonly string[]): string {
+  let compiled = matchers.get(values);
+  if (compiled === undefined) {
+    compiled = values.map(matcherOf);
+    matchers.set(values, compiled);
+  }
   let out = text;
-  for (const value of values) {
-    if (out.includes(value)) out = out.split(value).join(SEALED_MARK);
+  for (const m of compiled) {
+    const spans = spansOf(out, m);
+    if (spans.length === 0) continue;
+    let next = '';
+    let at = 0;
+    for (const [start, end] of spans) {
+      next += out.slice(at, start) + SEALED_MARK;
+      at = end;
+    }
+    out = next + out.slice(at);
   }
   return out;
 }

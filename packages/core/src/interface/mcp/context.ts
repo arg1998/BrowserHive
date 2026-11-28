@@ -42,7 +42,8 @@ export interface ToolCallContext {
   /**
    * The sealed-session scrubber of the resolved session (`null`: not sealed), for a handler that
    * cuts text before the dispatcher redacts it (`get_content`'s size cap: a cut through a secret
-   * would leave its start unredacted). Absent in contexts built without a dispatcher.
+   * would leave its start unredacted). Absent in contexts built without a dispatcher. The values
+   * are read once per call: the dispatcher's final pass reuses the same scrubber.
    */
   readonly sealedScrubber?: () => Promise<((text: string) => string) | null>;
 }

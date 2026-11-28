@@ -203,6 +203,21 @@ export class ToolDispatcher {
     let errorMessage: string | null = null;
     let resultSessionId: string | null = null;
     const noProgress = async (): Promise<void> => undefined;
+    // One read of the sealed values (cookie jar and the sites' storage) per call: a reading tool's
+    // whole-text pass (`paged`) and the final pass below share it (review of PR #105, F2).
+    let sealedRead: {
+      readonly session: Session;
+      readonly scrubber: Promise<((text: string) => string) | null>;
+    } | null = null;
+    const sealedScrubberOf = (
+      session: Session | null,
+    ): Promise<((text: string) => string) | null> => {
+      if (session === null) return this.sealed.scrubberFor(null);
+      if (sealedRead === null || sealedRead.session !== session) {
+        sealedRead = { session, scrubber: this.sealed.scrubberFor(session) };
+      }
+      return sealedRead.scrubber;
+    };
     const ctx: PolicyContext = {
       principal: call.principal,
       connectionId: call.connectionId,
@@ -224,7 +239,7 @@ export class ToolDispatcher {
       get siteRecheck() {
         return holder.recheck;
       },
-      sealedScrubber: () => this.sealed.scrubberFor(holder.session),
+      sealedScrubber: () => sealedScrubberOf(holder.session),
     };
     try {
       if (definition === undefined || !registry.isAvailable(name)) {
@@ -317,7 +332,7 @@ export class ToolDispatcher {
     // is scrubbed with the values of every sealed session the caller owns.
     const sealedScrub =
       resolved !== null
-        ? await this.sealed.scrubberFor(resolved)
+        ? await sealedScrubberOf(resolved)
         : await this.sealed.scrubberForAll(
             services.sessions.listAll().filter((s) => s.request.owner === call.principal.subject),
           );
