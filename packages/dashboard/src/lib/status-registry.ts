@@ -53,6 +53,7 @@ export type SessionDisplayState =
   | 'lease_expired'
   | 'interrupted'
   | 'shutdown'
+  | 'not_started'
   | 'archived';
 
 /** Session state registry. */
@@ -69,6 +70,13 @@ export const SESSION_STATE: { readonly [K in SessionDisplayState]: StatusEntry }
   crashed: { label: 'crashed', tone: 'danger', icon: 'danger' },
   interrupted: { label: 'interrupted', tone: 'danger' },
   shutdown: { label: 'shutdown', tone: 'neutral' },
+  // A launch that was refused (a template signed out, busy or unavailable) or failed before the
+  // browser opened: nothing ran, so it is not a crash (release check 2026-11-28).
+  not_started: {
+    label: 'not started',
+    tone: 'neutral',
+    hint: 'The launch was refused or failed before the session opened; nothing ran in it.',
+  },
   archived: { label: 'archived', tone: 'neutral', icon: 'archive' },
 };
 
@@ -80,7 +88,7 @@ export const CLOSED_REASON_STATE: { readonly [K in ClosedReason]: SessionDisplay
   crash: 'crashed',
   shutdown: 'shutdown',
   interrupted: 'interrupted',
-  launch_failed: 'crashed',
+  launch_failed: 'not_started',
 };
 
 /** Derive the one state a session row shows (attention > live view > paused > live; closed by reason). */

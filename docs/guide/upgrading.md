@@ -98,10 +98,10 @@ The release that adds [site packs](site-packs.md) migrates the database to **sch
 
    ```bash
    cd ~/.local/share/browserhive          # your data directory
-   mkdir -p v10-aside && mv browserhive.db browserhive.db-wal browserhive.db-shm v10-aside/
+   mkdir -p v10-aside && mv browserhive.db* v10-aside/
    ```
 
-   (`browserhive.db-wal` and `browserhive.db-shm` exist only sometimes; a missing one is fine.)
+   (`browserhive.db*` takes `browserhive.db` and, when they exist, `browserhive.db-wal` and `browserhive.db-shm`; after a clean stop there are usually none.)
 4. Install the older release and restore the copy. With no database in place, `db restore` has nothing to back up and restores directly:
 
    ```bash

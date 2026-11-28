@@ -110,6 +110,11 @@ describe('status registry', () => {
     expect(sessionDisplayState({ ...base, state: 'closed', closed_reason: 'crash' })).toBe(
       'crashed',
     );
+    // A refused or failed launch (TEMPLATE_NEEDS_LOGIN, …) never shows as a crash.
+    expect(sessionDisplayState({ ...base, state: 'closed', closed_reason: 'launch_failed' })).toBe(
+      'not_started',
+    );
+    expect(SESSION_STATE.not_started).toMatchObject({ label: 'not started', tone: 'neutral' });
     expect(sessionDisplayState({ ...base, archived_at: 1 })).toBe('archived');
   });
 

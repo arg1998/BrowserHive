@@ -332,7 +332,7 @@ Props: `{ label, columns, rows, rowCount?, hasNext?, state, sortKeys?, getRowId,
 
 One file, one type per domain, each `value → { label, tone, icon, pulse? }`:
 
-- **Session state**: `live` (success, pulse), `attention` (warn, pulse), `paused` (warn), `streaming` (success, pulse), `closed` (neutral), `lease_expired` (neutral "expired"), `crashed` (danger), `interrupted` (danger), `shutdown` (neutral), `archived` (neutral), `launching` (info), `draining` (info, label "closing", pulse).
+- **Session state**: `live` (success, pulse), `attention` (warn, pulse), `paused` (warn), `streaming` (success, pulse), `closed` (neutral), `lease_expired` (neutral "expired"), `crashed` (danger), `interrupted` (danger), `not_started` (neutral "not started": `closed_reason: launch_failed`, a launch refused, e.g. `TEMPLATE_NEEDS_LOGIN`, or failed before the session opened; never shown as a crash), `shutdown` (neutral), `archived` (neutral), `launching` (info), `draining` (info, label "closing", pulse).
 - **Attention outcome**: `resolved` success, `rejected` danger, `timeout` warn, `cancelled` neutral, `pending` warn.
 - **Vault result**: `success` success, `origin_mismatch` danger, `auth_failed` danger, `blocked` warn, `denied` danger; **origin check**: `pass` success, `fail` danger, `skipped` neutral.
 - **URL category**: `public` neutral/globe, `ip` warn/hash, `local` warn/home, `ftp` info/folder, `other` neutral/help, each with a one-line hint shown as a tooltip (e.g. `local`: "file://, localhost, loopback").
