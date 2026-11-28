@@ -179,6 +179,39 @@ describe('one sign-in window per template (review #81 H-1)', () => {
     expect(h.pause.paused(h.id)).toBe(false);
   });
 
+  it('POST …/relogin with queue only queues, as the act button does; Show window opens it (D37)', async () => {
+    const h = await harness();
+    const res = await h.svc.start(
+      h.id,
+      { siteId: SITE, method: 'window', queue: true },
+      { subject: 'webhook-bot' },
+    );
+    expect(res.session_id).toBeNull();
+    expect(res.relogin.state).toBe('queued');
+    expect(res.relogin.requested_by).toBe('webhook-bot');
+    expect(h.opened).toHaveLength(0);
+    expect(h.pause.paused(h.id)).toBe(false);
+    // A second queue returns the queued run as it is.
+    const again = await h.svc.start(
+      h.id,
+      { siteId: SITE, method: 'window', queue: true },
+      { subject: 'other' },
+    );
+    expect(again.relogin.requested_at).toBe(res.relogin.requested_at);
+    const shown = await h.svc.show(h.id, { subject: 'op1' });
+    expect(h.opened).toHaveLength(1);
+    expect(shown.sessionId).not.toBeNull();
+    // An open re-login is returned with its session, not replaced.
+    const open = await h.svc.start(
+      h.id,
+      { siteId: SITE, method: 'window', queue: true },
+      { subject: 'webhook-bot' },
+    );
+    expect(open.relogin.state).toBe('open');
+    expect(open.session_id).toBe(shown.sessionId);
+    expect(h.opened).toHaveLength(1);
+  });
+
   it('a Re-login while a window is open is CONFLICT; the queued one of the same site is opened', async () => {
     const h = await harness();
     await h.svc.queue(h.id, SITE, 'telegram:42');

@@ -456,7 +456,7 @@ Or **Re-login** beside the site on the template page. BrowserHive starts the tem
 
 The window gives up after 30 minutes (`timed_out`, and a [re-login failed](notifications.md#template-sign-ins) notification). **Cancel** (`DELETE …/relogin`) closes it. On the command line, `--timeout` (default `30m`) and Ctrl+C cancel it too.
 
-**From a notification.** **Re-login on …** on a sign-out notification, pressed in Telegram, Discord or ntfy, only **queues** the re-login: nothing opens on a desktop nobody may be watching. The template page shows it as queued, and the window opens when you press **Show window** there (`POST …/host/show`), at the machine.
+**From a notification.** **Re-login on …** on a sign-out notification, pressed in Telegram, Discord or ntfy, only **queues** the re-login: nothing opens on a desktop nobody may be watching. The template page shows it as queued, and the window opens when you press **Show window** there (`POST …/host/show`), at the machine. A webhook consumer or a script does the same with `POST …/relogin` and `queue: true` ([REST](#over-the-rest-api)).
 
 #### Agents wait while you sign in
 
@@ -478,7 +478,7 @@ A site can have a [vault](vault.md) login linked to it. BrowserHive then fills i
 |---|---|---|
 | `POST /templates/{id}/probe` `{site_ids?}` | `templates:write` | `{results: [{site_id, outcome, reason, duration_ms}], cut_short}` after at most 2 minutes; `cut_short: true` when the 2 minutes passed first and `results` holds only the sites checked by then. |
 | `GET /templates/{id}/probes` | `templates:read` | Past checks, newest first (filters `site_id`, `outcome`, `trigger`, `since`, `until`). |
-| `POST /templates/{id}/relogin` `{site_id, method?, let_agents_continue?}` | `templates:login` | `{session_id, relogin}`. `method` is `window` (default) or `vault`. |
+| `POST /templates/{id}/relogin` `{site_id, method?, let_agents_continue?, queue?}` | `templates:login` | `{session_id, relogin}`. `method` is `window` (default) or `vault`. `queue: true` (window only, not with `let_agents_continue`) only queues the window, as a notification's **Re-login on …** button does: `session_id` is `null`, `relogin.state` is `queued`, and the window opens with **Show window** at the machine. A re-login already queued or open is returned as it is. Use it from a webhook consumer or a script away from the machine. |
 | `POST /templates/{id}/relogin/confirm` `{site_id, requested_at?}` | `templates:login` | **I'm signed in**. `409 CONFLICT` when no new cookie appeared on the site, or when `requested_at` (the re-login's `requested_at` you saw) names a re-login another one replaced. |
 | `DELETE /templates/{id}/relogin?requested_at=` | `templates:login` | Cancels it and closes its window. With `requested_at`, only that re-login: `409 CONFLICT` when another replaced it, so a stale tab or an interrupted `templates login` never cancels someone else's. |
 | `POST /templates/{id}/host/show` | `templates:login` | Opens a queued re-login's window, or raises an open sign-in window. |
