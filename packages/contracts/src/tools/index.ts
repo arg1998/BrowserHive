@@ -1,4 +1,4 @@
-/** @module contracts/tools — the 44-tool catalog (additive under D-12): contracts, names, packs and JSON Schema helpers */
+/** @module contracts/tools — the 45-tool catalog (additive under D-12): contracts, names, packs and JSON Schema helpers */
 import { z } from 'zod';
 import { GET_ATTENTION_RESULT, REQUEST_ATTENTION } from './attention.ts';
 import {
@@ -9,7 +9,7 @@ import {
 } from './auth-states.ts';
 import { ACCEPT_NEXT_DIALOG, DISMISS_NEXT_DIALOG } from './dialogs.ts';
 import { DOWNLOAD_FILE, UPLOAD_FILE } from './files.ts';
-import { EVALUATE, GET_CONTENT, SCREENSHOT, SNAPSHOT } from './inspection.ts';
+import { EVALUATE, GET_CONTENT, GET_TEXT, SCREENSHOT, SNAPSHOT } from './inspection.ts';
 import {
   CLICK,
   DRAG_AND_DROP,
@@ -59,6 +59,7 @@ const ORDERED_CONTRACTS = [
   SCREENSHOT,
   SNAPSHOT,
   GET_CONTENT,
+  GET_TEXT,
   EVALUATE,
   WAIT_FOR_SELECTOR,
   WAIT_FOR_LOAD_STATE,
@@ -82,7 +83,7 @@ const ORDERED_CONTRACTS = [
 
 type AnyContract = (typeof ORDERED_CONTRACTS)[number];
 
-/** Union of the 44 tool names. */
+/** Union of the 45 tool names. */
 export type ToolName = AnyContract['name'];
 
 /** The contract for tool `N`, with its precise input/output schema types. */
@@ -113,13 +114,13 @@ function indexByName(list: readonly AnyContract[]): ContractRecord {
 /** Contracts keyed by name. */
 export const TOOL_CONTRACTS: ContractRecord = indexByName(ORDERED_CONTRACTS);
 
-/** The 44 names in registration order (pinned by the golden and the stdio handshake test). */
+/** The 45 names in registration order (pinned by the golden and the stdio handshake test). */
 export const ALL_TOOL_NAMES: readonly ToolName[] = ORDERED_CONTRACTS.map((c) => c.name);
 
 /** Zod schema of a tool name (for parsing wire input). */
 export const ToolNameSchema = z.enum(ALL_TOOL_NAMES as [ToolName, ...ToolName[]]);
 
-/** Whether `value` names one of the 44 tools. */
+/** Whether `value` names one of the 45 tools. */
 export function isToolName(value: string): value is ToolName {
   return Object.hasOwn(TOOL_CONTRACTS, value);
 }
@@ -181,6 +182,11 @@ export {
   requestAttentionFloorNote,
 } from './attention.ts';
 export { AUTH_NAME_RE, SavedAuthEntry, SavedAuthResult } from './auth-states.ts';
+export {
+  GET_TEXT_DEFAULT_MAX_CHARS,
+  PAGE_READ_DEFAULT_MAX_CHARS,
+  PAGE_READ_MAX_CHARS_LIMIT,
+} from './inspection.ts';
 export {
   BASE_LAUNCH_DEFAULTS,
   BrowserContextOptions,

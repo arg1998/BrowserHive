@@ -4,7 +4,7 @@
 
 Saved logins can now be deleted.
 
-- **For agents:** a new MCP tool, `delete_saved_auth {name}`, deletes one of the caller's own saved logins of either kind, together with its identity seed. A name the caller has not saved answers `AUTH_STATE_NOT_FOUND`, whether it does not exist or belongs to another principal. The catalog grows to 44 tools; existing tools are unchanged.
+- **For agents:** a new MCP tool, `delete_saved_auth {name}`, deletes one of the caller's own saved logins of either kind, together with its identity seed. A name the caller has not saved answers `AUTH_STATE_NOT_FOUND`, whether it does not exist or belongs to another principal. The catalog gains this one tool; existing tools are unchanged.
 - **Dashboard:** a new **Saved logins** page, in the sidebar next to Vault, lists every principal's saved logins with these columns:
   - kind (Cookies & storage, or Full profile);
   - owner;

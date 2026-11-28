@@ -49,6 +49,12 @@ On the first start of 0.2.3, every snapshot in the flat layout whose manifest na
 
 If you use more than one token: before 0.2.3, an agent that saved a login under a name another principal already used took that name over (the snapshot and its owner were replaced). Such a takeover cannot be detected after the upgrade, because the files then belong to whoever saved last. Ask each agent to call `list_saved_auths`, check that each saved login is the one it expects, and save again any that is missing or wrong.
 
+### From 0.2.x to 0.3
+
+No migration. One tool behaviour changes:
+
+- **`get_content` returns at most 60,000 characters per call by default.** A larger document comes back with `truncated: true` and a `next_offset`; call again with `offset` to read the rest, raise `max_chars` (up to 200,000), or pass `selector` to read one element. Before, the whole document came back in one result, which overflowed MCP clients on large pages. `snapshot` pages the same way. The new `get_text` tool returns a page's readable text, and works with `evaluate` disabled.
+
 ## Downgrade
 
 Nothing is ever migrated downward in place. Instead, each database records two numbers: its schema version, and the **oldest schema version whose code can still read it**. Purely additive migrations (new tables or columns) do not raise the second number.

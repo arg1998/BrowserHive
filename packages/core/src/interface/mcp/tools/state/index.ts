@@ -24,7 +24,12 @@ function contextOf(session: Session): BrowserContext {
   return handle.context;
 }
 
-/** `get_cookies`: full values go to the agent; the observation records shape only (D-20). */
+/**
+ * `get_cookies`: full values go to the agent; the observation records shape only (D-20).
+ * `include_values: false` empties every `value` and changes nothing else. It can only withhold
+ * values, never grant them: a session whose values are withheld whatever the agent asks (a sealed
+ * template session, spec 13 §5.4) is decided before this and ignores `include_values: true`.
+ */
 export const getCookies = defineTool('get_cookies', {
   policies: [sessionOwnership],
   telemetry: { captureResult: 'size' },
@@ -35,7 +40,8 @@ export const getCookies = defineTool('get_cookies', {
     const cookies = await drive(ctx, { sessionId: session.id }, () =>
       urls !== undefined ? context.cookies(urls) : context.cookies(),
     );
-    return json({ cookies: cookies.map((c) => ({ ...c })) });
+    const keep = args.include_values;
+    return json({ cookies: cookies.map((c) => (keep ? { ...c } : { ...c, value: '' })) });
   },
 });
 

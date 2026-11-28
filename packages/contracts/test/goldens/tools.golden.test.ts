@@ -1,4 +1,4 @@
-/** @module contracts/test/goldens/tools — per-tool wire goldens for the 44-tool catalog (D-12: additive only) */
+/** @module contracts/test/goldens/tools — per-tool wire goldens for the 45-tool catalog (D-12: additive only) */
 /// <reference types="bun-types" />
 
 import { describe, expect, it } from 'bun:test';
@@ -54,9 +54,9 @@ async function loadErrorCodes(): Promise<readonly string[] | null> {
 }
 
 describe('tool goldens (D-12)', () => {
-  it('has 44 unique tools in registration order', () => {
-    expect(ALL_TOOL_NAMES).toHaveLength(44);
-    expect(new Set(ALL_TOOL_NAMES).size).toBe(44);
+  it('has 45 unique tools in registration order', () => {
+    expect(ALL_TOOL_NAMES).toHaveLength(45);
+    expect(new Set(ALL_TOOL_NAMES).size).toBe(45);
     expect(ALL_TOOL_NAMES).toEqual([
       'launch_session',
       'close_session',
@@ -83,6 +83,7 @@ describe('tool goldens (D-12)', () => {
       'screenshot',
       'snapshot',
       'get_content',
+      'get_text',
       'evaluate',
       'wait_for_selector',
       'wait_for_load_state',
