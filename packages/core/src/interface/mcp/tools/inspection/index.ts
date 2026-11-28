@@ -19,6 +19,7 @@ import { evaluateAllowed, sandboxPath, sessionOwnership } from '../../policies.t
 import { resolveScreenshotSavePath } from '../../sandbox.ts';
 import { isolatedEvaluate } from '../interaction/act.ts';
 import { drive, firstLine, pageOf, registryError, safeUrl } from '../shared.ts';
+import { contentWhenSettled } from './content.ts';
 import { wrapFunctionExpression } from './evaluate-wrap.ts';
 import { pageText, type TextPage } from './paging.ts';
 
@@ -211,7 +212,10 @@ export const snapshot = defineTool('snapshot', {
   },
 });
 
-/** `get_content`: `page.content()`, or the `outerHTML` of the first `selector` match, paged. */
+/**
+ * `get_content`: `page.content()` (waiting out a navigation in flight once, `contentWhenSettled`),
+ * or the `outerHTML` of the first `selector` match, paged.
+ */
 export const getContent = defineTool('get_content', {
   policies: [sessionOwnership],
   async handler(ctx, args) {
@@ -219,7 +223,7 @@ export const getContent = defineTool('get_content', {
     const page = pageOf(ctx, session, args.tab_id);
     const full =
       args.selector === undefined
-        ? await drive(ctx, { sessionId: session.id, what: 'page content' }, () => page.content())
+        ? await contentWhenSettled(ctx, page, session.id)
         : await ownRead(ctx, session, page, 'outer_html', args.selector);
     const { chunk, ...paging } = paged(ctx, session, full, args);
     return json({ session_id: session.id, url: safeUrl(page), html: chunk, ...paging });

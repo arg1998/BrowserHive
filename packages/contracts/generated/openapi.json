@@ -2,7 +2,7 @@
   "openapi": "3.1.0",
   "info": {
     "title": "BrowserHive admin API",
-    "version": "0.2.2",
+    "version": "0.2.3",
     "description": "Admin REST API (`/api/v1`). Errors are RFC 9457 problem+json."
   },
   "servers": [
@@ -157,6 +157,7 @@
               "PAGE_CLOSED",
               "BROWSER_CRASHED",
               "URL_BLOCKED",
+              "URL_SCHEME_NOT_ALLOWED",
               "BROWSER_NOT_INSTALLED",
               "VAULT_NOT_CONFIGURED",
               "VAULT_LOCKED",

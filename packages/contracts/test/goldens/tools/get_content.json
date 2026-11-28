@@ -1,7 +1,7 @@
 {
   "name": "get_content",
   "title": "Get content",
-  "description": "Return the current HTML content of a tab, or with selector the outerHTML of the first matching element. At most max_chars characters (default 60000) are returned per call, so a large page arrives in pages. Long results are paged: when truncated is true, call again with offset set to next_offset until next_offset is null. For readable text rather than markup, use get_text.",
+  "description": "Return the current HTML content of a tab, or with selector the outerHTML of the first matching element. At most max_chars characters (default 60000) are returned per call, so a large page arrives in pages. Long results are paged: when truncated is true, call again with offset set to next_offset until next_offset is null. While the tab is still navigating, waits up to 5 s for the new page to reach domcontentloaded; if it is still navigating then, fails with WAIT_TIMEOUT, which is safe to retry. For readable text rather than markup, use get_text.",
   "inputSchema": {
     "$schema": "http://json-schema.org/draft-07/schema#",
     "type": "object",

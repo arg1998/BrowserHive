@@ -1,6 +1,6 @@
 {
   "name": "browserhive",
-  "version": "0.2.2",
+  "version": "0.2.3",
   "description": "Local-first stealth browser MCP server: isolated Chromium sessions for LLM agents, vault-backed logins, human takeover, audit trail and an operator dashboard.",
   "type": "module",
   "license": "MIT",
@@ -75,6 +75,7 @@
     "@opentelemetry/sdk-trace-base": "^2.11.0",
     "@opentelemetry/semantic-conventions": "^1.43.0",
     "@scalar/hono-api-reference": "^0.12.1",
+    "acorn": "^8.18.0",
     "fflate": "^0.8.3",
     "hono": "4.13.11",
     "kysely": "0.29.6",

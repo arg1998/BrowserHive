@@ -56,8 +56,9 @@ export interface ToolHarnessOptions {
   readonly trace?: boolean;
   /** Session cap (default 8). */
   readonly maxSessions?: number;
-  /** Server `stealth` level (default `off`) and `stealthDriver` (default `playwright`). */
+  /** Server `stealth` level (default `off`). */
   readonly stealth?: StealthLevel;
+  /** Driver a `stealth: true` session launches with (default `playwright`, the stock driver). */
   readonly stealthDriver?: StealthDriver;
   /** Real driver for integration suites (default: `FakeBrowserDriver`). */
   readonly driver?: BrowserDriver;
