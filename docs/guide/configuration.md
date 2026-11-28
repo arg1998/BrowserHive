@@ -156,6 +156,7 @@ Secrets stay hidden. For `authTokens` and `otelHeaders`, BrowserHive shows the v
 | [`persistence`](../reference/configuration.md#persistence) | `memory` | default for `launch_session`: `memory`, `persistent`, `storage-state` |
 | [`vault`](../reference/configuration.md#vault) | `off` | `bitwarden` enables credential injection |
 | [`stealth`](../reference/configuration.md#stealth) | `standard` | `off`, `standard` or `max`; see also `fingerprint` and `humanize` |
+| [`headedWindows`](../reference/configuration.md#headedWindows) | `minimized` | headed sessions' windows open minimized and stay out of your way; `normal` opens ordinary background windows ([what pages can tell](stealth.md#minimized-windows)). Also the default Agent windows of new templates |
 | [`defaultChannel`](../reference/configuration.md#defaultChannel) | `chromium` | the browser sessions use: the bundled `chromium`, or the installed `chrome` or `edge` ([choosing the browser](installation.md#choosing-the-browser)) |
 | [`sandbox`](../reference/configuration.md#sandbox) | `auto` | Chromium's sandbox: `auto` wherever the machine allows it, `on` required (refuses to start otherwise), `off` never ([security](security.md#the-browser-sandbox)) |
 | [`maxSessions`](../reference/configuration.md#maxSessions) | derived from RAM | concurrent session cap, or `unbounded` |
@@ -169,6 +170,39 @@ Secrets stay hidden. For `authTokens` and `otelHeaders`, BrowserHive shows the v
 | [`otel`](../reference/configuration.md#otel), [`otelEndpoint`](../reference/configuration.md#otelEndpoint) | `false` | OpenTelemetry export |
 
 `maxSessions` defaults to `min(floor(RAM in GiB / 1.5), 20)`. `trace` defaults to the value of `admin`, and `fingerprint` defaults to true only when `stealth=max`.
+
+## Session templates
+
+These keys apply to every [session template](templates.md). What belongs to one template (its sites, identity, proxy, access and cap) is set when you create it, not in configuration.
+
+| Key | Default | Purpose |
+|---|---|---|
+| [`templates`](../reference/configuration.md#templates) | `true` | `false` turns templates off: `list_templates` answers `TOOL_NOT_AVAILABLE`, a launch with `template` answers `TEMPLATE_NOT_FOUND`, and no template browser starts |
+| [`templateHostIdleTimeout`](../reference/configuration.md#templateHostIdleTimeout) | `1h` | stop a template's browser after this long with no session; `0` = never |
+| `templateHealthInterval` | `6h` | how often a new template's sites are [checked](templates.md#health-checks) (30 minutes to 7 days); each template keeps its own `policy.health_interval_ms`. A check of a stopped template starts its browser briefly |
+| [`templateMaxPagesPerHost`](../reference/configuration.md#templateMaxPagesPerHost) | `40` | agent pages per template browser (2 to 200); each session may hold `max(2, floor(value / cap))` |
+| [`templateRecycleAfter`](../reference/configuration.md#templateRecycleAfter) | `24h` | restart a template's browser after this age (at least `1h`), once its sessions finish |
+| [`templateDrainTimeout`](../reference/configuration.md#templateDrainTimeout) | `15m` | how long such a restart, or a restore, waits for sessions before closing them (`1m` to `2h`) |
+| [`templateRecycleRss`](../reference/configuration.md#templateRecycleRss) | `3GiB` | a template browser's memory limit (at least `512MiB`): above it the heaviest session's largest background tab is closed, a minute later all its tabs, and if that is not enough, the browser is restarted |
+| [`templateCheckpointInterval`](../reference/configuration.md#templateCheckpointInterval) | `15m` | how often a running template browser's encrypted checkpoint is rewritten (at least `1m`) |
+| [`templateVersionsKeep`](../reference/configuration.md#templateVersionsKeep) | `10` | versions kept per template (1 to 100), besides pinned versions and the last one with every site signed in |
+| [`templateKey`](../reference/configuration.md#templateKey) | unset | the key that encrypts checkpoints and versions: base64 of exactly 32 bytes; unset = `<data-dir>/admin/template.key` |
+| [`templateKeyPrevious`](../reference/configuration.md#templateKeyPrevious) | unset | the previous key while you rotate it: read, never written with |
+
+A template's browser takes one `maxSessions` slot however many sessions it serves.
+
+`templateKey` and `templateKeyPrevious` are secrets. Set them in the environment (`BROWSERHIVE_TEMPLATE_KEY`, `BROWSERHIVE_TEMPLATE_KEY_PREVIOUS`) or through an `{env:…}` [reference](#references) in the config file. `--templateKey` on the command line works but logs a warning, because other users of the machine can read process arguments. Generate a key with `openssl rand -base64 32`, and keep it apart from your backups of the data directory: see [Backups and the template key](templates.md#backups-and-the-template-key) and [Rotating the key](templates.md#rotating-the-key).
+
+## Site packs
+
+[Site packs](site-packs.md) describe sites for session templates. Which pack versions apply is decided by your approvals, not by configuration.
+
+| Key | Default | Purpose |
+|---|---|---|
+| [`sitePacks`](../reference/configuration.md#sitePacks) | `true` | `false` uses no pack data: every template site is a generic site (sign-in checks by learned cookie names, no guards, no challenges) |
+| [`sitePacksDir`](../reference/configuration.md#sitePacksDir) | `<dataDir>/site-packs/local` | the folder of your own pack files (`<pack id>.json`); each file applies only after you approve its content, once per SHA-256 ([local packs](site-packs.md#local-packs)) |
+
+BrowserHive reads `sitePacksDir` at startup and on `browserhive sitepacks reload`; changing the key itself needs a restart. Approved content is copied to `<dataDir>/site-packs/cache/`, which `browserhive purge --all` deletes with the rest of `site-packs/`.
 
 ## Environment-only deployments
 
@@ -191,7 +225,7 @@ Standard `OTEL_*` variables are honoured below `BROWSERHIVE_*` ones; see [the re
 
 ## Per-session settings are tool arguments
 
-An agent can override some defaults for one session through `launch_session` arguments: `persistence_mode`, `headless`, `channel`, `stealth`, `fingerprint`, `humanize`, `disable_evaluate`, `vault_enabled`, `context_options` and `launch_options`. These are not configuration and never appear in `config show`. See [`launch_session`](../reference/tools.md#launch_session).
+An agent can override some defaults for one session through `launch_session` arguments: `persistence_mode`, `headless`, `channel`, `stealth`, `fingerprint`, `humanize`, `disable_evaluate`, `vault_enabled`, `context_options` and `launch_options`. These are not configuration and never appear in `config show`. See [`launch_session`](../reference/tools.md#launch_session). A session launched from a template takes most of these from the template instead ([options a template fixes](templates.md#options-a-template-fixes)).
 
 ## Runtime changes
 

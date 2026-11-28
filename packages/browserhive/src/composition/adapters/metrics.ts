@@ -1,4 +1,4 @@
-/** @module composition/adapters/metrics — OTel metrics consumers (spec 10 §7): bus events → counters/histograms; observable instruments over the write queue, the database size, the realtime hub, the browser-memory sampler and this process. Only wired when metrics are exported. */
+/** @module composition/adapters/metrics — OTel metrics consumers (spec 10 §7): bus events → counters/histograms; observable instruments over the write queue, the database size, the realtime hub, the browser-memory sampler, the template hosts and this process. Only wired when metrics are exported. */
 
 import { metricHarness } from '@browserhive/contracts/harness';
 import type {
@@ -16,6 +16,8 @@ import {
   WS_BUFFERED_BYTES_MAX_SERIES,
 } from '@browserhive/core/runtime';
 import type { ActionCounter, DeliveryCounter, ReportCounter } from '@browserhive/core/server';
+import { rssAttributes } from './browser-memory.ts';
+import { subscribeTemplateMetrics, templateHostsCallback } from './template-metrics.ts';
 
 /** What the realtime hub exposes to the metrics (http transport only). */
 export interface RealtimeMetricsSource {
@@ -45,10 +47,12 @@ export interface MetricSources {
   readonly analytics: Pick<AnalyticsQueries, 'databaseSize'>;
   /** The hub once the listeners are open; `undefined` before that and under stdio. */
   readonly realtime?: () => RealtimeMetricsSource | undefined;
-  /** RSS bytes per session id from the browser-memory sampler's latest sample. */
+  /** RSS bytes per host key (`hostKey`) from the browser-memory sampler's latest sample. */
   readonly browserMemory?: () => ReadonlyMap<string, number>;
   /** Starts the event-loop monitor (default the `perf_hooks` one); `null` disables the gauge. */
   readonly eventLoop?: () => EventLoopLagMonitor | null;
+  /** Every template host's state (`TemplateHostSupervisor.states()`); absent under `templates=false`. */
+  readonly templateHosts?: () => Iterable<string>;
 }
 
 interface Observer {
@@ -157,6 +161,10 @@ export function wireMetrics(
     bus.subscribe('blocklist.hit', ({ payload }) =>
       instruments.blocklistHits.add(1, { source: payload.row.source }),
     ),
+    bus.subscribe('template.checkpoint.written', ({ payload }) =>
+      instruments.templateCheckpoints.add(1, { reason: payload.reason }),
+    ),
+    ...subscribeTemplateMetrics(instruments, bus),
     bus.subscribe('retention.completed', ({ payload }) => {
       for (const [table, rows] of Object.entries(payload.prunedByTable ?? {})) {
         if (rows > 0) instruments.retentionPrunedRows.add(rows, { table });
@@ -229,11 +237,13 @@ export function wireMetrics(
         }
       },
     ],
+    [instruments.templateHosts, templateHostsCallback(sources.templateHosts)],
     [
       instruments.browserRssBytes,
       (r) => {
-        for (const [sessionId, bytes] of sources.browserMemory?.() ?? []) {
-          r.observe(bytes, { session_id: sessionId });
+        // One series per exclusive session, one per template host (never per virtual session).
+        for (const [key, bytes] of sources.browserMemory?.() ?? []) {
+          r.observe(bytes, rssAttributes(key));
         }
       },
     ],

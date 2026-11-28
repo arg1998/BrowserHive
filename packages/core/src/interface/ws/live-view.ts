@@ -118,6 +118,11 @@ export class LiveView {
     return [...this.bridges.values()].filter((b) => b.screencasting).length;
   }
 
+  /** The template of a live session (watching one needs a template scope too, spec 13 §11.1). */
+  templateOf(sessionId: string): Session['template'] {
+    return this.deps.sessions.peek(sessionId)?.template ?? null;
+  }
+
   /** True when the session has at least one viewer. */
   hasViewers(sessionId: string): boolean {
     return (this.bridges.get(sessionId)?.viewers.size ?? 0) > 0;
@@ -211,9 +216,18 @@ export class LiveView {
       if (opened.viewers.size === 0) this.scheduleStop(sessionId, opened);
       return opened;
     });
+    // A press activates a headed window on Linux, also from the live view: where the session's
+    // windows are kept minimized (D-77, review #89 F5) the window goes back down at once, unless
+    // the operator restored it by hand.
+    const keepMinimized = <T>(press: boolean, run: () => Promise<T>): Promise<T> => {
+      const around = press ? session.view?.aroundAction?.bind(session.view) : undefined;
+      return around !== undefined ? around(run) : run();
+    };
     switch (input.type) {
       case 'mouse':
-        await bridge.cdp.dispatchMouseEvent(mouseParams(input));
+        await keepMinimized(input.action === 'mousePressed', () =>
+          bridge.cdp.dispatchMouseEvent(mouseParams(input)),
+        );
         try {
           this.deps.onOperatorPointer?.(session, input.x, input.y);
         } catch (error) {
@@ -224,7 +238,9 @@ export class LiveView {
         await bridge.cdp.dispatchKeyEvent(keyParams(input));
         break;
       case 'touch':
-        await bridge.cdp.dispatchTouchEvent(touchParams(input));
+        await keepMinimized(input.action === 'touchStart', () =>
+          bridge.cdp.dispatchTouchEvent(touchParams(input)),
+        );
         break;
     }
     try {
@@ -285,7 +301,7 @@ export class LiveView {
         { publicMessage: `No browser session with id '${sessionId}'` },
       );
     }
-    if (!LIVE_STATES.has(session.state.kind) || session.handle === null) {
+    if (!LIVE_STATES.has(session.state.kind) || session.view === null) {
       throw new AppError('SESSION_NOT_AVAILABLE', {
         session_id: sessionId,
         state: session.state.kind,
@@ -341,7 +357,7 @@ export class LiveView {
     void this.queue
       .run(sessionId, async () => {
         const session = this.deps.sessions.peek(sessionId);
-        if (bridge.closed || session === undefined || session.handle === null) return;
+        if (bridge.closed || session === undefined || session.view === null) return;
         if (!LIVE_STATES.has(session.state.kind)) return;
         const active = session.tabs.activeTabId();
         if (active === undefined || active === bridge.tabId) return;

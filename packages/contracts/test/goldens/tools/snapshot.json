@@ -1,7 +1,7 @@
 {
   "name": "snapshot",
   "title": "Snapshot",
-  "description": "Return the tab's ARIA accessibility tree (YAML) — purpose-built for LLM consumption. With selector, only the subtree of the first matching element. At most max_chars characters (default 60000) per call. Long results are paged: when truncated is true, call again with offset set to next_offset until next_offset is null. The tree holds what the accessibility tree exposes: collapsed <details>, hidden tab panels and the line breaks of <pre> blocks are not in it; use get_text to read those.",
+  "description": "Return the tab's ARIA accessibility tree (YAML) — purpose-built for LLM consumption. With selector, only the subtree of the first matching element. At most max_chars characters (default 60000) per call. Long results are paged: when truncated is true, call again with offset set to next_offset until next_offset is null. The tree holds what the accessibility tree exposes: collapsed <details>, hidden tab panels and the line breaks of <pre> blocks are not in it; use get_text to read those. In a template session, text equal to a stored sign-in value that could be a secret (a cookie or site-data value) reads [sealed]; only that text is replaced, and URLs, numbers, language and time-zone names are shown as they are.",
   "inputSchema": {
     "$schema": "http://json-schema.org/draft-07/schema#",
     "type": "object",

@@ -33,6 +33,20 @@ import type { OperatorRequestRepository } from './operator-requests.ts';
 import type { PageRepository } from './pages.ts';
 import type { ScreenshotRepository } from './screenshots.ts';
 import type { SessionRepository } from './sessions.ts';
+import type {
+  SiteGuardHitRepository,
+  SitePackChangeRepository,
+  SitePackMetaRepository,
+  SitePackStateRepository,
+} from './site-packs.ts';
+import type { StrategyStateRepository } from './strategy-state.ts';
+import type { TemplateRefusalRepository } from './template-refusals.ts';
+import type {
+  TemplateProbeRepository,
+  TemplateRepository,
+  TemplateSiteRepository,
+  TemplateVersionRepository,
+} from './templates.ts';
 import type { ToolCallRepository } from './tool-calls.ts';
 import type { VaultAuditRepository } from './vault-audit.ts';
 import type { VaultBindingRepository, VaultGroupPolicyRepository } from './vault-policy.ts';
@@ -69,6 +83,16 @@ export interface Repositories {
   readonly artifactOutbox: ArtifactOutboxRepository;
   readonly mcpConnections: McpConnectionRepository;
   readonly schemaMigrations: SchemaMigrationRepository;
+  readonly templates: TemplateRepository;
+  readonly templateSites: TemplateSiteRepository;
+  readonly templateVersions: TemplateVersionRepository;
+  readonly templateProbes: TemplateProbeRepository;
+  readonly templateRefusals: TemplateRefusalRepository;
+  readonly sitePackState: SitePackStateRepository;
+  readonly sitePackChanges: SitePackChangeRepository;
+  readonly siteGuardHits: SiteGuardHitRepository;
+  readonly sitePackMeta: SitePackMetaRepository;
+  readonly strategyState: StrategyStateRepository;
 }
 
 /**

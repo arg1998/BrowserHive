@@ -4,19 +4,20 @@ Stealth makes a BrowserHive session report what a real Chrome on your machine wo
 
 The principle: **assert nothing rather than assert something wrong.** BrowserHive never invents an operating system, GPU, timezone or location. Everything it presents is derived from the real host.
 
+Every session runs on [Patchright](https://github.com/Kaliiiiiiiiii-Vinyzu/patchright), a patched build of Playwright that hides the automation control plane. It is BrowserHive's only browser driver since 0.3.0; there is no setting to choose another one.
+
 ## Levels
 
 | `--stealth` | What you get |
 |---|---|
-| `off` | Stock Playwright Chromium. `navigator.webdriver` is `true`. No identity override. |
-| `standard` (default) | The full Chromium binary in new-headless mode, the Patchright driver when installed, automation flags removed, and a coherent identity applied through the DevTools protocol. |
+| `off` | No BrowserHive stealth: no identity override, no fingerprint, no human-like input. The session still runs on Patchright ([what that leaves](#what-off-still-includes)). |
+| `standard` (default) | The full Chromium binary in new-headless mode, automation flags removed, and a coherent identity applied through the DevTools protocol. |
 | `max` | `standard` plus a display fingerprint (`fingerprint` defaults to `true`). |
 
 Related keys:
 
 | Key | Default | Effect |
 |---|---|---|
-| `--stealthDriver` | `auto` | `auto` uses Patchright when installed, else Playwright. `patchright` requires it (startup fails with [`BROWSER_NOT_INSTALLED`](../reference/errors.md#BROWSER_NOT_INSTALLED) if missing). `playwright` never uses it. |
 | `--fingerprint` | `true` only with `max` | Coherent screen and window geometry per session. Requires `standard` or `max`. |
 | `--humanize` | `false` | Human-like pointer paths and typing rhythm. Requires `standard` or `max`. |
 | `--defaultHeadless` | `true` | Default for `launch_session` `headless`. |
@@ -28,20 +29,33 @@ An agent can override `stealth`, `fingerprint`, `humanize`, `headless` and `chan
 
 - **Real browser binary.** `chromium` runs the full Chromium build, never the stripped headless shell. That restores `window.chrome`, plugins, MIME types, the PDF viewer flag and hardware WebGL.
 - **Automation signals removed.** `navigator.webdriver` is `false`; the `--enable-automation` switch is not passed.
-- **Patchright** (when installed by `browserhive init`) patches the remaining automation leaks at launch. `evaluate` still runs in the page's main world.
+- **Patchright** patches the remaining automation leaks at launch. `evaluate` still runs in the page's main world.
 - **One coherent identity**, set through the DevTools protocol on every page, including new tabs and popups before their first request:
   - User agent: the real one, with `HeadlessChrome` rewritten to `Chrome`.
   - Client hints: brands `Chromium` and `Google Chrome` with the real version, platform and architecture from the host, platform version from the OS release.
   - `Accept-Language` from the host locale (`en-CA` → `en-CA,en`), and `navigator.deviceMemory` when the browser would report none.
 - **Locale and timezone** from the host (`LC_ALL`, `LANG`, the system timezone). No coordinates are ever set.
+- **Sandboxed frames share their page's process.** Chromium normally runs a sandboxed frame without `allow-same-origin` (such as a `srcdoc` frame with `sandbox="allow-scripts"`) in a process of its own, and nothing can run in such a frame before its own script does, so it would show the browser's own identity next to the page's (`HeadlessChrome`, other brands, another screen size). A stealth session therefore keeps these frames in the process of the page that embeds them (Chromium's `IsolateSandboxedIframes` turned off), and they present the same identity as the page, nested ones too. That weakens the isolation between a sandboxed frame and its page, and a site could in principle notice the shared process (for example by timing a busy frame); frames from other sites keep their own processes. BrowserHive puts a consistent identity first here. With stealth `off`, Chromium's default stays. (A `--disable-features` switch of your own is refused by the [launch-argument guard](#launch-argument-guard).)
 - `set_extra_http_headers` refuses to change `user-agent`, `accept-language` and `sec-ch-ua*` on stealth sessions, so the identity stays consistent.
+
+## What `off` still includes
+
+`--stealth off` turns off everything BrowserHive adds: the identity override, the display fingerprint, the `deviceMemory` fix, human-like input and BrowserHive's own launch flags. It does not switch to another driver, because there is none. What Patchright itself does stays on:
+
+- `navigator.webdriver` is `false` (Patchright passes `--disable-blink-features=AutomationControlled` and drops `--enable-automation` by default).
+- Page scripts run without the DevTools `Runtime.enable` call that detectors look for.
+- Pages' `console` messages and uncaught page errors are not reported: Patchright never enables the console and runtime domains. This holds at every stealth level.
+- Closed shadow roots are reachable by selectors.
+- Chromium's popup blocker stays on (Patchright does not pass `--disable-popup-blocking`): a page opens a popup only from a user gesture such as a click, like a normal browser.
+
+A headless session with `off` still reports `HeadlessChrome` in its user agent; rewriting it is part of the identity override. Use `off` when you want a browser without BrowserHive's patches, for example to compare what a site sees.
 
 ## Which browser
 
 The browser a session runs in matters as much as the patches applied to it. Three channels are available ([Installation: choosing the browser](installation.md#choosing-the-browser)):
 
 - **`chromium`** (default): the Chrome for Testing build BrowserHive downloads and pins. It is identical everywhere and needs nothing installed, but it reports its pinned full version (for example `153.0.8010.12`), a build real users may not be running.
-- **`chrome`**: the Google Chrome installed on the machine, at the version real users run. **This is the recommended setup for stealth, together with Patchright** (Patchright recommends the same). On Ubuntu 23.10+ it is also the browser that can use Chromium's sandbox.
+- **`chrome`**: the Google Chrome installed on the machine, at the version real users run. **This is the recommended setup for stealth** (Patchright recommends the same). On Ubuntu 23.10+ it is also the browser that can use Chromium's sandbox.
 - **`edge`**: the installed Microsoft Edge. Under stealth it presents itself as Microsoft Edge, with the client hints real Edge sends.
 
 BrowserHive **never fakes the browser version**: the client-hint version list is the real engine's. With real Chrome the brands read `Not_A Brand, Chromium, Google Chrome` exactly as Chrome's own do (`Google Chrome` appears once).
@@ -86,11 +100,47 @@ launch_session({
 
 Loopback and private network ranges are always bypassed so local tooling never goes through the proxy. The session records a `proxy_label` (never credentials). Chromium's raw proxy switches are also accepted in `args`. A managed pool with rotation and exit-IP geolocation is planned; the configuration key `proxy` is reserved for it and rejected today.
 
+## Session templates: one pinned identity
+
+A [session template](templates.md) is one person on one device, so its identity is pinned instead of chosen per session:
+
+- **Fixed at creation:** the fingerprint seed, the locale and languages, the time zone, and coordinates only if you give them. With a proxy, the locale and time zone must be given explicitly so they match the proxy's country. A different identity is a different template.
+- **Recorded at the first start, never faked:** the Chrome version, user agent, client hints, screen and window size. A later Chrome update is recorded as identity drift; launches continue.
+- **The same for every session of the template.** Every session shares the template's browser, its fingerprint, its IP address and its cookies; a launch with a different `stealth` or `fingerprint` is refused, and `channel` and `headless` are ignored ([options a template fixes](templates.md#options-a-template-fixes)).
+- **Site packs can ask for more.** A site's [pack](site-packs.md) records the browser and headedness the site expects and whether location, time zone and language must stay pinned; these are shown when you add the site.
+
+See [Identity](templates.md#identity) in the templates guide.
+
+## Site pack stealth strategies
+
+A site's [pack](site-packs.md#strategies) can select three stealth strategies. They change what the site sees of the whole template, because one template is one device:
+
+- **`stealth-profile`** sets a floor: the template's **Hide automation** level must be at least `min_level` (`standard` by default, or `max`), and its fingerprint noise (**Consistent fingerprint**) must be on (`required`) or off (`forbidden`, for sites known to flag canvas and audio noise) unless the pack says `any`. A template below the floor of one of its sites cannot be created and cannot add or re-enable that site (`VALIDATION_FAILED`, issue codes `stealth_below_floor`, `fingerprint_required`, `fingerprint_forbidden`). The new-template wizard shows each site's needs on its card ("Needs stealth Max", "Fingerprint noise must be off") and lists them on the Identity step with one-click fixes. Stealth level and fingerprint are fixed for a template's life, so a new pack version that raises the floor above a template's settings cannot be applied (nor reverted to) until you turn the site off on that template (or create a new template that meets it); see [When a version raises the stealth floor](site-packs.md#when-a-version-raises-the-stealth-floor). `humanize: true` refuses nothing: it turns humanized pointer movement and typing on for the site's pages in every session.
+- **`single-focus`**: a person has one tab in focus at a time. When several sessions of a template have the same site open, every page normally reports that it has focus, because BrowserHive keeps background pages rendering. With `single-focus`, only the site's page that the template's sessions acted on last keeps that emulated focus; the site's other pages report their real focus (`document.hasFocus()` is false and they get a `blur` event), and focus moves to a page when an agent acts on it. BrowserHive turns Chromium's focus emulation off for those pages through a second DevTools session, again after every navigation; on a headless template on Linux it also minimizes such a page's window, which pages cannot observe (sizes, visibility and animation timing stay the same). On headless templates on macOS and Windows, a page that once received a click keeps the window's real focus, so it can still report focus after another page took over; the template page shows this as a note on the site's card ("One focused tab is limited on this machine"). Headed windows are never touched. Unfocused pages still report `visibilityState: 'visible'`, so screenshots, the live view and timers keep working. A page the site itself reloads while unfocused reports focus for its first few milliseconds, then a `blur`. A page that leaves the site, or a pack update that drops the strategy, gets its focus back.
+- **`webrtc-policy`**: WebRTC can reveal a browser's local and public IP addresses to a site even behind a proxy. A pack can select a policy for its site: `default_public_interface_only` (WebRTC uses only the default route's public interface; no local addresses) or `disable_non_proxied_udp` (no UDP unless it can go through the proxy; without a proxy WebRTC finds no direct path). While any enabled site of a template selects one, the template's browser runs with the strictest. BrowserHive sets it both as the Chrome switch `--force-webrtc-ip-handling-policy` and as the profile setting `webrtc.ip_handling_policy` (current Chrome honours only the profile setting; the headless shell only the switch), both from values built into BrowserHive. When the policy changes (a pack version applied or reverted, a pack enabled or disabled, a site added, enabled or disabled), a running template browser is restarted: new sessions wait while running ones finish (up to `templateDrainTimeout`), then it starts with the new policy; agents see the usual `TEMPLATE_UNAVAILABLE` with a retry. A change made while the template's browser is starting is applied as soon as it is running: the browser restarts once more with the new policy. Sites can observe a policy (fewer or no ICE candidates); one browser has one policy for all its sites, as one device would.
+
+Canvas and audio noise cannot be switched per page inside one shared browser, so a pack expresses that need only through the floor.
+
+## Minimized windows
+
+[`headedWindows`](../reference/configuration.md#headedWindows) (default `minimized`) keeps the windows of headed sessions minimized, and a template's **Agent windows** does the same for its sessions. Measured on Linux (X11 with a window manager, Chromium 153), a page in a minimized window sees exactly what it sees in a normal background window:
+
+- `document.visibilityState` is `visible` and `document.hasFocus()` is `true` (BrowserHive's focus emulation, as in every session);
+- `window.screenX` / `screenY` keep the window's last normal position, and `outerWidth` / `outerHeight`, `innerWidth` / `innerHeight` and `screen.*` are unchanged;
+- animation frames run at the display rate (about 60 per second) and timers are not throttled;
+- minimizing and restoring fire no `visibilitychange`, `blur`, `focus` or `resize` event.
+
+`new_tab` in such a session opens a new minimized window rather than a tab: a background tab of a minimized window reports `outerWidth` / `outerHeight` equal to its inner size, which a real window's front tab never does.
+
+What differs is outside the page. On Linux, Chrome brings a window to the front and gives it the keyboard focus when a pointer is pressed in its page, also a click from an agent; while such a call runs, BrowserHive minimizes the window again every 40 ms, so after each press it can be in front for up to about 40 ms (measured: 2 or 3 samples at 13 ms during a 1.5 s call and during 2 s of typing). A popup is visible for up to about 0.1 s. Keys you type in that moment can reach the agent's page. A page that shows a JavaScript dialog brings its window up too, and BrowserHive leaves it up.
+
+Not measured: Windows, where the system places minimized windows at -32000, -32000 and a page may read that as `screenX` / `screenY`; macOS; and Wayland compositors. Chrome's raise on a click is Linux code (Chromium source); on Windows and macOS clicks are not expected to raise a window, which was not measured either. If a site behaves differently with minimized windows there, set `headedWindows` to `normal` (and a template's Agent windows to Normal); ordinary background windows are what BrowserHive used before.
+
 ## Ceilings
 
 These are known and documented, not bugs:
 
-- **TLS fingerprints** (JA3/JA4) cannot be changed through Playwright. They are already close to Chrome's.
+- **TLS fingerprints** (JA3/JA4) cannot be changed through the browser driver. They are already close to Chrome's.
 - **Out-of-process iframes** are not covered by the user-agent override; cross-origin frames may report the raw user agent.
 - **The hardest bot checks** (for example Cloudflare Turnstile in strict mode) can still detect DevTools-protocol automation and synthetic input. Use [human takeover](attention.md) for them.
 - **Canvas, audio and font entropy** are the host's own: a stable identity tied to your machine, not a rotating one.

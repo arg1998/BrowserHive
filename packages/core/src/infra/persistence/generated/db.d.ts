@@ -280,6 +280,7 @@ export interface OperatorRequests {
   resolved_by: string | null;
   session_id: string;
   status: string;
+  template_id: string | null;
   tool: string | null;
   tool_event_id: string | null;
 }
@@ -369,12 +370,75 @@ export interface Sessions {
   persistence_mode: string;
   proxy_label: string | null;
   sandboxed: number | null;
+  sealed: number | null;
   session_id: string;
   slug: string;
   state: string;
   stealth: number;
+  template_id: string | null;
+  template_mode: string | null;
+  template_name: string | null;
+  template_version: number | null;
   tenant_id: string | null;
   vault_enabled: Generated<number>;
+}
+
+export interface SiteGuardHits {
+  action: string;
+  decided_by: string | null;
+  event_id: string;
+  guard_id: string;
+  guard_kind: string;
+  method: string | null;
+  outcome: string | null;
+  pack_id: string;
+  request_id: string | null;
+  session_id: string | null;
+  source: string;
+  template_id: string | null;
+  tool: string | null;
+  ts: number;
+  url: string;
+}
+
+export interface SitePackChanges {
+  classification: string;
+  created_at: number;
+  decided_at: number | null;
+  decided_by: string | null;
+  decision: string;
+  diff_json: string | null;
+  event_id: string;
+  from_version: number | null;
+  new_domains_json: Generated<string>;
+  notes: string | null;
+  pack_id: string;
+  seq: Generated<number | null>;
+  source: string;
+  to_sha256: string;
+  to_version: number | null;
+}
+
+export interface SitePackState {
+  approved_at: number | null;
+  approved_by: string | null;
+  approved_domains_json: Generated<string>;
+  approved_provenance_json: string | null;
+  approved_sha256: string | null;
+  approved_source: string | null;
+  approved_version: number | null;
+  enabled: Generated<number>;
+  follow: number | null;
+  local_approved_at: number | null;
+  local_approved_by: string | null;
+  local_approved_sha256: string | null;
+  local_path: string | null;
+  pack_id: string;
+  pinned_version: number | null;
+  previous_sha256: string | null;
+  previous_source: string | null;
+  previous_version: number | null;
+  updated_at: number;
 }
 
 export interface SystemEvents {
@@ -388,6 +452,112 @@ export interface SystemEvents {
   resolved_at: number | null;
   seq: Generated<number>;
   severity: string;
+}
+
+export interface TemplateProbes {
+  at: number;
+  duration_ms: number;
+  final_url: string | null;
+  outcome: string;
+  reason: string;
+  seq: Generated<number | null>;
+  site_id: string;
+  template_id: string;
+  trigger: string;
+}
+
+export interface TemplateRefusals {
+  count: number;
+  first_at: number;
+  harness: string;
+  harness_declared: Generated<string>;
+  kind: string;
+  last_at: number;
+  principal_id: string;
+  reason: string;
+  template_id: string;
+}
+
+export interface Templates {
+  agent_windows: Generated<string>;
+  authorized_principals_json: Generated<string>;
+  channel: string;
+  checkpoint_at: number | null;
+  checkpoint_size_bytes: number | null;
+  created_at: number;
+  current_version: number | null;
+  deny_clipboard_writes: Generated<number>;
+  description: Generated<string>;
+  disabled_at: number | null;
+  display_name: string;
+  fingerprint: number;
+  harnesses_json: string | null;
+  headless: Generated<number>;
+  health_interval_ms: number;
+  humanize: number;
+  identity_json: string;
+  identity_observed_json: string | null;
+  last_used_at: number | null;
+  max_concurrent: Generated<number>;
+  name: string;
+  owner: string;
+  prelaunch_check: Generated<number>;
+  proxy_json: string | null;
+  status: string;
+  stealth: string;
+  template_id: string;
+  tenant_id: string | null;
+  unseal_json: Generated<string>;
+  updated_at: number;
+  version: Generated<number>;
+}
+
+export interface TemplateSites {
+  added_at: number;
+  auto_relogin: Generated<number>;
+  auto_relogin_at: number | null;
+  consecutive_inconclusive: Generated<number>;
+  device_bound: Generated<number>;
+  enabled: Generated<number>;
+  form_json: string | null;
+  health_changed_at: number | null;
+  health_checked_at: number | null;
+  health_reason: string | null;
+  health_state: Generated<string>;
+  learned_cookie_names_json: Generated<string>;
+  pack_id: string | null;
+  pack_version: number | null;
+  site_id: string;
+  stopped_at: number | null;
+  template_id: string;
+  vault_handle: string | null;
+  vault_linked_by: string | null;
+  write_policy: string | null;
+}
+
+export interface TemplateStrategyState {
+  pack_id: Generated<string>;
+  scope_key: Generated<string>;
+  state_json: string;
+  strategy: string;
+  template_id: string;
+  updated_at: number;
+}
+
+export interface TemplateVersions {
+  created_at: number;
+  created_by: string | null;
+  health_json: string;
+  key_id: string;
+  pinned: Generated<number>;
+  reason: string;
+  restored_from: number | null;
+  sha256: string;
+  size_bytes: number;
+  structure_sha256: string;
+  summary_json: string;
+  template_id: string;
+  version: number;
 }
 
 export interface ToolCalls {
@@ -490,7 +660,16 @@ export interface DB {
   schema_migrations: SchemaMigrations;
   screenshots: Screenshots;
   sessions: Sessions;
+  site_guard_hits: SiteGuardHits;
+  site_pack_changes: SitePackChanges;
+  site_pack_state: SitePackState;
   system_events: SystemEvents;
+  template_probes: TemplateProbes;
+  template_refusals: TemplateRefusals;
+  template_sites: TemplateSites;
+  template_strategy_state: TemplateStrategyState;
+  template_versions: TemplateVersions;
+  templates: Templates;
   tool_calls: ToolCalls;
   vault_access: VaultAccess;
   vault_bindings: VaultBindings;

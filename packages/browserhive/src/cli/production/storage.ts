@@ -9,6 +9,7 @@ import type {
   DatabaseStatus,
   MigrationRef,
   OpenStorageInput,
+  TemplateRowFacts,
   TokenRow,
 } from '../deps.ts';
 
@@ -172,6 +173,67 @@ export async function openCliStorage(
         return [];
       }
     },
+    templateAccess: async () => {
+      let rows: unknown[];
+      try {
+        rows = handle.raw
+          .query('SELECT name, authorized_principals_json AS principals FROM templates')
+          .all();
+      } catch {
+        // A database from before schema v9 has no templates table.
+        return [];
+      }
+      return z
+        .array(z.object({ name: z.string(), principals: z.string() }))
+        .parse(rows)
+        .map((row) => {
+          let principals: readonly string[] | null = null;
+          try {
+            const parsed = z.array(z.string()).safeParse(JSON.parse(row.principals));
+            principals = parsed.success ? parsed.data : null;
+          } catch {
+            principals = null;
+          }
+          return { name: row.name, principals };
+        });
+    },
+    templateRows: async () => readTemplateRows(storage),
+    sitePackStates: async () => {
+      const unreadable: string[] = [];
+      try {
+        const rows = await storage.repos.sitePackState.list({
+          onUnreadable: (packId) => unreadable.push(packId),
+        });
+        return { rows, unreadable };
+      } catch {
+        // A database from before schema v10 has no site_pack_state table.
+        return { rows: [], unreadable: [] };
+      }
+    },
+    sitePackReview: async () => {
+      try {
+        const pending = await storage.repos.sitePackChanges.listPending();
+        const sites = await storage.repos.templateSites.listAll();
+        return { pending, sites };
+      } catch {
+        // A database from before schema v10 has no site_pack_changes table.
+        return { pending: [], sites: [] };
+      }
+    },
+    metaValue: async (key) => {
+      try {
+        const row = z
+          .object({ value: z.string() })
+          .nullable()
+          .parse(handle.raw.query('SELECT value FROM meta WHERE key = ?').get(key) ?? null);
+        return row?.value ?? null;
+      } catch {
+        // No meta table, or a value that is not text: nothing to report.
+        return null;
+      }
+    },
+    updateTemplateVersionFile: (templateId, version, file) =>
+      storage.repos.templateVersions.updateFile(templateId, version, file),
     createToken: async ({ principal, expiresInMs }) => {
       const created = await storage.auth.createToken(CLI_ISSUER, {
         ownerKind: 'agent',
@@ -194,18 +256,70 @@ export async function openCliStorage(
   };
 }
 
+const TemplateRow = z.object({
+  template_id: z.string(),
+  name: z.string(),
+  channel: z.enum(['chromium', 'chrome', 'edge']),
+  headless: z.number(),
+  observed: z.string().nullable(),
+  proxy: z.string().nullable(),
+  last_used_at: z.number().nullable(),
+});
+
+/** A JSON column's string field, or `null` when the column is absent, not JSON or lacks it. */
+function jsonField(text: string | null, field: string): string | null {
+  if (text === null) return null;
+  try {
+    const value: unknown = JSON.parse(text);
+    if (typeof value !== 'object' || value === null) return null;
+    const found: unknown = (value as Record<string, unknown>)[field];
+    return typeof found === 'string' ? found : null;
+  } catch {
+    return null;
+  }
+}
+
+/** The `templates` rows `doctor` and `templates rekey` read; none before schema v9. */
+function readTemplateRows(storage: ComposedStorage): readonly TemplateRowFacts[] {
+  let rows: unknown[];
+  try {
+    rows = storage.handle.raw
+      .query(
+        'SELECT template_id, name, channel, headless, identity_observed_json AS observed, proxy_json AS proxy, last_used_at FROM templates ORDER BY name',
+      )
+      .all();
+  } catch {
+    // A database from before schema v9 has no templates table.
+    return [];
+  }
+  return z
+    .array(TemplateRow)
+    .parse(rows)
+    .map((row) => ({
+      templateId: row.template_id,
+      name: row.name,
+      channel: row.channel,
+      headless: row.headless === 1,
+      chromeMajor: jsonField(row.observed, 'chrome_major'),
+      proxyPasswordEnv: jsonField(row.proxy, 'password_env'),
+      lastUsedAt: row.last_used_at,
+    }));
+}
+
 const SQLITE_MAGIC = 'SQLite format 3\u0000';
 
 /**
  * Reads the SQLite header of a file: `user_version` (offset 60) and `application_id` (offset 68),
  * big-endian. `min_reader_version` lives in the `meta` table; it is read through a read-only open
- * only when the file is newer than this binary.
+ * only when the file is newer than this binary, and never in `'header'` mode (the floor is then the
+ * file's own `user_version`).
  *
  * @returns The header facts, or `null` when the file is not a SQLite database.
  */
 export async function inspectDatabaseFile(
   path: string,
   options: { readonly logger: Logger; readonly appVersion: string },
+  mode?: 'header',
 ): Promise<DatabaseFileInfo | null> {
   const header = Buffer.alloc(100);
   const file = await open(path, 'r');
@@ -217,6 +331,7 @@ export async function inspectDatabaseFile(
   }
   const userVersion = header.readUInt32BE(60);
   const applicationId = header.readUInt32BE(68);
+  if (mode === 'header') return { applicationId, userVersion, minReaderVersion: userVersion };
   const persistence: Persistence = await import('@browserhive/core/persistence');
   if (userVersion <= persistence.SCHEMA_VERSION) {
     // Readable by construction: min_reader_version <= user_version <= SCHEMA_VERSION.

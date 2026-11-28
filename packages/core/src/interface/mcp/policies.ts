@@ -1,9 +1,13 @@
 /** @module interface/mcp/policies — the pre-execution tool policies: session ownership, URL scheme, URL blocklist, evaluate gate, path sandbox, http-only transport, vault configured (spec 02 §2.3). */
 
 import { ERROR_REGISTRY, renderMessage } from '@browserhive/contracts/errors';
+import { TEMPLATE_EVALUATE_TEXT } from '@browserhive/contracts/tools';
 import { assertAttentionTransport } from '../../domain/operator-requests/heartbeat.ts';
 import { checkAgentUrl, type SchemeOptions } from '../../domain/policies/url-scheme.ts';
+import type { Session } from '../../domain/session/session.ts';
+import { isMaintenance } from '../../domain/session/session-template.ts';
 import { AppError } from '../../kernel/errors/app-error.ts';
+import { isSelfAddress, type SelfAddresses, selfAddressesOf } from '../../kernel/self-address.ts';
 import type { PolicyContext, ToolPolicy } from './definition.ts';
 import { resolveScreenshotSavePath, resolveUploadPath } from './sandbox.ts';
 
@@ -22,12 +26,26 @@ export const sessionOwnership: ToolPolicy = {
   name: 'sessionOwnership',
   apply(ctx: PolicyContext, args) {
     const sessionId = stringArg(args, 'session_id') ?? '';
+    // A maintenance session is BrowserHive's own: refused to every agent principal before the
+    // owner comparison, with the text of an unknown id (spec 13 §6.1, from `template_mode` only).
+    if (isMaintenance(ctx.services.sessions.peek(sessionId)?.template)) {
+      throw new AppError(
+        'SESSION_NOT_FOUND',
+        { session_id: sessionId },
+        { publicMessage: `No browser session with id '${sessionId}'` },
+      );
+    }
     ctx.attachSession(ctx.services.sessions.get(sessionId, ctx.principal));
   },
 };
 
-/** Every session is exclusive today, so `data:` is allowed; virtual sessions (spec 13 T1a) will refuse it. */
-const AGENT_SCHEME_OPTIONS: SchemeOptions = { allowData: true };
+/** Exclusive sessions may open `data:`; template sessions may not (spec 13 §5.5, follow-up 1). */
+function schemeOptionsFor(session: Session | null): SchemeOptions {
+  return { allowData: session?.template == null };
+}
+
+/** The `URL_BLOCKED` pattern of BrowserHive's own origins in a template session (spec 13 §3.8). */
+export const SELF_ORIGIN_PATTERN = '#browserhive';
 
 /** Public text of `URL_SCHEME_NOT_ALLOWED` for input that does not parse as an absolute URL. */
 export const UNPARSEABLE_URL_MESSAGE =
@@ -35,20 +53,26 @@ export const UNPARSEABLE_URL_MESSAGE =
 
 /**
  * Refuses a URL whose scheme an agent may not open (only when `field` is present): anything but
- * `http:`, `https:`, exactly `about:blank` and `data:` (spec 13 T0d, D-57). Runs after
+ * `http:`, `https:`, exactly `about:blank` and, outside template sessions, `data:` (spec 13 T0d,
+ * D-57, §5.5). In a template session it also refuses BrowserHive's own origins with `URL_BLOCKED`
+ * (`pattern: '#browserhive'`, §3.8), which the host's network guard would abort anyway. Runs after
  * `sessionOwnership` and before `urlBlocklist`, so the blocklist only ever sees web schemes from
  * agents. The handler then navigates to {@link agentUrlHref} of the same input.
  *
- * @throws `URL_SCHEME_NOT_ALLOWED` `{ scheme }`
+ * @throws `URL_SCHEME_NOT_ALLOWED` `{ scheme }`, `URL_BLOCKED` `{ url, pattern: '#browserhive' }`
  */
 export function urlScheme(field: string): ToolPolicy {
   return {
     name: `urlScheme(${field})`,
-    apply(_ctx, args) {
+    apply(ctx, args) {
       const url = stringArg(args, field);
       if (url === undefined) return;
-      const checked = checkAgentUrl(url, AGENT_SCHEME_OPTIONS);
-      if (checked.ok) return;
+      const session = ctx.session;
+      const checked = checkAgentUrl(url, schemeOptionsFor(session));
+      if (checked.ok) {
+        if (session?.template != null) assertNotSelf(checked.value.href, ctx);
+        return;
+      }
       const { scheme } = checked.error;
       const publicMessage =
         scheme === ''
@@ -66,7 +90,8 @@ export function urlScheme(field: string): ToolPolicy {
  * @throws `URL_SCHEME_NOT_ALLOWED` if called on input the policy would refuse (a wiring bug)
  */
 export function agentUrlHref(url: string): string {
-  const checked = checkAgentUrl(url, AGENT_SCHEME_OPTIONS);
+  // Only input the policy allowed reaches here, so the widest options give the same `href`.
+  const checked = checkAgentUrl(url, { allowData: true });
   if (checked.ok) return checked.value.href;
   const { scheme } = checked.error;
   throw new AppError(
@@ -74,6 +99,25 @@ export function agentUrlHref(url: string): string {
     { scheme },
     { publicMessage: renderMessage(ERROR_REGISTRY.URL_SCHEME_NOT_ALLOWED.message, { scheme }) },
   );
+}
+
+/** Compiled own origins per `selfOrigins` array (the runtime facts never change). */
+const selfAddressCache = new WeakMap<readonly string[], SelfAddresses>();
+
+/** `URL_BLOCKED` with `#browserhive` when `href` is BrowserHive itself (template sessions only). */
+function assertNotSelf(href: string, ctx: PolicyContext): void {
+  const origins = ctx.services.runtime.selfOrigins;
+  if (origins === undefined || origins.length === 0) return;
+  let self = selfAddressCache.get(origins);
+  if (self === undefined) {
+    self = selfAddressesOf(origins);
+    selfAddressCache.set(origins, self);
+  }
+  if (!isSelfAddress(href, self)) return;
+  const details = { url: href, pattern: SELF_ORIGIN_PATTERN };
+  throw new AppError('URL_BLOCKED', details, {
+    publicMessage: renderMessage(ERROR_REGISTRY.URL_BLOCKED.message, details),
+  });
 }
 
 /**
@@ -96,9 +140,14 @@ export function urlBlocklist(field: string): ToolPolicy {
   };
 }
 
-/** Public text of `EVALUATE_DISABLED` for both scopes (stable wire text agents may match on). */
-export function evaluateDisabledMessage(sessionId: string): string {
-  return `The 'evaluate' tool is disabled for session '${sessionId}'.`;
+/**
+ * Public text of `EVALUATE_DISABLED` for both scopes (stable wire text agents may match on). In a
+ * template session whose operator has not allowed `evaluate`, it goes on to say why and who can
+ * change it (workload test 2026-11-17), after the same first sentence.
+ */
+export function evaluateDisabledMessage(sessionId: string, template = false): string {
+  const base = `The 'evaluate' tool is disabled for session '${sessionId}'`;
+  return template ? `${base}: ${TEMPLATE_EVALUATE_TEXT}` : `${base}.`;
 }
 
 /**
@@ -112,8 +161,9 @@ export const evaluateAllowed: ToolPolicy = {
   apply(ctx) {
     const session = ctx.session;
     const sessionId = session?.id ?? '';
+    const sealed = session?.template?.sealing.forceDisableEvaluate === true;
     const scope =
-      session?.request.disableEvaluate === true
+      session?.request.disableEvaluate === true || sealed
         ? 'session'
         : ctx.services.runtime.allowEvaluate
           ? null
@@ -122,7 +172,7 @@ export const evaluateAllowed: ToolPolicy = {
     throw new AppError(
       'EVALUATE_DISABLED',
       { session_id: sessionId, scope },
-      { publicMessage: evaluateDisabledMessage(sessionId) },
+      { publicMessage: evaluateDisabledMessage(sessionId, sealed) },
     );
   },
 };

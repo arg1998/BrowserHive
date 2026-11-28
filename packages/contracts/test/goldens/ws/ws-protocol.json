@@ -857,6 +857,49 @@
                             "type": "null"
                           }
                         ]
+                      },
+                      "template": {
+                        "type": "object",
+                        "properties": {
+                          "template_id": {
+                            "type": [
+                              "string",
+                              "null"
+                            ]
+                          },
+                          "name": {
+                            "type": "string"
+                          },
+                          "version": {
+                            "anyOf": [
+                              {
+                                "type": "integer",
+                                "minimum": -9007199254740991,
+                                "maximum": 9007199254740991
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ]
+                          },
+                          "mode": {
+                            "type": "string",
+                            "enum": [
+                              "live",
+                              "maintenance"
+                            ]
+                          }
+                        },
+                        "required": [
+                          "template_id",
+                          "name",
+                          "version",
+                          "mode"
+                        ],
+                        "additionalProperties": false
+                      },
+                      "sealed": {
+                        "type": "boolean"
                       }
                     },
                     "required": [
@@ -1230,6 +1273,49 @@
                             "type": "null"
                           }
                         ]
+                      },
+                      "template": {
+                        "type": "object",
+                        "properties": {
+                          "template_id": {
+                            "type": [
+                              "string",
+                              "null"
+                            ]
+                          },
+                          "name": {
+                            "type": "string"
+                          },
+                          "version": {
+                            "anyOf": [
+                              {
+                                "type": "integer",
+                                "minimum": -9007199254740991,
+                                "maximum": 9007199254740991
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ]
+                          },
+                          "mode": {
+                            "type": "string",
+                            "enum": [
+                              "live",
+                              "maintenance"
+                            ]
+                          }
+                        },
+                        "required": [
+                          "template_id",
+                          "name",
+                          "version",
+                          "mode"
+                        ],
+                        "additionalProperties": false
+                      },
+                      "sealed": {
+                        "type": "boolean"
                       }
                     },
                     "required": [
@@ -1875,7 +1961,8 @@
                         "type": "string",
                         "enum": [
                           "attention",
-                          "vault_confirm"
+                          "vault_confirm",
+                          "security_intercept"
                         ]
                       },
                       "session_id": {
@@ -2006,6 +2093,12 @@
                         ]
                       },
                       "entry_name": {
+                        "type": [
+                          "string",
+                          "null"
+                        ]
+                      },
+                      "template_id": {
                         "type": [
                           "string",
                           "null"
@@ -2061,7 +2154,8 @@
                         "type": "string",
                         "enum": [
                           "attention",
-                          "vault_confirm"
+                          "vault_confirm",
+                          "security_intercept"
                         ]
                       },
                       "session_id": {
@@ -2192,6 +2286,12 @@
                         ]
                       },
                       "entry_name": {
+                        "type": [
+                          "string",
+                          "null"
+                        ]
+                      },
+                      "template_id": {
                         "type": [
                           "string",
                           "null"
@@ -2247,7 +2347,8 @@
                         "type": "string",
                         "enum": [
                           "attention",
-                          "vault_confirm"
+                          "vault_confirm",
+                          "security_intercept"
                         ]
                       },
                       "session_id": {
@@ -2378,6 +2479,12 @@
                         ]
                       },
                       "entry_name": {
+                        "type": [
+                          "string",
+                          "null"
+                        ]
+                      },
+                      "template_id": {
                         "type": [
                           "string",
                           "null"
@@ -2433,7 +2540,8 @@
                         "type": "string",
                         "enum": [
                           "attention",
-                          "vault_confirm"
+                          "vault_confirm",
+                          "security_intercept"
                         ]
                       },
                       "session_id": {
@@ -2564,6 +2672,12 @@
                         ]
                       },
                       "entry_name": {
+                        "type": [
+                          "string",
+                          "null"
+                        ]
+                      },
+                      "template_id": {
                         "type": [
                           "string",
                           "null"
@@ -3106,7 +3220,13 @@
                           "digest.daily",
                           "digest.weekly",
                           "report.anomaly",
-                          "test"
+                          "test",
+                          "template.signed_out",
+                          "template.challenged",
+                          "template.relogin_failed",
+                          "template.host_failed",
+                          "site_pack.write_confirm",
+                          "site_pack.update_pending"
                         ]
                       },
                       "category": {
@@ -3300,7 +3420,13 @@
                           "digest.daily",
                           "digest.weekly",
                           "report.anomaly",
-                          "test"
+                          "test",
+                          "template.signed_out",
+                          "template.challenged",
+                          "template.relogin_failed",
+                          "template.host_failed",
+                          "site_pack.write_confirm",
+                          "site_pack.update_pending"
                         ]
                       },
                       "category": {
@@ -4203,7 +4329,13 @@
                               "digest.daily",
                               "digest.weekly",
                               "report.anomaly",
-                              "test"
+                              "test",
+                              "template.signed_out",
+                              "template.challenged",
+                              "template.relogin_failed",
+                              "template.host_failed",
+                              "site_pack.write_confirm",
+                              "site_pack.update_pending"
                             ]
                           },
                           {
@@ -4503,6 +4635,2546 @@
                 "required": [
                   "type",
                   "action"
+                ],
+                "additionalProperties": false
+              },
+              {
+                "type": "object",
+                "properties": {
+                  "type": {
+                    "type": "string",
+                    "const": "template.changed"
+                  },
+                  "template": {
+                    "type": "object",
+                    "properties": {
+                      "template_id": {
+                        "type": "string",
+                        "pattern": "^tp-[A-Za-z0-9_-]{10}$"
+                      },
+                      "name": {
+                        "type": "string"
+                      },
+                      "display_name": {
+                        "type": "string"
+                      },
+                      "status": {
+                        "type": "string",
+                        "enum": [
+                          "recording",
+                          "ready",
+                          "disabled"
+                        ]
+                      },
+                      "channel": {
+                        "type": "string",
+                        "enum": [
+                          "chromium",
+                          "chrome",
+                          "edge"
+                        ]
+                      },
+                      "headless": {
+                        "type": "boolean"
+                      },
+                      "sites": {
+                        "type": "array",
+                        "items": {
+                          "type": "object",
+                          "properties": {
+                            "site_id": {
+                              "type": "string"
+                            },
+                            "title": {
+                              "type": "string"
+                            },
+                            "health_state": {
+                              "type": "string",
+                              "enum": [
+                                "unknown",
+                                "signed_in",
+                                "signed_out",
+                                "challenged",
+                                "inconclusive"
+                              ]
+                            },
+                            "checked_at": {
+                              "anyOf": [
+                                {
+                                  "type": "integer",
+                                  "minimum": 0,
+                                  "maximum": 9007199254740991
+                                },
+                                {
+                                  "type": "null"
+                                }
+                              ]
+                            }
+                          },
+                          "required": [
+                            "site_id",
+                            "title",
+                            "health_state",
+                            "checked_at"
+                          ],
+                          "additionalProperties": false
+                        }
+                      },
+                      "host": {
+                        "type": "object",
+                        "properties": {
+                          "state": {
+                            "type": "string",
+                            "enum": [
+                              "stopped",
+                              "starting",
+                              "running",
+                              "draining",
+                              "crashed",
+                              "failed"
+                            ]
+                          },
+                          "since": {
+                            "anyOf": [
+                              {
+                                "type": "integer",
+                                "minimum": 0,
+                                "maximum": 9007199254740991
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ]
+                          },
+                          "pages": {
+                            "type": "integer",
+                            "minimum": 0,
+                            "maximum": 9007199254740991
+                          },
+                          "rss_bytes": {
+                            "type": "integer",
+                            "minimum": 0,
+                            "maximum": 9007199254740991
+                          }
+                        },
+                        "required": [
+                          "state",
+                          "since",
+                          "pages"
+                        ],
+                        "additionalProperties": false
+                      },
+                      "in_use": {
+                        "type": "integer",
+                        "minimum": 0,
+                        "maximum": 9007199254740991
+                      },
+                      "cap": {
+                        "type": "integer",
+                        "minimum": 0,
+                        "maximum": 9007199254740991
+                      },
+                      "current_version": {
+                        "anyOf": [
+                          {
+                            "type": "integer",
+                            "minimum": -9007199254740991,
+                            "maximum": 9007199254740991
+                          },
+                          {
+                            "type": "null"
+                          }
+                        ]
+                      },
+                      "checkpoint_at": {
+                        "anyOf": [
+                          {
+                            "type": "integer",
+                            "minimum": 0,
+                            "maximum": 9007199254740991
+                          },
+                          {
+                            "type": "null"
+                          }
+                        ]
+                      },
+                      "last_used_at": {
+                        "anyOf": [
+                          {
+                            "type": "integer",
+                            "minimum": 0,
+                            "maximum": 9007199254740991
+                          },
+                          {
+                            "type": "null"
+                          }
+                        ]
+                      },
+                      "sealed": {
+                        "type": "boolean"
+                      },
+                      "identity_drift": {
+                        "type": "object",
+                        "properties": {
+                          "from": {
+                            "type": "string"
+                          },
+                          "to": {
+                            "type": "string"
+                          }
+                        },
+                        "required": [
+                          "from",
+                          "to"
+                        ],
+                        "additionalProperties": false
+                      }
+                    },
+                    "required": [
+                      "template_id",
+                      "name",
+                      "display_name",
+                      "status",
+                      "channel",
+                      "headless",
+                      "sites",
+                      "host",
+                      "in_use",
+                      "cap",
+                      "current_version",
+                      "checkpoint_at",
+                      "last_used_at",
+                      "sealed"
+                    ],
+                    "additionalProperties": false
+                  }
+                },
+                "required": [
+                  "type",
+                  "template"
+                ],
+                "additionalProperties": false
+              },
+              {
+                "type": "object",
+                "properties": {
+                  "type": {
+                    "type": "string",
+                    "const": "template.removed"
+                  },
+                  "template_id": {
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "type",
+                  "template_id"
+                ],
+                "additionalProperties": false
+              },
+              {
+                "type": "object",
+                "properties": {
+                  "type": {
+                    "type": "string",
+                    "const": "template.host"
+                  },
+                  "template_id": {
+                    "type": "string"
+                  },
+                  "host": {
+                    "type": "object",
+                    "properties": {
+                      "state": {
+                        "type": "string",
+                        "enum": [
+                          "stopped",
+                          "starting",
+                          "running",
+                          "draining",
+                          "crashed",
+                          "failed"
+                        ]
+                      },
+                      "since": {
+                        "anyOf": [
+                          {
+                            "type": "integer",
+                            "minimum": 0,
+                            "maximum": 9007199254740991
+                          },
+                          {
+                            "type": "null"
+                          }
+                        ]
+                      },
+                      "started_at": {
+                        "anyOf": [
+                          {
+                            "type": "integer",
+                            "minimum": 0,
+                            "maximum": 9007199254740991
+                          },
+                          {
+                            "type": "null"
+                          }
+                        ]
+                      },
+                      "restarts": {
+                        "type": "integer",
+                        "minimum": 0,
+                        "maximum": 9007199254740991
+                      },
+                      "last_error": {
+                        "type": "string"
+                      },
+                      "pages": {
+                        "type": "integer",
+                        "minimum": 0,
+                        "maximum": 9007199254740991
+                      },
+                      "parked_pages": {
+                        "type": "integer",
+                        "minimum": 0,
+                        "maximum": 9007199254740991
+                      },
+                      "rss_bytes": {
+                        "type": "integer",
+                        "minimum": 0,
+                        "maximum": 9007199254740991
+                      },
+                      "recycle_at": {
+                        "type": "integer",
+                        "minimum": 0,
+                        "maximum": 9007199254740991
+                      },
+                      "sandboxed": {
+                        "type": [
+                          "boolean",
+                          "null"
+                        ]
+                      },
+                      "profile_secrets": {
+                        "type": "boolean"
+                      },
+                      "agents_paused": {
+                        "type": "boolean"
+                      },
+                      "clipboard_needs_restart": {
+                        "type": "boolean"
+                      }
+                    },
+                    "required": [
+                      "state",
+                      "since",
+                      "started_at",
+                      "restarts",
+                      "pages",
+                      "parked_pages",
+                      "sandboxed",
+                      "profile_secrets",
+                      "agents_paused"
+                    ],
+                    "additionalProperties": false
+                  }
+                },
+                "required": [
+                  "type",
+                  "template_id",
+                  "host"
+                ],
+                "additionalProperties": false
+              },
+              {
+                "type": "object",
+                "properties": {
+                  "type": {
+                    "type": "string",
+                    "const": "template.health"
+                  },
+                  "template_id": {
+                    "type": "string"
+                  },
+                  "site": {
+                    "type": "object",
+                    "properties": {
+                      "site_id": {
+                        "type": "string"
+                      },
+                      "title": {
+                        "type": "string"
+                      },
+                      "pack_id": {
+                        "type": [
+                          "string",
+                          "null"
+                        ]
+                      },
+                      "pack_version": {
+                        "anyOf": [
+                          {
+                            "type": "integer",
+                            "minimum": -9007199254740991,
+                            "maximum": 9007199254740991
+                          },
+                          {
+                            "type": "null"
+                          }
+                        ]
+                      },
+                      "enabled": {
+                        "type": "boolean"
+                      },
+                      "write_policy": {
+                        "anyOf": [
+                          {
+                            "type": "string",
+                            "enum": [
+                              "allow",
+                              "warn",
+                              "confirm"
+                            ]
+                          },
+                          {
+                            "type": "null"
+                          }
+                        ]
+                      },
+                      "vault_handle": {
+                        "type": [
+                          "string",
+                          "null"
+                        ]
+                      },
+                      "auto_relogin": {
+                        "type": "boolean"
+                      },
+                      "form": {
+                        "anyOf": [
+                          {
+                            "type": "object",
+                            "properties": {
+                              "username": {
+                                "type": "string"
+                              },
+                              "password": {
+                                "type": "string"
+                              },
+                              "submit": {
+                                "type": "string"
+                              },
+                              "next": {
+                                "type": "string"
+                              },
+                              "path": {
+                                "type": "string"
+                              }
+                            },
+                            "required": [
+                              "username",
+                              "password"
+                            ],
+                            "additionalProperties": false
+                          },
+                          {
+                            "type": "null"
+                          }
+                        ]
+                      },
+                      "learned_cookie_names": {
+                        "type": "array",
+                        "items": {
+                          "type": "string"
+                        }
+                      },
+                      "auto_relogin_at": {
+                        "anyOf": [
+                          {
+                            "type": "integer",
+                            "minimum": 0,
+                            "maximum": 9007199254740991
+                          },
+                          {
+                            "type": "null"
+                          }
+                        ]
+                      },
+                      "health": {
+                        "type": "object",
+                        "properties": {
+                          "state": {
+                            "type": "string",
+                            "enum": [
+                              "unknown",
+                              "signed_in",
+                              "signed_out",
+                              "challenged",
+                              "inconclusive"
+                            ]
+                          },
+                          "checked_at": {
+                            "anyOf": [
+                              {
+                                "type": "integer",
+                                "minimum": 0,
+                                "maximum": 9007199254740991
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ]
+                          },
+                          "changed_at": {
+                            "anyOf": [
+                              {
+                                "type": "integer",
+                                "minimum": 0,
+                                "maximum": 9007199254740991
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ]
+                          },
+                          "reason": {
+                            "type": [
+                              "string",
+                              "null"
+                            ]
+                          },
+                          "consecutive_inconclusive": {
+                            "type": "integer",
+                            "minimum": 0,
+                            "maximum": 9007199254740991
+                          }
+                        },
+                        "required": [
+                          "state",
+                          "checked_at",
+                          "changed_at",
+                          "reason",
+                          "consecutive_inconclusive"
+                        ],
+                        "additionalProperties": false
+                      },
+                      "stopped_at": {
+                        "anyOf": [
+                          {
+                            "type": "integer",
+                            "minimum": 0,
+                            "maximum": 9007199254740991
+                          },
+                          {
+                            "type": "null"
+                          }
+                        ]
+                      },
+                      "device_bound": {
+                        "type": "boolean"
+                      },
+                      "added_at": {
+                        "type": "integer",
+                        "minimum": 0,
+                        "maximum": 9007199254740991
+                      },
+                      "pack": {
+                        "anyOf": [
+                          {
+                            "type": "object",
+                            "properties": {
+                              "pack_id": {
+                                "type": "string"
+                              },
+                              "title": {
+                                "type": "string"
+                              },
+                              "version": {
+                                "type": "integer",
+                                "minimum": -9007199254740991,
+                                "maximum": 9007199254740991
+                              },
+                              "sha256": {
+                                "type": "string",
+                                "pattern": "^[0-9a-f]{64}$"
+                              },
+                              "source": {
+                                "type": "string",
+                                "enum": [
+                                  "bundled",
+                                  "remote",
+                                  "import",
+                                  "local"
+                                ]
+                              },
+                              "local_override": {
+                                "type": "boolean"
+                              },
+                              "identity_provider": {
+                                "type": [
+                                  "string",
+                                  "null"
+                                ]
+                              },
+                              "human_only": {
+                                "type": "boolean"
+                              },
+                              "sign_in_url": {
+                                "type": [
+                                  "string",
+                                  "null"
+                                ]
+                              },
+                              "stance": {
+                                "type": "string",
+                                "enum": [
+                                  "prohibited",
+                                  "restricted",
+                                  "writes_restricted",
+                                  "allowed"
+                                ]
+                              },
+                              "write_policy_default": {
+                                "type": "string",
+                                "enum": [
+                                  "allow",
+                                  "warn",
+                                  "confirm"
+                                ]
+                              },
+                              "clause": {
+                                "anyOf": [
+                                  {
+                                    "type": "object",
+                                    "properties": {
+                                      "quote": {
+                                        "type": "string"
+                                      },
+                                      "url": {
+                                        "type": "string"
+                                      },
+                                      "checked": {
+                                        "type": "string"
+                                      }
+                                    },
+                                    "required": [
+                                      "quote",
+                                      "url",
+                                      "checked"
+                                    ],
+                                    "additionalProperties": false
+                                  },
+                                  {
+                                    "type": "null"
+                                  }
+                                ]
+                              },
+                              "exception": {
+                                "type": [
+                                  "string",
+                                  "null"
+                                ]
+                              },
+                              "guards": {
+                                "type": "integer",
+                                "minimum": 0,
+                                "maximum": 9007199254740991
+                              },
+                              "element_guards": {
+                                "type": "integer",
+                                "minimum": 0,
+                                "maximum": 9007199254740991
+                              },
+                              "write_guards": {
+                                "type": "integer",
+                                "minimum": 0,
+                                "maximum": 9007199254740991
+                              },
+                              "challenges": {
+                                "type": "integer",
+                                "minimum": 0,
+                                "maximum": 9007199254740991
+                              },
+                              "enabled": {
+                                "type": "boolean"
+                              }
+                            },
+                            "required": [
+                              "pack_id",
+                              "title",
+                              "version",
+                              "sha256",
+                              "source",
+                              "local_override",
+                              "identity_provider",
+                              "human_only",
+                              "sign_in_url",
+                              "stance",
+                              "write_policy_default",
+                              "clause",
+                              "exception",
+                              "guards",
+                              "element_guards",
+                              "write_guards",
+                              "challenges",
+                              "enabled"
+                            ],
+                            "additionalProperties": false
+                          },
+                          {
+                            "type": "null"
+                          }
+                        ]
+                      },
+                      "strategy_notes": {
+                        "type": "array",
+                        "items": {
+                          "type": "object",
+                          "properties": {
+                            "code": {
+                              "type": "string",
+                              "enum": [
+                                "humanize_needs_stealth",
+                                "single_focus_limited"
+                              ]
+                            },
+                            "message": {
+                              "type": "string"
+                            }
+                          },
+                          "required": [
+                            "code",
+                            "message"
+                          ],
+                          "additionalProperties": false
+                        }
+                      }
+                    },
+                    "required": [
+                      "site_id",
+                      "title",
+                      "pack_id",
+                      "pack_version",
+                      "enabled",
+                      "write_policy",
+                      "vault_handle",
+                      "auto_relogin",
+                      "form",
+                      "learned_cookie_names",
+                      "auto_relogin_at",
+                      "health",
+                      "stopped_at",
+                      "device_bound",
+                      "added_at",
+                      "pack",
+                      "strategy_notes"
+                    ],
+                    "additionalProperties": false
+                  }
+                },
+                "required": [
+                  "type",
+                  "template_id",
+                  "site"
+                ],
+                "additionalProperties": false
+              },
+              {
+                "type": "object",
+                "properties": {
+                  "type": {
+                    "type": "string",
+                    "const": "template.version"
+                  },
+                  "template_id": {
+                    "type": "string"
+                  },
+                  "version": {
+                    "type": "object",
+                    "properties": {
+                      "version": {
+                        "type": "integer",
+                        "exclusiveMinimum": 0,
+                        "maximum": 9007199254740991
+                      },
+                      "reason": {
+                        "type": "string",
+                        "enum": [
+                          "recording",
+                          "relogin",
+                          "restore",
+                          "manual",
+                          "import",
+                          "signin_change",
+                          "daily"
+                        ]
+                      },
+                      "restored_from": {
+                        "anyOf": [
+                          {
+                            "type": "integer",
+                            "minimum": 0,
+                            "maximum": 9007199254740991
+                          },
+                          {
+                            "type": "null"
+                          }
+                        ]
+                      },
+                      "size_bytes": {
+                        "type": "integer",
+                        "minimum": 0,
+                        "maximum": 9007199254740991
+                      },
+                      "summary": {
+                        "type": "object",
+                        "properties": {
+                          "domains": {
+                            "type": "array",
+                            "items": {
+                              "type": "object",
+                              "properties": {
+                                "domain": {
+                                  "type": "string"
+                                },
+                                "cookies": {
+                                  "type": "integer",
+                                  "minimum": 0,
+                                  "maximum": 9007199254740991
+                                },
+                                "sign_in_cookies": {
+                                  "type": "array",
+                                  "items": {
+                                    "type": "string"
+                                  }
+                                },
+                                "earliest_expiry": {
+                                  "anyOf": [
+                                    {
+                                      "type": "integer",
+                                      "minimum": 0,
+                                      "maximum": 9007199254740991
+                                    },
+                                    {
+                                      "type": "null"
+                                    }
+                                  ]
+                                },
+                                "session_cookie": {
+                                  "type": "boolean"
+                                }
+                              },
+                              "required": [
+                                "domain",
+                                "cookies",
+                                "sign_in_cookies",
+                                "earliest_expiry",
+                                "session_cookie"
+                              ],
+                              "additionalProperties": false
+                            }
+                          },
+                          "storage_origins": {
+                            "type": "integer",
+                            "minimum": 0,
+                            "maximum": 9007199254740991
+                          }
+                        },
+                        "required": [
+                          "domains",
+                          "storage_origins"
+                        ],
+                        "additionalProperties": false
+                      },
+                      "health": {
+                        "type": "array",
+                        "items": {
+                          "type": "object",
+                          "properties": {
+                            "site_id": {
+                              "type": "string"
+                            },
+                            "state": {
+                              "type": "string",
+                              "enum": [
+                                "unknown",
+                                "signed_in",
+                                "signed_out",
+                                "challenged",
+                                "inconclusive"
+                              ]
+                            },
+                            "enabled": {
+                              "type": "boolean"
+                            },
+                            "sign_in_complete": {
+                              "type": [
+                                "boolean",
+                                "null"
+                              ]
+                            }
+                          },
+                          "required": [
+                            "site_id",
+                            "state",
+                            "enabled",
+                            "sign_in_complete"
+                          ],
+                          "additionalProperties": false
+                        }
+                      },
+                      "pinned": {
+                        "type": "boolean"
+                      },
+                      "last_good": {
+                        "type": "boolean"
+                      },
+                      "readable": {
+                        "type": "boolean"
+                      },
+                      "created_by": {
+                        "type": [
+                          "string",
+                          "null"
+                        ]
+                      },
+                      "created_at": {
+                        "type": "integer",
+                        "minimum": 0,
+                        "maximum": 9007199254740991
+                      }
+                    },
+                    "required": [
+                      "version",
+                      "reason",
+                      "restored_from",
+                      "size_bytes",
+                      "summary",
+                      "health",
+                      "pinned",
+                      "last_good",
+                      "readable",
+                      "created_by",
+                      "created_at"
+                    ],
+                    "additionalProperties": false
+                  }
+                },
+                "required": [
+                  "type",
+                  "template_id",
+                  "version"
+                ],
+                "additionalProperties": false
+              },
+              {
+                "type": "object",
+                "properties": {
+                  "type": {
+                    "type": "string",
+                    "const": "template.operation"
+                  },
+                  "operation_id": {
+                    "type": "string"
+                  },
+                  "kind": {
+                    "type": "string",
+                    "enum": [
+                      "restore",
+                      "seed"
+                    ]
+                  },
+                  "state": {
+                    "type": "string",
+                    "enum": [
+                      "running",
+                      "done",
+                      "failed"
+                    ]
+                  },
+                  "template_id": {
+                    "type": "string"
+                  },
+                  "version": {
+                    "type": "integer",
+                    "exclusiveMinimum": 0,
+                    "maximum": 9007199254740991
+                  },
+                  "error": {
+                    "type": "object",
+                    "properties": {
+                      "code": {
+                        "type": "string"
+                      },
+                      "message": {
+                        "type": "string"
+                      }
+                    },
+                    "required": [
+                      "code",
+                      "message"
+                    ],
+                    "additionalProperties": false
+                  }
+                },
+                "required": [
+                  "type",
+                  "operation_id",
+                  "kind",
+                  "state",
+                  "template_id"
+                ],
+                "additionalProperties": false
+              },
+              {
+                "type": "object",
+                "properties": {
+                  "type": {
+                    "type": "string",
+                    "const": "template.relogin"
+                  },
+                  "template_id": {
+                    "type": "string"
+                  },
+                  "relogin": {
+                    "type": "object",
+                    "properties": {
+                      "site_id": {
+                        "type": "string"
+                      },
+                      "method": {
+                        "type": "string",
+                        "enum": [
+                          "window",
+                          "vault"
+                        ]
+                      },
+                      "state": {
+                        "type": "string",
+                        "enum": [
+                          "queued",
+                          "open",
+                          "filling",
+                          "signed_in",
+                          "failed",
+                          "timed_out",
+                          "cancelled"
+                        ]
+                      },
+                      "session_id": {
+                        "type": [
+                          "string",
+                          "null"
+                        ]
+                      },
+                      "requested_by": {
+                        "type": "string"
+                      },
+                      "requested_at": {
+                        "type": "integer",
+                        "minimum": 0,
+                        "maximum": 9007199254740991
+                      },
+                      "deadline_at": {
+                        "anyOf": [
+                          {
+                            "type": "integer",
+                            "minimum": 0,
+                            "maximum": 9007199254740991
+                          },
+                          {
+                            "type": "null"
+                          }
+                        ]
+                      },
+                      "finished_at": {
+                        "anyOf": [
+                          {
+                            "type": "integer",
+                            "minimum": 0,
+                            "maximum": 9007199254740991
+                          },
+                          {
+                            "type": "null"
+                          }
+                        ]
+                      },
+                      "agents_paused": {
+                        "type": "boolean"
+                      },
+                      "sign_in_via": {
+                        "anyOf": [
+                          {
+                            "type": "string",
+                            "enum": [
+                              "window",
+                              "live_view"
+                            ]
+                          },
+                          {
+                            "type": "null"
+                          }
+                        ]
+                      },
+                      "confirm_required": {
+                        "type": "boolean"
+                      },
+                      "version": {
+                        "anyOf": [
+                          {
+                            "type": "integer",
+                            "exclusiveMinimum": 0,
+                            "maximum": 9007199254740991
+                          },
+                          {
+                            "type": "null"
+                          }
+                        ]
+                      },
+                      "unlisted_domains": {
+                        "type": "array",
+                        "items": {
+                          "type": "string"
+                        }
+                      },
+                      "error": {
+                        "type": [
+                          "string",
+                          "null"
+                        ]
+                      }
+                    },
+                    "required": [
+                      "site_id",
+                      "method",
+                      "state",
+                      "session_id",
+                      "requested_by",
+                      "requested_at",
+                      "deadline_at",
+                      "finished_at",
+                      "agents_paused",
+                      "sign_in_via",
+                      "confirm_required",
+                      "version",
+                      "unlisted_domains",
+                      "error"
+                    ],
+                    "additionalProperties": false
+                  }
+                },
+                "required": [
+                  "type",
+                  "template_id",
+                  "relogin"
+                ],
+                "additionalProperties": false
+              },
+              {
+                "type": "object",
+                "properties": {
+                  "type": {
+                    "type": "string",
+                    "const": "template.probe"
+                  },
+                  "template_id": {
+                    "type": "string"
+                  },
+                  "probe": {
+                    "type": "object",
+                    "properties": {
+                      "seq": {
+                        "type": "integer",
+                        "exclusiveMinimum": 0,
+                        "maximum": 9007199254740991
+                      },
+                      "site_id": {
+                        "type": "string"
+                      },
+                      "outcome": {
+                        "type": "string",
+                        "enum": [
+                          "signed_in",
+                          "signed_out",
+                          "challenged",
+                          "inconclusive"
+                        ]
+                      },
+                      "reason": {
+                        "type": "string"
+                      },
+                      "trigger": {
+                        "type": "string",
+                        "enum": [
+                          "schedule",
+                          "prelaunch",
+                          "recording",
+                          "relogin",
+                          "manual",
+                          "host_start",
+                          "attention",
+                          "restore"
+                        ]
+                      },
+                      "final_url": {
+                        "type": [
+                          "string",
+                          "null"
+                        ]
+                      },
+                      "duration_ms": {
+                        "type": "integer",
+                        "minimum": 0,
+                        "maximum": 9007199254740991
+                      },
+                      "at": {
+                        "type": "integer",
+                        "minimum": 0,
+                        "maximum": 9007199254740991
+                      }
+                    },
+                    "required": [
+                      "seq",
+                      "site_id",
+                      "outcome",
+                      "reason",
+                      "trigger",
+                      "final_url",
+                      "duration_ms",
+                      "at"
+                    ],
+                    "additionalProperties": false
+                  }
+                },
+                "required": [
+                  "type",
+                  "template_id",
+                  "probe"
+                ],
+                "additionalProperties": false
+              },
+              {
+                "type": "object",
+                "properties": {
+                  "type": {
+                    "type": "string",
+                    "const": "site_pack.changed"
+                  },
+                  "view": {
+                    "type": "object",
+                    "properties": {
+                      "pack_id": {
+                        "type": "string"
+                      },
+                      "title": {
+                        "type": "string"
+                      },
+                      "content_known": {
+                        "type": "boolean"
+                      },
+                      "domains": {
+                        "type": "array",
+                        "items": {
+                          "type": "string"
+                        }
+                      },
+                      "identity_provider": {
+                        "type": [
+                          "string",
+                          "null"
+                        ]
+                      },
+                      "sources": {
+                        "type": "array",
+                        "items": {
+                          "type": "string",
+                          "enum": [
+                            "bundled",
+                            "remote",
+                            "import",
+                            "local"
+                          ]
+                        }
+                      },
+                      "online": {
+                        "anyOf": [
+                          {
+                            "type": "object",
+                            "properties": {
+                              "version": {
+                                "type": "integer",
+                                "minimum": -9007199254740991,
+                                "maximum": 9007199254740991
+                              },
+                              "sha256": {
+                                "type": "string",
+                                "pattern": "^[0-9a-f]{64}$"
+                              },
+                              "size": {
+                                "type": "integer",
+                                "minimum": 0,
+                                "maximum": 9007199254740991
+                              },
+                              "released": {
+                                "type": "string"
+                              },
+                              "notes": {
+                                "type": "string"
+                              },
+                              "revoked": {
+                                "type": "boolean"
+                              },
+                              "needs_client": {
+                                "type": [
+                                  "string",
+                                  "null"
+                                ]
+                              },
+                              "usable_version": {
+                                "anyOf": [
+                                  {
+                                    "type": "integer",
+                                    "minimum": -9007199254740991,
+                                    "maximum": 9007199254740991
+                                  },
+                                  {
+                                    "type": "null"
+                                  }
+                                ]
+                              },
+                              "declined": {
+                                "type": "boolean"
+                              }
+                            },
+                            "required": [
+                              "version",
+                              "sha256",
+                              "size",
+                              "released",
+                              "notes",
+                              "revoked",
+                              "needs_client",
+                              "usable_version",
+                              "declined"
+                            ],
+                            "additionalProperties": false
+                          },
+                          {
+                            "type": "null"
+                          }
+                        ]
+                      },
+                      "approved": {
+                        "anyOf": [
+                          {
+                            "type": "object",
+                            "properties": {
+                              "version": {
+                                "type": "integer",
+                                "minimum": -9007199254740991,
+                                "maximum": 9007199254740991
+                              },
+                              "sha256": {
+                                "type": "string",
+                                "pattern": "^[0-9a-f]{64}$"
+                              },
+                              "source": {
+                                "type": "string",
+                                "enum": [
+                                  "bundled",
+                                  "remote",
+                                  "import",
+                                  "local"
+                                ]
+                              },
+                              "provenance": {
+                                "anyOf": [
+                                  {
+                                    "oneOf": [
+                                      {
+                                        "type": "object",
+                                        "properties": {
+                                          "kind": {
+                                            "type": "string",
+                                            "const": "bundled"
+                                          },
+                                          "release": {
+                                            "type": "string"
+                                          }
+                                        },
+                                        "required": [
+                                          "kind",
+                                          "release"
+                                        ],
+                                        "additionalProperties": false
+                                      },
+                                      {
+                                        "type": "object",
+                                        "properties": {
+                                          "kind": {
+                                            "type": "string",
+                                            "const": "remote"
+                                          },
+                                          "key_id": {
+                                            "type": "string"
+                                          },
+                                          "index_version": {
+                                            "type": "integer",
+                                            "minimum": -9007199254740991,
+                                            "maximum": 9007199254740991
+                                          }
+                                        },
+                                        "required": [
+                                          "kind",
+                                          "key_id",
+                                          "index_version"
+                                        ],
+                                        "additionalProperties": false
+                                      },
+                                      {
+                                        "type": "object",
+                                        "properties": {
+                                          "kind": {
+                                            "type": "string",
+                                            "const": "import"
+                                          },
+                                          "file": {
+                                            "type": "string"
+                                          },
+                                          "key_id": {
+                                            "type": "string"
+                                          },
+                                          "index_version": {
+                                            "type": "integer",
+                                            "minimum": -9007199254740991,
+                                            "maximum": 9007199254740991
+                                          }
+                                        },
+                                        "required": [
+                                          "kind",
+                                          "file"
+                                        ],
+                                        "additionalProperties": false
+                                      },
+                                      {
+                                        "type": "object",
+                                        "properties": {
+                                          "kind": {
+                                            "type": "string",
+                                            "const": "local"
+                                          },
+                                          "path": {
+                                            "type": "string"
+                                          }
+                                        },
+                                        "required": [
+                                          "kind",
+                                          "path"
+                                        ],
+                                        "additionalProperties": false
+                                      }
+                                    ]
+                                  },
+                                  {
+                                    "type": "null"
+                                  }
+                                ]
+                              },
+                              "by": {
+                                "type": [
+                                  "string",
+                                  "null"
+                                ]
+                              },
+                              "at": {
+                                "anyOf": [
+                                  {
+                                    "type": "integer",
+                                    "minimum": 0,
+                                    "maximum": 9007199254740991
+                                  },
+                                  {
+                                    "type": "null"
+                                  }
+                                ]
+                              }
+                            },
+                            "required": [
+                              "version",
+                              "sha256",
+                              "source",
+                              "provenance",
+                              "by",
+                              "at"
+                            ],
+                            "additionalProperties": false
+                          },
+                          {
+                            "type": "null"
+                          }
+                        ]
+                      },
+                      "offer": {
+                        "anyOf": [
+                          {
+                            "type": "object",
+                            "properties": {
+                              "version": {
+                                "type": "integer",
+                                "minimum": -9007199254740991,
+                                "maximum": 9007199254740991
+                              },
+                              "sha256": {
+                                "type": "string",
+                                "pattern": "^[0-9a-f]{64}$"
+                              },
+                              "source": {
+                                "type": "string",
+                                "enum": [
+                                  "bundled",
+                                  "remote",
+                                  "import",
+                                  "local"
+                                ]
+                              },
+                              "provenance": {
+                                "oneOf": [
+                                  {
+                                    "type": "object",
+                                    "properties": {
+                                      "kind": {
+                                        "type": "string",
+                                        "const": "bundled"
+                                      },
+                                      "release": {
+                                        "type": "string"
+                                      }
+                                    },
+                                    "required": [
+                                      "kind",
+                                      "release"
+                                    ],
+                                    "additionalProperties": false
+                                  },
+                                  {
+                                    "type": "object",
+                                    "properties": {
+                                      "kind": {
+                                        "type": "string",
+                                        "const": "remote"
+                                      },
+                                      "key_id": {
+                                        "type": "string"
+                                      },
+                                      "index_version": {
+                                        "type": "integer",
+                                        "minimum": -9007199254740991,
+                                        "maximum": 9007199254740991
+                                      }
+                                    },
+                                    "required": [
+                                      "kind",
+                                      "key_id",
+                                      "index_version"
+                                    ],
+                                    "additionalProperties": false
+                                  },
+                                  {
+                                    "type": "object",
+                                    "properties": {
+                                      "kind": {
+                                        "type": "string",
+                                        "const": "import"
+                                      },
+                                      "file": {
+                                        "type": "string"
+                                      },
+                                      "key_id": {
+                                        "type": "string"
+                                      },
+                                      "index_version": {
+                                        "type": "integer",
+                                        "minimum": -9007199254740991,
+                                        "maximum": 9007199254740991
+                                      }
+                                    },
+                                    "required": [
+                                      "kind",
+                                      "file"
+                                    ],
+                                    "additionalProperties": false
+                                  },
+                                  {
+                                    "type": "object",
+                                    "properties": {
+                                      "kind": {
+                                        "type": "string",
+                                        "const": "local"
+                                      },
+                                      "path": {
+                                        "type": "string"
+                                      }
+                                    },
+                                    "required": [
+                                      "kind",
+                                      "path"
+                                    ],
+                                    "additionalProperties": false
+                                  }
+                                ]
+                              }
+                            },
+                            "required": [
+                              "version",
+                              "sha256",
+                              "source",
+                              "provenance"
+                            ],
+                            "additionalProperties": false
+                          },
+                          {
+                            "type": "null"
+                          }
+                        ]
+                      },
+                      "approved_revoked": {
+                        "type": "boolean"
+                      },
+                      "auto_update_paused": {
+                        "type": "boolean"
+                      },
+                      "previous": {
+                        "anyOf": [
+                          {
+                            "type": "object",
+                            "properties": {
+                              "version": {
+                                "type": "integer",
+                                "minimum": -9007199254740991,
+                                "maximum": 9007199254740991
+                              },
+                              "source": {
+                                "type": "string",
+                                "enum": [
+                                  "bundled",
+                                  "remote",
+                                  "import",
+                                  "local"
+                                ]
+                              }
+                            },
+                            "required": [
+                              "version",
+                              "source"
+                            ],
+                            "additionalProperties": false
+                          },
+                          {
+                            "type": "null"
+                          }
+                        ]
+                      },
+                      "pinned_version": {
+                        "anyOf": [
+                          {
+                            "type": "integer",
+                            "minimum": -9007199254740991,
+                            "maximum": 9007199254740991
+                          },
+                          {
+                            "type": "null"
+                          }
+                        ]
+                      },
+                      "follow": {
+                        "type": "object",
+                        "properties": {
+                          "setting": {
+                            "type": "string",
+                            "enum": [
+                              "auto",
+                              "on",
+                              "off"
+                            ]
+                          },
+                          "effective": {
+                            "type": "boolean"
+                          }
+                        },
+                        "required": [
+                          "setting",
+                          "effective"
+                        ],
+                        "additionalProperties": false
+                      },
+                      "enabled": {
+                        "type": "boolean"
+                      },
+                      "local": {
+                        "anyOf": [
+                          {
+                            "type": "object",
+                            "properties": {
+                              "path": {
+                                "type": "string"
+                              },
+                              "sha256": {
+                                "anyOf": [
+                                  {
+                                    "type": "string",
+                                    "pattern": "^[0-9a-f]{64}$"
+                                  },
+                                  {
+                                    "type": "null"
+                                  }
+                                ]
+                              },
+                              "state": {
+                                "type": "string",
+                                "enum": [
+                                  "approved",
+                                  "changed",
+                                  "not_approved"
+                                ]
+                              },
+                              "approved_sha256": {
+                                "anyOf": [
+                                  {
+                                    "type": "string",
+                                    "pattern": "^[0-9a-f]{64}$"
+                                  },
+                                  {
+                                    "type": "null"
+                                  }
+                                ]
+                              },
+                              "problem": {
+                                "type": [
+                                  "string",
+                                  "null"
+                                ]
+                              }
+                            },
+                            "required": [
+                              "path",
+                              "sha256",
+                              "state",
+                              "approved_sha256",
+                              "problem"
+                            ],
+                            "additionalProperties": false
+                          },
+                          {
+                            "type": "null"
+                          }
+                        ]
+                      },
+                      "local_override": {
+                        "type": "boolean"
+                      },
+                      "pending": {
+                        "type": "array",
+                        "items": {
+                          "type": "object",
+                          "properties": {
+                            "version": {
+                              "type": "integer",
+                              "minimum": -9007199254740991,
+                              "maximum": 9007199254740991
+                            },
+                            "sha256": {
+                              "anyOf": [
+                                {
+                                  "type": "string",
+                                  "pattern": "^[0-9a-f]{64}$"
+                                },
+                                {
+                                  "type": "null"
+                                }
+                              ]
+                            },
+                            "state": {
+                              "type": "string",
+                              "enum": [
+                                "available",
+                                "downloaded"
+                              ]
+                            },
+                            "size": {
+                              "anyOf": [
+                                {
+                                  "type": "integer",
+                                  "minimum": 0,
+                                  "maximum": 9007199254740991
+                                },
+                                {
+                                  "type": "null"
+                                }
+                              ]
+                            },
+                            "released": {
+                              "type": [
+                                "string",
+                                "null"
+                              ]
+                            },
+                            "notes": {
+                              "type": [
+                                "string",
+                                "null"
+                              ]
+                            },
+                            "classification": {
+                              "type": "string",
+                              "enum": [
+                                "unclassified",
+                                "tightening",
+                                "restrictive",
+                                "loosening",
+                                "neutral",
+                                "new_pack",
+                                "revoked",
+                                "local_override"
+                              ]
+                            },
+                            "from": {
+                              "anyOf": [
+                                {
+                                  "type": "object",
+                                  "properties": {
+                                    "version": {
+                                      "type": "integer",
+                                      "minimum": -9007199254740991,
+                                      "maximum": 9007199254740991
+                                    },
+                                    "source": {
+                                      "type": "string",
+                                      "enum": [
+                                        "bundled",
+                                        "remote",
+                                        "import",
+                                        "local"
+                                      ]
+                                    }
+                                  },
+                                  "required": [
+                                    "version",
+                                    "source"
+                                  ],
+                                  "additionalProperties": false
+                                },
+                                {
+                                  "type": "null"
+                                }
+                              ]
+                            },
+                            "refused": {
+                              "anyOf": [
+                                {
+                                  "type": "object",
+                                  "properties": {
+                                    "reason": {
+                                      "type": "string"
+                                    },
+                                    "detail": {
+                                      "type": "string"
+                                    }
+                                  },
+                                  "required": [
+                                    "reason",
+                                    "detail"
+                                  ],
+                                  "additionalProperties": false
+                                },
+                                {
+                                  "type": "null"
+                                }
+                              ]
+                            },
+                            "new_domains": {
+                              "type": "array",
+                              "items": {
+                                "type": "string"
+                              }
+                            },
+                            "source": {
+                              "type": "string",
+                              "enum": [
+                                "bundled",
+                                "remote",
+                                "import",
+                                "local"
+                              ]
+                            },
+                            "provenance": {
+                              "anyOf": [
+                                {
+                                  "oneOf": [
+                                    {
+                                      "type": "object",
+                                      "properties": {
+                                        "kind": {
+                                          "type": "string",
+                                          "const": "bundled"
+                                        },
+                                        "release": {
+                                          "type": "string"
+                                        }
+                                      },
+                                      "required": [
+                                        "kind",
+                                        "release"
+                                      ],
+                                      "additionalProperties": false
+                                    },
+                                    {
+                                      "type": "object",
+                                      "properties": {
+                                        "kind": {
+                                          "type": "string",
+                                          "const": "remote"
+                                        },
+                                        "key_id": {
+                                          "type": "string"
+                                        },
+                                        "index_version": {
+                                          "type": "integer",
+                                          "minimum": -9007199254740991,
+                                          "maximum": 9007199254740991
+                                        }
+                                      },
+                                      "required": [
+                                        "kind",
+                                        "key_id",
+                                        "index_version"
+                                      ],
+                                      "additionalProperties": false
+                                    },
+                                    {
+                                      "type": "object",
+                                      "properties": {
+                                        "kind": {
+                                          "type": "string",
+                                          "const": "import"
+                                        },
+                                        "file": {
+                                          "type": "string"
+                                        },
+                                        "key_id": {
+                                          "type": "string"
+                                        },
+                                        "index_version": {
+                                          "type": "integer",
+                                          "minimum": -9007199254740991,
+                                          "maximum": 9007199254740991
+                                        }
+                                      },
+                                      "required": [
+                                        "kind",
+                                        "file"
+                                      ],
+                                      "additionalProperties": false
+                                    },
+                                    {
+                                      "type": "object",
+                                      "properties": {
+                                        "kind": {
+                                          "type": "string",
+                                          "const": "local"
+                                        },
+                                        "path": {
+                                          "type": "string"
+                                        }
+                                      },
+                                      "required": [
+                                        "kind",
+                                        "path"
+                                      ],
+                                      "additionalProperties": false
+                                    }
+                                  ]
+                                },
+                                {
+                                  "type": "null"
+                                }
+                              ]
+                            }
+                          },
+                          "required": [
+                            "version",
+                            "sha256",
+                            "state",
+                            "size",
+                            "released",
+                            "notes",
+                            "source",
+                            "provenance"
+                          ],
+                          "additionalProperties": false
+                        }
+                      },
+                      "used_by": {
+                        "type": "array",
+                        "items": {
+                          "type": "string"
+                        }
+                      },
+                      "human_only": {
+                        "type": "boolean"
+                      },
+                      "write_policy_default": {
+                        "type": "string",
+                        "enum": [
+                          "allow",
+                          "warn",
+                          "confirm"
+                        ]
+                      },
+                      "stance": {
+                        "type": "string",
+                        "enum": [
+                          "prohibited",
+                          "restricted",
+                          "writes_restricted",
+                          "allowed"
+                        ]
+                      },
+                      "write_guards": {
+                        "type": "integer",
+                        "minimum": 0,
+                        "maximum": 9007199254740991
+                      },
+                      "verified": {
+                        "type": "object",
+                        "propertyNames": {
+                          "type": "string"
+                        },
+                        "additionalProperties": {
+                          "type": "string"
+                        }
+                      },
+                      "skipped": {
+                        "type": "object",
+                        "properties": {
+                          "version": {
+                            "anyOf": [
+                              {
+                                "type": "integer",
+                                "minimum": -9007199254740991,
+                                "maximum": 9007199254740991
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ]
+                          },
+                          "reason": {
+                            "type": "string",
+                            "enum": [
+                              "invalid",
+                              "too_large",
+                              "unknown_strategy",
+                              "min_client",
+                              "domain_overlap",
+                              "not_found",
+                              "id_mismatch",
+                              "signed_layout_unsupported",
+                              "unreadable",
+                              "layout_refused"
+                            ]
+                          },
+                          "detail": {
+                            "type": "string"
+                          }
+                        },
+                        "required": [
+                          "version",
+                          "reason",
+                          "detail"
+                        ],
+                        "additionalProperties": false
+                      }
+                    },
+                    "required": [
+                      "pack_id",
+                      "title",
+                      "content_known",
+                      "domains",
+                      "identity_provider",
+                      "sources",
+                      "online",
+                      "approved",
+                      "offer",
+                      "approved_revoked",
+                      "auto_update_paused",
+                      "previous",
+                      "pinned_version",
+                      "follow",
+                      "enabled",
+                      "local",
+                      "local_override",
+                      "pending",
+                      "used_by",
+                      "human_only",
+                      "write_policy_default",
+                      "stance",
+                      "write_guards",
+                      "verified"
+                    ],
+                    "additionalProperties": false
+                  }
+                },
+                "required": [
+                  "type",
+                  "view"
+                ],
+                "additionalProperties": false
+              },
+              {
+                "type": "object",
+                "properties": {
+                  "type": {
+                    "type": "string",
+                    "const": "site_pack.pending"
+                  },
+                  "pack_id": {
+                    "type": "string"
+                  },
+                  "to_version": {
+                    "anyOf": [
+                      {
+                        "type": "integer",
+                        "minimum": -9007199254740991,
+                        "maximum": 9007199254740991
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
+                  },
+                  "classification": {
+                    "type": "string",
+                    "enum": [
+                      "unclassified",
+                      "tightening",
+                      "restrictive",
+                      "loosening",
+                      "neutral",
+                      "new_pack",
+                      "revoked",
+                      "local_override"
+                    ]
+                  }
+                },
+                "required": [
+                  "type",
+                  "pack_id",
+                  "to_version",
+                  "classification"
+                ],
+                "additionalProperties": false
+              },
+              {
+                "type": "object",
+                "properties": {
+                  "type": {
+                    "type": "string",
+                    "const": "site_pack.status"
+                  },
+                  "status": {
+                    "type": "object",
+                    "properties": {
+                      "enabled": {
+                        "type": "boolean"
+                      },
+                      "update_check": {
+                        "type": "boolean"
+                      },
+                      "check_off": {
+                        "anyOf": [
+                          {
+                            "type": "string",
+                            "enum": [
+                              "packs_off",
+                              "update_check_off",
+                              "no_trust_root"
+                            ]
+                          },
+                          {
+                            "type": "null"
+                          }
+                        ]
+                      },
+                      "trusts_registry": {
+                        "type": "boolean"
+                      },
+                      "auto_update": {
+                        "type": "boolean"
+                      },
+                      "url": {
+                        "type": [
+                          "string",
+                          "null"
+                        ]
+                      },
+                      "last_check_at": {
+                        "anyOf": [
+                          {
+                            "type": "integer",
+                            "minimum": 0,
+                            "maximum": 9007199254740991
+                          },
+                          {
+                            "type": "null"
+                          }
+                        ]
+                      },
+                      "last_ok_at": {
+                        "anyOf": [
+                          {
+                            "type": "integer",
+                            "minimum": 0,
+                            "maximum": 9007199254740991
+                          },
+                          {
+                            "type": "null"
+                          }
+                        ]
+                      },
+                      "last_outcome": {
+                        "anyOf": [
+                          {
+                            "type": "string",
+                            "enum": [
+                              "updated",
+                              "not_modified",
+                              "failed",
+                              "disabled"
+                            ]
+                          },
+                          {
+                            "type": "null"
+                          }
+                        ]
+                      },
+                      "last_error": {
+                        "anyOf": [
+                          {
+                            "type": "object",
+                            "properties": {
+                              "code": {
+                                "type": "string"
+                              },
+                              "message": {
+                                "type": "string"
+                              }
+                            },
+                            "required": [
+                              "code",
+                              "message"
+                            ],
+                            "additionalProperties": false
+                          },
+                          {
+                            "type": "null"
+                          }
+                        ]
+                      },
+                      "failures": {
+                        "type": "integer",
+                        "minimum": 0,
+                        "maximum": 9007199254740991
+                      },
+                      "next_check_at": {
+                        "anyOf": [
+                          {
+                            "type": "integer",
+                            "minimum": 0,
+                            "maximum": 9007199254740991
+                          },
+                          {
+                            "type": "null"
+                          }
+                        ]
+                      },
+                      "index_version": {
+                        "anyOf": [
+                          {
+                            "type": "integer",
+                            "minimum": -9007199254740991,
+                            "maximum": 9007199254740991
+                          },
+                          {
+                            "type": "null"
+                          }
+                        ]
+                      },
+                      "index_issued_at": {
+                        "anyOf": [
+                          {
+                            "type": "integer",
+                            "minimum": 0,
+                            "maximum": 9007199254740991
+                          },
+                          {
+                            "type": "null"
+                          }
+                        ]
+                      },
+                      "index_expires_at": {
+                        "anyOf": [
+                          {
+                            "type": "integer",
+                            "minimum": 0,
+                            "maximum": 9007199254740991
+                          },
+                          {
+                            "type": "null"
+                          }
+                        ]
+                      },
+                      "index_signed_by": {
+                        "type": [
+                          "string",
+                          "null"
+                        ]
+                      },
+                      "index_packs": {
+                        "type": "integer",
+                        "minimum": 0,
+                        "maximum": 9007199254740991
+                      },
+                      "index_origin": {
+                        "anyOf": [
+                          {
+                            "type": "string",
+                            "enum": [
+                              "registry",
+                              "import",
+                              "local"
+                            ]
+                          },
+                          {
+                            "type": "null"
+                          }
+                        ]
+                      },
+                      "stale": {
+                        "type": "boolean"
+                      },
+                      "clock_skew_ms": {
+                        "type": "integer",
+                        "minimum": -9007199254740991,
+                        "maximum": 9007199254740991
+                      },
+                      "keys_version": {
+                        "anyOf": [
+                          {
+                            "type": "integer",
+                            "minimum": -9007199254740991,
+                            "maximum": 9007199254740991
+                          },
+                          {
+                            "type": "null"
+                          }
+                        ]
+                      },
+                      "snapshot": {
+                        "anyOf": [
+                          {
+                            "type": "object",
+                            "properties": {
+                              "index_version": {
+                                "type": "integer",
+                                "minimum": -9007199254740991,
+                                "maximum": 9007199254740991
+                              },
+                              "verified": {
+                                "type": "boolean"
+                              },
+                              "detail": {
+                                "type": [
+                                  "string",
+                                  "null"
+                                ]
+                              }
+                            },
+                            "required": [
+                              "index_version",
+                              "verified",
+                              "detail"
+                            ],
+                            "additionalProperties": false
+                          },
+                          {
+                            "type": "null"
+                          }
+                        ]
+                      },
+                      "bundled": {
+                        "type": "object",
+                        "properties": {
+                          "version": {
+                            "type": "string"
+                          },
+                          "built_at": {
+                            "anyOf": [
+                              {
+                                "type": "integer",
+                                "minimum": 0,
+                                "maximum": 9007199254740991
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ]
+                          },
+                          "count": {
+                            "type": "integer",
+                            "minimum": 0,
+                            "maximum": 9007199254740991
+                          }
+                        },
+                        "required": [
+                          "version",
+                          "built_at",
+                          "count"
+                        ],
+                        "additionalProperties": false
+                      },
+                      "local": {
+                        "type": "object",
+                        "properties": {
+                          "dir": {
+                            "type": "string"
+                          },
+                          "count": {
+                            "type": "integer",
+                            "minimum": 0,
+                            "maximum": 9007199254740991
+                          },
+                          "signed_layouts": {
+                            "type": "integer",
+                            "minimum": 0,
+                            "maximum": 9007199254740991
+                          },
+                          "needing_approval": {
+                            "type": "integer",
+                            "minimum": 0,
+                            "maximum": 9007199254740991
+                          }
+                        },
+                        "required": [
+                          "dir",
+                          "count",
+                          "signed_layouts",
+                          "needing_approval"
+                        ],
+                        "additionalProperties": false
+                      },
+                      "skipped": {
+                        "type": "array",
+                        "items": {
+                          "type": "object",
+                          "properties": {
+                            "pack_id": {
+                              "type": "string"
+                            },
+                            "version": {
+                              "anyOf": [
+                                {
+                                  "type": "integer",
+                                  "minimum": -9007199254740991,
+                                  "maximum": 9007199254740991
+                                },
+                                {
+                                  "type": "null"
+                                }
+                              ]
+                            },
+                            "source": {
+                              "type": "string",
+                              "enum": [
+                                "bundled",
+                                "remote",
+                                "import",
+                                "local"
+                              ]
+                            },
+                            "reason": {
+                              "type": "string",
+                              "enum": [
+                                "invalid",
+                                "too_large",
+                                "unknown_strategy",
+                                "min_client",
+                                "domain_overlap",
+                                "not_found",
+                                "id_mismatch",
+                                "signed_layout_unsupported",
+                                "unreadable",
+                                "layout_refused"
+                              ]
+                            },
+                            "detail": {
+                              "type": "string"
+                            }
+                          },
+                          "required": [
+                            "pack_id",
+                            "version",
+                            "source",
+                            "reason",
+                            "detail"
+                          ],
+                          "additionalProperties": false
+                        }
+                      },
+                      "last_load_at": {
+                        "anyOf": [
+                          {
+                            "type": "integer",
+                            "minimum": 0,
+                            "maximum": 9007199254740991
+                          },
+                          {
+                            "type": "null"
+                          }
+                        ]
+                      }
+                    },
+                    "required": [
+                      "enabled",
+                      "update_check",
+                      "check_off",
+                      "trusts_registry",
+                      "auto_update",
+                      "url",
+                      "last_check_at",
+                      "last_ok_at",
+                      "last_outcome",
+                      "last_error",
+                      "failures",
+                      "next_check_at",
+                      "index_version",
+                      "index_issued_at",
+                      "index_expires_at",
+                      "index_signed_by",
+                      "index_packs",
+                      "index_origin",
+                      "stale",
+                      "keys_version",
+                      "snapshot",
+                      "bundled",
+                      "local",
+                      "skipped",
+                      "last_load_at"
+                    ],
+                    "additionalProperties": false
+                  }
+                },
+                "required": [
+                  "type",
+                  "status"
                 ],
                 "additionalProperties": false
               },
@@ -5403,6 +8075,49 @@
                     "type": "null"
                   }
                 ]
+              },
+              "template": {
+                "type": "object",
+                "properties": {
+                  "template_id": {
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  },
+                  "name": {
+                    "type": "string"
+                  },
+                  "version": {
+                    "anyOf": [
+                      {
+                        "type": "integer",
+                        "minimum": -9007199254740991,
+                        "maximum": 9007199254740991
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
+                  },
+                  "mode": {
+                    "type": "string",
+                    "enum": [
+                      "live",
+                      "maintenance"
+                    ]
+                  }
+                },
+                "required": [
+                  "template_id",
+                  "name",
+                  "version",
+                  "mode"
+                ],
+                "additionalProperties": false
+              },
+              "sealed": {
+                "type": "boolean"
               }
             },
             "required": [
@@ -5776,6 +8491,49 @@
                     "type": "null"
                   }
                 ]
+              },
+              "template": {
+                "type": "object",
+                "properties": {
+                  "template_id": {
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  },
+                  "name": {
+                    "type": "string"
+                  },
+                  "version": {
+                    "anyOf": [
+                      {
+                        "type": "integer",
+                        "minimum": -9007199254740991,
+                        "maximum": 9007199254740991
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
+                  },
+                  "mode": {
+                    "type": "string",
+                    "enum": [
+                      "live",
+                      "maintenance"
+                    ]
+                  }
+                },
+                "required": [
+                  "template_id",
+                  "name",
+                  "version",
+                  "mode"
+                ],
+                "additionalProperties": false
+              },
+              "sealed": {
+                "type": "boolean"
               }
             },
             "required": [
@@ -6421,7 +9179,8 @@
                 "type": "string",
                 "enum": [
                   "attention",
-                  "vault_confirm"
+                  "vault_confirm",
+                  "security_intercept"
                 ]
               },
               "session_id": {
@@ -6552,6 +9311,12 @@
                 ]
               },
               "entry_name": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "template_id": {
                 "type": [
                   "string",
                   "null"
@@ -6607,7 +9372,8 @@
                 "type": "string",
                 "enum": [
                   "attention",
-                  "vault_confirm"
+                  "vault_confirm",
+                  "security_intercept"
                 ]
               },
               "session_id": {
@@ -6738,6 +9504,12 @@
                 ]
               },
               "entry_name": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "template_id": {
                 "type": [
                   "string",
                   "null"
@@ -6793,7 +9565,8 @@
                 "type": "string",
                 "enum": [
                   "attention",
-                  "vault_confirm"
+                  "vault_confirm",
+                  "security_intercept"
                 ]
               },
               "session_id": {
@@ -6924,6 +9697,12 @@
                 ]
               },
               "entry_name": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "template_id": {
                 "type": [
                   "string",
                   "null"
@@ -6979,7 +9758,8 @@
                 "type": "string",
                 "enum": [
                   "attention",
-                  "vault_confirm"
+                  "vault_confirm",
+                  "security_intercept"
                 ]
               },
               "session_id": {
@@ -7110,6 +9890,12 @@
                 ]
               },
               "entry_name": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "template_id": {
                 "type": [
                   "string",
                   "null"
@@ -7652,7 +10438,13 @@
                   "digest.daily",
                   "digest.weekly",
                   "report.anomaly",
-                  "test"
+                  "test",
+                  "template.signed_out",
+                  "template.challenged",
+                  "template.relogin_failed",
+                  "template.host_failed",
+                  "site_pack.write_confirm",
+                  "site_pack.update_pending"
                 ]
               },
               "category": {
@@ -7846,7 +10638,13 @@
                   "digest.daily",
                   "digest.weekly",
                   "report.anomaly",
-                  "test"
+                  "test",
+                  "template.signed_out",
+                  "template.challenged",
+                  "template.relogin_failed",
+                  "template.host_failed",
+                  "site_pack.write_confirm",
+                  "site_pack.update_pending"
                 ]
               },
               "category": {
@@ -8749,7 +11547,13 @@
                       "digest.daily",
                       "digest.weekly",
                       "report.anomaly",
-                      "test"
+                      "test",
+                      "template.signed_out",
+                      "template.challenged",
+                      "template.relogin_failed",
+                      "template.host_failed",
+                      "site_pack.write_confirm",
+                      "site_pack.update_pending"
                     ]
                   },
                   {
@@ -9049,6 +11853,2546 @@
         "required": [
           "type",
           "action"
+        ],
+        "additionalProperties": false
+      },
+      {
+        "type": "object",
+        "properties": {
+          "type": {
+            "type": "string",
+            "const": "template.changed"
+          },
+          "template": {
+            "type": "object",
+            "properties": {
+              "template_id": {
+                "type": "string",
+                "pattern": "^tp-[A-Za-z0-9_-]{10}$"
+              },
+              "name": {
+                "type": "string"
+              },
+              "display_name": {
+                "type": "string"
+              },
+              "status": {
+                "type": "string",
+                "enum": [
+                  "recording",
+                  "ready",
+                  "disabled"
+                ]
+              },
+              "channel": {
+                "type": "string",
+                "enum": [
+                  "chromium",
+                  "chrome",
+                  "edge"
+                ]
+              },
+              "headless": {
+                "type": "boolean"
+              },
+              "sites": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "site_id": {
+                      "type": "string"
+                    },
+                    "title": {
+                      "type": "string"
+                    },
+                    "health_state": {
+                      "type": "string",
+                      "enum": [
+                        "unknown",
+                        "signed_in",
+                        "signed_out",
+                        "challenged",
+                        "inconclusive"
+                      ]
+                    },
+                    "checked_at": {
+                      "anyOf": [
+                        {
+                          "type": "integer",
+                          "minimum": 0,
+                          "maximum": 9007199254740991
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    }
+                  },
+                  "required": [
+                    "site_id",
+                    "title",
+                    "health_state",
+                    "checked_at"
+                  ],
+                  "additionalProperties": false
+                }
+              },
+              "host": {
+                "type": "object",
+                "properties": {
+                  "state": {
+                    "type": "string",
+                    "enum": [
+                      "stopped",
+                      "starting",
+                      "running",
+                      "draining",
+                      "crashed",
+                      "failed"
+                    ]
+                  },
+                  "since": {
+                    "anyOf": [
+                      {
+                        "type": "integer",
+                        "minimum": 0,
+                        "maximum": 9007199254740991
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
+                  },
+                  "pages": {
+                    "type": "integer",
+                    "minimum": 0,
+                    "maximum": 9007199254740991
+                  },
+                  "rss_bytes": {
+                    "type": "integer",
+                    "minimum": 0,
+                    "maximum": 9007199254740991
+                  }
+                },
+                "required": [
+                  "state",
+                  "since",
+                  "pages"
+                ],
+                "additionalProperties": false
+              },
+              "in_use": {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 9007199254740991
+              },
+              "cap": {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 9007199254740991
+              },
+              "current_version": {
+                "anyOf": [
+                  {
+                    "type": "integer",
+                    "minimum": -9007199254740991,
+                    "maximum": 9007199254740991
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "checkpoint_at": {
+                "anyOf": [
+                  {
+                    "type": "integer",
+                    "minimum": 0,
+                    "maximum": 9007199254740991
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "last_used_at": {
+                "anyOf": [
+                  {
+                    "type": "integer",
+                    "minimum": 0,
+                    "maximum": 9007199254740991
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "sealed": {
+                "type": "boolean"
+              },
+              "identity_drift": {
+                "type": "object",
+                "properties": {
+                  "from": {
+                    "type": "string"
+                  },
+                  "to": {
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "from",
+                  "to"
+                ],
+                "additionalProperties": false
+              }
+            },
+            "required": [
+              "template_id",
+              "name",
+              "display_name",
+              "status",
+              "channel",
+              "headless",
+              "sites",
+              "host",
+              "in_use",
+              "cap",
+              "current_version",
+              "checkpoint_at",
+              "last_used_at",
+              "sealed"
+            ],
+            "additionalProperties": false
+          }
+        },
+        "required": [
+          "type",
+          "template"
+        ],
+        "additionalProperties": false
+      },
+      {
+        "type": "object",
+        "properties": {
+          "type": {
+            "type": "string",
+            "const": "template.removed"
+          },
+          "template_id": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "type",
+          "template_id"
+        ],
+        "additionalProperties": false
+      },
+      {
+        "type": "object",
+        "properties": {
+          "type": {
+            "type": "string",
+            "const": "template.host"
+          },
+          "template_id": {
+            "type": "string"
+          },
+          "host": {
+            "type": "object",
+            "properties": {
+              "state": {
+                "type": "string",
+                "enum": [
+                  "stopped",
+                  "starting",
+                  "running",
+                  "draining",
+                  "crashed",
+                  "failed"
+                ]
+              },
+              "since": {
+                "anyOf": [
+                  {
+                    "type": "integer",
+                    "minimum": 0,
+                    "maximum": 9007199254740991
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "started_at": {
+                "anyOf": [
+                  {
+                    "type": "integer",
+                    "minimum": 0,
+                    "maximum": 9007199254740991
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "restarts": {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 9007199254740991
+              },
+              "last_error": {
+                "type": "string"
+              },
+              "pages": {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 9007199254740991
+              },
+              "parked_pages": {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 9007199254740991
+              },
+              "rss_bytes": {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 9007199254740991
+              },
+              "recycle_at": {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 9007199254740991
+              },
+              "sandboxed": {
+                "type": [
+                  "boolean",
+                  "null"
+                ]
+              },
+              "profile_secrets": {
+                "type": "boolean"
+              },
+              "agents_paused": {
+                "type": "boolean"
+              },
+              "clipboard_needs_restart": {
+                "type": "boolean"
+              }
+            },
+            "required": [
+              "state",
+              "since",
+              "started_at",
+              "restarts",
+              "pages",
+              "parked_pages",
+              "sandboxed",
+              "profile_secrets",
+              "agents_paused"
+            ],
+            "additionalProperties": false
+          }
+        },
+        "required": [
+          "type",
+          "template_id",
+          "host"
+        ],
+        "additionalProperties": false
+      },
+      {
+        "type": "object",
+        "properties": {
+          "type": {
+            "type": "string",
+            "const": "template.health"
+          },
+          "template_id": {
+            "type": "string"
+          },
+          "site": {
+            "type": "object",
+            "properties": {
+              "site_id": {
+                "type": "string"
+              },
+              "title": {
+                "type": "string"
+              },
+              "pack_id": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "pack_version": {
+                "anyOf": [
+                  {
+                    "type": "integer",
+                    "minimum": -9007199254740991,
+                    "maximum": 9007199254740991
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "enabled": {
+                "type": "boolean"
+              },
+              "write_policy": {
+                "anyOf": [
+                  {
+                    "type": "string",
+                    "enum": [
+                      "allow",
+                      "warn",
+                      "confirm"
+                    ]
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "vault_handle": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "auto_relogin": {
+                "type": "boolean"
+              },
+              "form": {
+                "anyOf": [
+                  {
+                    "type": "object",
+                    "properties": {
+                      "username": {
+                        "type": "string"
+                      },
+                      "password": {
+                        "type": "string"
+                      },
+                      "submit": {
+                        "type": "string"
+                      },
+                      "next": {
+                        "type": "string"
+                      },
+                      "path": {
+                        "type": "string"
+                      }
+                    },
+                    "required": [
+                      "username",
+                      "password"
+                    ],
+                    "additionalProperties": false
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "learned_cookie_names": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                }
+              },
+              "auto_relogin_at": {
+                "anyOf": [
+                  {
+                    "type": "integer",
+                    "minimum": 0,
+                    "maximum": 9007199254740991
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "health": {
+                "type": "object",
+                "properties": {
+                  "state": {
+                    "type": "string",
+                    "enum": [
+                      "unknown",
+                      "signed_in",
+                      "signed_out",
+                      "challenged",
+                      "inconclusive"
+                    ]
+                  },
+                  "checked_at": {
+                    "anyOf": [
+                      {
+                        "type": "integer",
+                        "minimum": 0,
+                        "maximum": 9007199254740991
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
+                  },
+                  "changed_at": {
+                    "anyOf": [
+                      {
+                        "type": "integer",
+                        "minimum": 0,
+                        "maximum": 9007199254740991
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
+                  },
+                  "reason": {
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  },
+                  "consecutive_inconclusive": {
+                    "type": "integer",
+                    "minimum": 0,
+                    "maximum": 9007199254740991
+                  }
+                },
+                "required": [
+                  "state",
+                  "checked_at",
+                  "changed_at",
+                  "reason",
+                  "consecutive_inconclusive"
+                ],
+                "additionalProperties": false
+              },
+              "stopped_at": {
+                "anyOf": [
+                  {
+                    "type": "integer",
+                    "minimum": 0,
+                    "maximum": 9007199254740991
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "device_bound": {
+                "type": "boolean"
+              },
+              "added_at": {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 9007199254740991
+              },
+              "pack": {
+                "anyOf": [
+                  {
+                    "type": "object",
+                    "properties": {
+                      "pack_id": {
+                        "type": "string"
+                      },
+                      "title": {
+                        "type": "string"
+                      },
+                      "version": {
+                        "type": "integer",
+                        "minimum": -9007199254740991,
+                        "maximum": 9007199254740991
+                      },
+                      "sha256": {
+                        "type": "string",
+                        "pattern": "^[0-9a-f]{64}$"
+                      },
+                      "source": {
+                        "type": "string",
+                        "enum": [
+                          "bundled",
+                          "remote",
+                          "import",
+                          "local"
+                        ]
+                      },
+                      "local_override": {
+                        "type": "boolean"
+                      },
+                      "identity_provider": {
+                        "type": [
+                          "string",
+                          "null"
+                        ]
+                      },
+                      "human_only": {
+                        "type": "boolean"
+                      },
+                      "sign_in_url": {
+                        "type": [
+                          "string",
+                          "null"
+                        ]
+                      },
+                      "stance": {
+                        "type": "string",
+                        "enum": [
+                          "prohibited",
+                          "restricted",
+                          "writes_restricted",
+                          "allowed"
+                        ]
+                      },
+                      "write_policy_default": {
+                        "type": "string",
+                        "enum": [
+                          "allow",
+                          "warn",
+                          "confirm"
+                        ]
+                      },
+                      "clause": {
+                        "anyOf": [
+                          {
+                            "type": "object",
+                            "properties": {
+                              "quote": {
+                                "type": "string"
+                              },
+                              "url": {
+                                "type": "string"
+                              },
+                              "checked": {
+                                "type": "string"
+                              }
+                            },
+                            "required": [
+                              "quote",
+                              "url",
+                              "checked"
+                            ],
+                            "additionalProperties": false
+                          },
+                          {
+                            "type": "null"
+                          }
+                        ]
+                      },
+                      "exception": {
+                        "type": [
+                          "string",
+                          "null"
+                        ]
+                      },
+                      "guards": {
+                        "type": "integer",
+                        "minimum": 0,
+                        "maximum": 9007199254740991
+                      },
+                      "element_guards": {
+                        "type": "integer",
+                        "minimum": 0,
+                        "maximum": 9007199254740991
+                      },
+                      "write_guards": {
+                        "type": "integer",
+                        "minimum": 0,
+                        "maximum": 9007199254740991
+                      },
+                      "challenges": {
+                        "type": "integer",
+                        "minimum": 0,
+                        "maximum": 9007199254740991
+                      },
+                      "enabled": {
+                        "type": "boolean"
+                      }
+                    },
+                    "required": [
+                      "pack_id",
+                      "title",
+                      "version",
+                      "sha256",
+                      "source",
+                      "local_override",
+                      "identity_provider",
+                      "human_only",
+                      "sign_in_url",
+                      "stance",
+                      "write_policy_default",
+                      "clause",
+                      "exception",
+                      "guards",
+                      "element_guards",
+                      "write_guards",
+                      "challenges",
+                      "enabled"
+                    ],
+                    "additionalProperties": false
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "strategy_notes": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "code": {
+                      "type": "string",
+                      "enum": [
+                        "humanize_needs_stealth",
+                        "single_focus_limited"
+                      ]
+                    },
+                    "message": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "code",
+                    "message"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            },
+            "required": [
+              "site_id",
+              "title",
+              "pack_id",
+              "pack_version",
+              "enabled",
+              "write_policy",
+              "vault_handle",
+              "auto_relogin",
+              "form",
+              "learned_cookie_names",
+              "auto_relogin_at",
+              "health",
+              "stopped_at",
+              "device_bound",
+              "added_at",
+              "pack",
+              "strategy_notes"
+            ],
+            "additionalProperties": false
+          }
+        },
+        "required": [
+          "type",
+          "template_id",
+          "site"
+        ],
+        "additionalProperties": false
+      },
+      {
+        "type": "object",
+        "properties": {
+          "type": {
+            "type": "string",
+            "const": "template.version"
+          },
+          "template_id": {
+            "type": "string"
+          },
+          "version": {
+            "type": "object",
+            "properties": {
+              "version": {
+                "type": "integer",
+                "exclusiveMinimum": 0,
+                "maximum": 9007199254740991
+              },
+              "reason": {
+                "type": "string",
+                "enum": [
+                  "recording",
+                  "relogin",
+                  "restore",
+                  "manual",
+                  "import",
+                  "signin_change",
+                  "daily"
+                ]
+              },
+              "restored_from": {
+                "anyOf": [
+                  {
+                    "type": "integer",
+                    "minimum": 0,
+                    "maximum": 9007199254740991
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "size_bytes": {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 9007199254740991
+              },
+              "summary": {
+                "type": "object",
+                "properties": {
+                  "domains": {
+                    "type": "array",
+                    "items": {
+                      "type": "object",
+                      "properties": {
+                        "domain": {
+                          "type": "string"
+                        },
+                        "cookies": {
+                          "type": "integer",
+                          "minimum": 0,
+                          "maximum": 9007199254740991
+                        },
+                        "sign_in_cookies": {
+                          "type": "array",
+                          "items": {
+                            "type": "string"
+                          }
+                        },
+                        "earliest_expiry": {
+                          "anyOf": [
+                            {
+                              "type": "integer",
+                              "minimum": 0,
+                              "maximum": 9007199254740991
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ]
+                        },
+                        "session_cookie": {
+                          "type": "boolean"
+                        }
+                      },
+                      "required": [
+                        "domain",
+                        "cookies",
+                        "sign_in_cookies",
+                        "earliest_expiry",
+                        "session_cookie"
+                      ],
+                      "additionalProperties": false
+                    }
+                  },
+                  "storage_origins": {
+                    "type": "integer",
+                    "minimum": 0,
+                    "maximum": 9007199254740991
+                  }
+                },
+                "required": [
+                  "domains",
+                  "storage_origins"
+                ],
+                "additionalProperties": false
+              },
+              "health": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "site_id": {
+                      "type": "string"
+                    },
+                    "state": {
+                      "type": "string",
+                      "enum": [
+                        "unknown",
+                        "signed_in",
+                        "signed_out",
+                        "challenged",
+                        "inconclusive"
+                      ]
+                    },
+                    "enabled": {
+                      "type": "boolean"
+                    },
+                    "sign_in_complete": {
+                      "type": [
+                        "boolean",
+                        "null"
+                      ]
+                    }
+                  },
+                  "required": [
+                    "site_id",
+                    "state",
+                    "enabled",
+                    "sign_in_complete"
+                  ],
+                  "additionalProperties": false
+                }
+              },
+              "pinned": {
+                "type": "boolean"
+              },
+              "last_good": {
+                "type": "boolean"
+              },
+              "readable": {
+                "type": "boolean"
+              },
+              "created_by": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "created_at": {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 9007199254740991
+              }
+            },
+            "required": [
+              "version",
+              "reason",
+              "restored_from",
+              "size_bytes",
+              "summary",
+              "health",
+              "pinned",
+              "last_good",
+              "readable",
+              "created_by",
+              "created_at"
+            ],
+            "additionalProperties": false
+          }
+        },
+        "required": [
+          "type",
+          "template_id",
+          "version"
+        ],
+        "additionalProperties": false
+      },
+      {
+        "type": "object",
+        "properties": {
+          "type": {
+            "type": "string",
+            "const": "template.operation"
+          },
+          "operation_id": {
+            "type": "string"
+          },
+          "kind": {
+            "type": "string",
+            "enum": [
+              "restore",
+              "seed"
+            ]
+          },
+          "state": {
+            "type": "string",
+            "enum": [
+              "running",
+              "done",
+              "failed"
+            ]
+          },
+          "template_id": {
+            "type": "string"
+          },
+          "version": {
+            "type": "integer",
+            "exclusiveMinimum": 0,
+            "maximum": 9007199254740991
+          },
+          "error": {
+            "type": "object",
+            "properties": {
+              "code": {
+                "type": "string"
+              },
+              "message": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "code",
+              "message"
+            ],
+            "additionalProperties": false
+          }
+        },
+        "required": [
+          "type",
+          "operation_id",
+          "kind",
+          "state",
+          "template_id"
+        ],
+        "additionalProperties": false
+      },
+      {
+        "type": "object",
+        "properties": {
+          "type": {
+            "type": "string",
+            "const": "template.relogin"
+          },
+          "template_id": {
+            "type": "string"
+          },
+          "relogin": {
+            "type": "object",
+            "properties": {
+              "site_id": {
+                "type": "string"
+              },
+              "method": {
+                "type": "string",
+                "enum": [
+                  "window",
+                  "vault"
+                ]
+              },
+              "state": {
+                "type": "string",
+                "enum": [
+                  "queued",
+                  "open",
+                  "filling",
+                  "signed_in",
+                  "failed",
+                  "timed_out",
+                  "cancelled"
+                ]
+              },
+              "session_id": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "requested_by": {
+                "type": "string"
+              },
+              "requested_at": {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 9007199254740991
+              },
+              "deadline_at": {
+                "anyOf": [
+                  {
+                    "type": "integer",
+                    "minimum": 0,
+                    "maximum": 9007199254740991
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "finished_at": {
+                "anyOf": [
+                  {
+                    "type": "integer",
+                    "minimum": 0,
+                    "maximum": 9007199254740991
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "agents_paused": {
+                "type": "boolean"
+              },
+              "sign_in_via": {
+                "anyOf": [
+                  {
+                    "type": "string",
+                    "enum": [
+                      "window",
+                      "live_view"
+                    ]
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "confirm_required": {
+                "type": "boolean"
+              },
+              "version": {
+                "anyOf": [
+                  {
+                    "type": "integer",
+                    "exclusiveMinimum": 0,
+                    "maximum": 9007199254740991
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "unlisted_domains": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                }
+              },
+              "error": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              }
+            },
+            "required": [
+              "site_id",
+              "method",
+              "state",
+              "session_id",
+              "requested_by",
+              "requested_at",
+              "deadline_at",
+              "finished_at",
+              "agents_paused",
+              "sign_in_via",
+              "confirm_required",
+              "version",
+              "unlisted_domains",
+              "error"
+            ],
+            "additionalProperties": false
+          }
+        },
+        "required": [
+          "type",
+          "template_id",
+          "relogin"
+        ],
+        "additionalProperties": false
+      },
+      {
+        "type": "object",
+        "properties": {
+          "type": {
+            "type": "string",
+            "const": "template.probe"
+          },
+          "template_id": {
+            "type": "string"
+          },
+          "probe": {
+            "type": "object",
+            "properties": {
+              "seq": {
+                "type": "integer",
+                "exclusiveMinimum": 0,
+                "maximum": 9007199254740991
+              },
+              "site_id": {
+                "type": "string"
+              },
+              "outcome": {
+                "type": "string",
+                "enum": [
+                  "signed_in",
+                  "signed_out",
+                  "challenged",
+                  "inconclusive"
+                ]
+              },
+              "reason": {
+                "type": "string"
+              },
+              "trigger": {
+                "type": "string",
+                "enum": [
+                  "schedule",
+                  "prelaunch",
+                  "recording",
+                  "relogin",
+                  "manual",
+                  "host_start",
+                  "attention",
+                  "restore"
+                ]
+              },
+              "final_url": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "duration_ms": {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 9007199254740991
+              },
+              "at": {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 9007199254740991
+              }
+            },
+            "required": [
+              "seq",
+              "site_id",
+              "outcome",
+              "reason",
+              "trigger",
+              "final_url",
+              "duration_ms",
+              "at"
+            ],
+            "additionalProperties": false
+          }
+        },
+        "required": [
+          "type",
+          "template_id",
+          "probe"
+        ],
+        "additionalProperties": false
+      },
+      {
+        "type": "object",
+        "properties": {
+          "type": {
+            "type": "string",
+            "const": "site_pack.changed"
+          },
+          "view": {
+            "type": "object",
+            "properties": {
+              "pack_id": {
+                "type": "string"
+              },
+              "title": {
+                "type": "string"
+              },
+              "content_known": {
+                "type": "boolean"
+              },
+              "domains": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                }
+              },
+              "identity_provider": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "sources": {
+                "type": "array",
+                "items": {
+                  "type": "string",
+                  "enum": [
+                    "bundled",
+                    "remote",
+                    "import",
+                    "local"
+                  ]
+                }
+              },
+              "online": {
+                "anyOf": [
+                  {
+                    "type": "object",
+                    "properties": {
+                      "version": {
+                        "type": "integer",
+                        "minimum": -9007199254740991,
+                        "maximum": 9007199254740991
+                      },
+                      "sha256": {
+                        "type": "string",
+                        "pattern": "^[0-9a-f]{64}$"
+                      },
+                      "size": {
+                        "type": "integer",
+                        "minimum": 0,
+                        "maximum": 9007199254740991
+                      },
+                      "released": {
+                        "type": "string"
+                      },
+                      "notes": {
+                        "type": "string"
+                      },
+                      "revoked": {
+                        "type": "boolean"
+                      },
+                      "needs_client": {
+                        "type": [
+                          "string",
+                          "null"
+                        ]
+                      },
+                      "usable_version": {
+                        "anyOf": [
+                          {
+                            "type": "integer",
+                            "minimum": -9007199254740991,
+                            "maximum": 9007199254740991
+                          },
+                          {
+                            "type": "null"
+                          }
+                        ]
+                      },
+                      "declined": {
+                        "type": "boolean"
+                      }
+                    },
+                    "required": [
+                      "version",
+                      "sha256",
+                      "size",
+                      "released",
+                      "notes",
+                      "revoked",
+                      "needs_client",
+                      "usable_version",
+                      "declined"
+                    ],
+                    "additionalProperties": false
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "approved": {
+                "anyOf": [
+                  {
+                    "type": "object",
+                    "properties": {
+                      "version": {
+                        "type": "integer",
+                        "minimum": -9007199254740991,
+                        "maximum": 9007199254740991
+                      },
+                      "sha256": {
+                        "type": "string",
+                        "pattern": "^[0-9a-f]{64}$"
+                      },
+                      "source": {
+                        "type": "string",
+                        "enum": [
+                          "bundled",
+                          "remote",
+                          "import",
+                          "local"
+                        ]
+                      },
+                      "provenance": {
+                        "anyOf": [
+                          {
+                            "oneOf": [
+                              {
+                                "type": "object",
+                                "properties": {
+                                  "kind": {
+                                    "type": "string",
+                                    "const": "bundled"
+                                  },
+                                  "release": {
+                                    "type": "string"
+                                  }
+                                },
+                                "required": [
+                                  "kind",
+                                  "release"
+                                ],
+                                "additionalProperties": false
+                              },
+                              {
+                                "type": "object",
+                                "properties": {
+                                  "kind": {
+                                    "type": "string",
+                                    "const": "remote"
+                                  },
+                                  "key_id": {
+                                    "type": "string"
+                                  },
+                                  "index_version": {
+                                    "type": "integer",
+                                    "minimum": -9007199254740991,
+                                    "maximum": 9007199254740991
+                                  }
+                                },
+                                "required": [
+                                  "kind",
+                                  "key_id",
+                                  "index_version"
+                                ],
+                                "additionalProperties": false
+                              },
+                              {
+                                "type": "object",
+                                "properties": {
+                                  "kind": {
+                                    "type": "string",
+                                    "const": "import"
+                                  },
+                                  "file": {
+                                    "type": "string"
+                                  },
+                                  "key_id": {
+                                    "type": "string"
+                                  },
+                                  "index_version": {
+                                    "type": "integer",
+                                    "minimum": -9007199254740991,
+                                    "maximum": 9007199254740991
+                                  }
+                                },
+                                "required": [
+                                  "kind",
+                                  "file"
+                                ],
+                                "additionalProperties": false
+                              },
+                              {
+                                "type": "object",
+                                "properties": {
+                                  "kind": {
+                                    "type": "string",
+                                    "const": "local"
+                                  },
+                                  "path": {
+                                    "type": "string"
+                                  }
+                                },
+                                "required": [
+                                  "kind",
+                                  "path"
+                                ],
+                                "additionalProperties": false
+                              }
+                            ]
+                          },
+                          {
+                            "type": "null"
+                          }
+                        ]
+                      },
+                      "by": {
+                        "type": [
+                          "string",
+                          "null"
+                        ]
+                      },
+                      "at": {
+                        "anyOf": [
+                          {
+                            "type": "integer",
+                            "minimum": 0,
+                            "maximum": 9007199254740991
+                          },
+                          {
+                            "type": "null"
+                          }
+                        ]
+                      }
+                    },
+                    "required": [
+                      "version",
+                      "sha256",
+                      "source",
+                      "provenance",
+                      "by",
+                      "at"
+                    ],
+                    "additionalProperties": false
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "offer": {
+                "anyOf": [
+                  {
+                    "type": "object",
+                    "properties": {
+                      "version": {
+                        "type": "integer",
+                        "minimum": -9007199254740991,
+                        "maximum": 9007199254740991
+                      },
+                      "sha256": {
+                        "type": "string",
+                        "pattern": "^[0-9a-f]{64}$"
+                      },
+                      "source": {
+                        "type": "string",
+                        "enum": [
+                          "bundled",
+                          "remote",
+                          "import",
+                          "local"
+                        ]
+                      },
+                      "provenance": {
+                        "oneOf": [
+                          {
+                            "type": "object",
+                            "properties": {
+                              "kind": {
+                                "type": "string",
+                                "const": "bundled"
+                              },
+                              "release": {
+                                "type": "string"
+                              }
+                            },
+                            "required": [
+                              "kind",
+                              "release"
+                            ],
+                            "additionalProperties": false
+                          },
+                          {
+                            "type": "object",
+                            "properties": {
+                              "kind": {
+                                "type": "string",
+                                "const": "remote"
+                              },
+                              "key_id": {
+                                "type": "string"
+                              },
+                              "index_version": {
+                                "type": "integer",
+                                "minimum": -9007199254740991,
+                                "maximum": 9007199254740991
+                              }
+                            },
+                            "required": [
+                              "kind",
+                              "key_id",
+                              "index_version"
+                            ],
+                            "additionalProperties": false
+                          },
+                          {
+                            "type": "object",
+                            "properties": {
+                              "kind": {
+                                "type": "string",
+                                "const": "import"
+                              },
+                              "file": {
+                                "type": "string"
+                              },
+                              "key_id": {
+                                "type": "string"
+                              },
+                              "index_version": {
+                                "type": "integer",
+                                "minimum": -9007199254740991,
+                                "maximum": 9007199254740991
+                              }
+                            },
+                            "required": [
+                              "kind",
+                              "file"
+                            ],
+                            "additionalProperties": false
+                          },
+                          {
+                            "type": "object",
+                            "properties": {
+                              "kind": {
+                                "type": "string",
+                                "const": "local"
+                              },
+                              "path": {
+                                "type": "string"
+                              }
+                            },
+                            "required": [
+                              "kind",
+                              "path"
+                            ],
+                            "additionalProperties": false
+                          }
+                        ]
+                      }
+                    },
+                    "required": [
+                      "version",
+                      "sha256",
+                      "source",
+                      "provenance"
+                    ],
+                    "additionalProperties": false
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "approved_revoked": {
+                "type": "boolean"
+              },
+              "auto_update_paused": {
+                "type": "boolean"
+              },
+              "previous": {
+                "anyOf": [
+                  {
+                    "type": "object",
+                    "properties": {
+                      "version": {
+                        "type": "integer",
+                        "minimum": -9007199254740991,
+                        "maximum": 9007199254740991
+                      },
+                      "source": {
+                        "type": "string",
+                        "enum": [
+                          "bundled",
+                          "remote",
+                          "import",
+                          "local"
+                        ]
+                      }
+                    },
+                    "required": [
+                      "version",
+                      "source"
+                    ],
+                    "additionalProperties": false
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "pinned_version": {
+                "anyOf": [
+                  {
+                    "type": "integer",
+                    "minimum": -9007199254740991,
+                    "maximum": 9007199254740991
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "follow": {
+                "type": "object",
+                "properties": {
+                  "setting": {
+                    "type": "string",
+                    "enum": [
+                      "auto",
+                      "on",
+                      "off"
+                    ]
+                  },
+                  "effective": {
+                    "type": "boolean"
+                  }
+                },
+                "required": [
+                  "setting",
+                  "effective"
+                ],
+                "additionalProperties": false
+              },
+              "enabled": {
+                "type": "boolean"
+              },
+              "local": {
+                "anyOf": [
+                  {
+                    "type": "object",
+                    "properties": {
+                      "path": {
+                        "type": "string"
+                      },
+                      "sha256": {
+                        "anyOf": [
+                          {
+                            "type": "string",
+                            "pattern": "^[0-9a-f]{64}$"
+                          },
+                          {
+                            "type": "null"
+                          }
+                        ]
+                      },
+                      "state": {
+                        "type": "string",
+                        "enum": [
+                          "approved",
+                          "changed",
+                          "not_approved"
+                        ]
+                      },
+                      "approved_sha256": {
+                        "anyOf": [
+                          {
+                            "type": "string",
+                            "pattern": "^[0-9a-f]{64}$"
+                          },
+                          {
+                            "type": "null"
+                          }
+                        ]
+                      },
+                      "problem": {
+                        "type": [
+                          "string",
+                          "null"
+                        ]
+                      }
+                    },
+                    "required": [
+                      "path",
+                      "sha256",
+                      "state",
+                      "approved_sha256",
+                      "problem"
+                    ],
+                    "additionalProperties": false
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "local_override": {
+                "type": "boolean"
+              },
+              "pending": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "version": {
+                      "type": "integer",
+                      "minimum": -9007199254740991,
+                      "maximum": 9007199254740991
+                    },
+                    "sha256": {
+                      "anyOf": [
+                        {
+                          "type": "string",
+                          "pattern": "^[0-9a-f]{64}$"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
+                    "state": {
+                      "type": "string",
+                      "enum": [
+                        "available",
+                        "downloaded"
+                      ]
+                    },
+                    "size": {
+                      "anyOf": [
+                        {
+                          "type": "integer",
+                          "minimum": 0,
+                          "maximum": 9007199254740991
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
+                    "released": {
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    },
+                    "notes": {
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    },
+                    "classification": {
+                      "type": "string",
+                      "enum": [
+                        "unclassified",
+                        "tightening",
+                        "restrictive",
+                        "loosening",
+                        "neutral",
+                        "new_pack",
+                        "revoked",
+                        "local_override"
+                      ]
+                    },
+                    "from": {
+                      "anyOf": [
+                        {
+                          "type": "object",
+                          "properties": {
+                            "version": {
+                              "type": "integer",
+                              "minimum": -9007199254740991,
+                              "maximum": 9007199254740991
+                            },
+                            "source": {
+                              "type": "string",
+                              "enum": [
+                                "bundled",
+                                "remote",
+                                "import",
+                                "local"
+                              ]
+                            }
+                          },
+                          "required": [
+                            "version",
+                            "source"
+                          ],
+                          "additionalProperties": false
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
+                    "refused": {
+                      "anyOf": [
+                        {
+                          "type": "object",
+                          "properties": {
+                            "reason": {
+                              "type": "string"
+                            },
+                            "detail": {
+                              "type": "string"
+                            }
+                          },
+                          "required": [
+                            "reason",
+                            "detail"
+                          ],
+                          "additionalProperties": false
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
+                    "new_domains": {
+                      "type": "array",
+                      "items": {
+                        "type": "string"
+                      }
+                    },
+                    "source": {
+                      "type": "string",
+                      "enum": [
+                        "bundled",
+                        "remote",
+                        "import",
+                        "local"
+                      ]
+                    },
+                    "provenance": {
+                      "anyOf": [
+                        {
+                          "oneOf": [
+                            {
+                              "type": "object",
+                              "properties": {
+                                "kind": {
+                                  "type": "string",
+                                  "const": "bundled"
+                                },
+                                "release": {
+                                  "type": "string"
+                                }
+                              },
+                              "required": [
+                                "kind",
+                                "release"
+                              ],
+                              "additionalProperties": false
+                            },
+                            {
+                              "type": "object",
+                              "properties": {
+                                "kind": {
+                                  "type": "string",
+                                  "const": "remote"
+                                },
+                                "key_id": {
+                                  "type": "string"
+                                },
+                                "index_version": {
+                                  "type": "integer",
+                                  "minimum": -9007199254740991,
+                                  "maximum": 9007199254740991
+                                }
+                              },
+                              "required": [
+                                "kind",
+                                "key_id",
+                                "index_version"
+                              ],
+                              "additionalProperties": false
+                            },
+                            {
+                              "type": "object",
+                              "properties": {
+                                "kind": {
+                                  "type": "string",
+                                  "const": "import"
+                                },
+                                "file": {
+                                  "type": "string"
+                                },
+                                "key_id": {
+                                  "type": "string"
+                                },
+                                "index_version": {
+                                  "type": "integer",
+                                  "minimum": -9007199254740991,
+                                  "maximum": 9007199254740991
+                                }
+                              },
+                              "required": [
+                                "kind",
+                                "file"
+                              ],
+                              "additionalProperties": false
+                            },
+                            {
+                              "type": "object",
+                              "properties": {
+                                "kind": {
+                                  "type": "string",
+                                  "const": "local"
+                                },
+                                "path": {
+                                  "type": "string"
+                                }
+                              },
+                              "required": [
+                                "kind",
+                                "path"
+                              ],
+                              "additionalProperties": false
+                            }
+                          ]
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    }
+                  },
+                  "required": [
+                    "version",
+                    "sha256",
+                    "state",
+                    "size",
+                    "released",
+                    "notes",
+                    "source",
+                    "provenance"
+                  ],
+                  "additionalProperties": false
+                }
+              },
+              "used_by": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                }
+              },
+              "human_only": {
+                "type": "boolean"
+              },
+              "write_policy_default": {
+                "type": "string",
+                "enum": [
+                  "allow",
+                  "warn",
+                  "confirm"
+                ]
+              },
+              "stance": {
+                "type": "string",
+                "enum": [
+                  "prohibited",
+                  "restricted",
+                  "writes_restricted",
+                  "allowed"
+                ]
+              },
+              "write_guards": {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 9007199254740991
+              },
+              "verified": {
+                "type": "object",
+                "propertyNames": {
+                  "type": "string"
+                },
+                "additionalProperties": {
+                  "type": "string"
+                }
+              },
+              "skipped": {
+                "type": "object",
+                "properties": {
+                  "version": {
+                    "anyOf": [
+                      {
+                        "type": "integer",
+                        "minimum": -9007199254740991,
+                        "maximum": 9007199254740991
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
+                  },
+                  "reason": {
+                    "type": "string",
+                    "enum": [
+                      "invalid",
+                      "too_large",
+                      "unknown_strategy",
+                      "min_client",
+                      "domain_overlap",
+                      "not_found",
+                      "id_mismatch",
+                      "signed_layout_unsupported",
+                      "unreadable",
+                      "layout_refused"
+                    ]
+                  },
+                  "detail": {
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "version",
+                  "reason",
+                  "detail"
+                ],
+                "additionalProperties": false
+              }
+            },
+            "required": [
+              "pack_id",
+              "title",
+              "content_known",
+              "domains",
+              "identity_provider",
+              "sources",
+              "online",
+              "approved",
+              "offer",
+              "approved_revoked",
+              "auto_update_paused",
+              "previous",
+              "pinned_version",
+              "follow",
+              "enabled",
+              "local",
+              "local_override",
+              "pending",
+              "used_by",
+              "human_only",
+              "write_policy_default",
+              "stance",
+              "write_guards",
+              "verified"
+            ],
+            "additionalProperties": false
+          }
+        },
+        "required": [
+          "type",
+          "view"
+        ],
+        "additionalProperties": false
+      },
+      {
+        "type": "object",
+        "properties": {
+          "type": {
+            "type": "string",
+            "const": "site_pack.pending"
+          },
+          "pack_id": {
+            "type": "string"
+          },
+          "to_version": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "minimum": -9007199254740991,
+                "maximum": 9007199254740991
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "classification": {
+            "type": "string",
+            "enum": [
+              "unclassified",
+              "tightening",
+              "restrictive",
+              "loosening",
+              "neutral",
+              "new_pack",
+              "revoked",
+              "local_override"
+            ]
+          }
+        },
+        "required": [
+          "type",
+          "pack_id",
+          "to_version",
+          "classification"
+        ],
+        "additionalProperties": false
+      },
+      {
+        "type": "object",
+        "properties": {
+          "type": {
+            "type": "string",
+            "const": "site_pack.status"
+          },
+          "status": {
+            "type": "object",
+            "properties": {
+              "enabled": {
+                "type": "boolean"
+              },
+              "update_check": {
+                "type": "boolean"
+              },
+              "check_off": {
+                "anyOf": [
+                  {
+                    "type": "string",
+                    "enum": [
+                      "packs_off",
+                      "update_check_off",
+                      "no_trust_root"
+                    ]
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "trusts_registry": {
+                "type": "boolean"
+              },
+              "auto_update": {
+                "type": "boolean"
+              },
+              "url": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "last_check_at": {
+                "anyOf": [
+                  {
+                    "type": "integer",
+                    "minimum": 0,
+                    "maximum": 9007199254740991
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "last_ok_at": {
+                "anyOf": [
+                  {
+                    "type": "integer",
+                    "minimum": 0,
+                    "maximum": 9007199254740991
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "last_outcome": {
+                "anyOf": [
+                  {
+                    "type": "string",
+                    "enum": [
+                      "updated",
+                      "not_modified",
+                      "failed",
+                      "disabled"
+                    ]
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "last_error": {
+                "anyOf": [
+                  {
+                    "type": "object",
+                    "properties": {
+                      "code": {
+                        "type": "string"
+                      },
+                      "message": {
+                        "type": "string"
+                      }
+                    },
+                    "required": [
+                      "code",
+                      "message"
+                    ],
+                    "additionalProperties": false
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "failures": {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 9007199254740991
+              },
+              "next_check_at": {
+                "anyOf": [
+                  {
+                    "type": "integer",
+                    "minimum": 0,
+                    "maximum": 9007199254740991
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "index_version": {
+                "anyOf": [
+                  {
+                    "type": "integer",
+                    "minimum": -9007199254740991,
+                    "maximum": 9007199254740991
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "index_issued_at": {
+                "anyOf": [
+                  {
+                    "type": "integer",
+                    "minimum": 0,
+                    "maximum": 9007199254740991
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "index_expires_at": {
+                "anyOf": [
+                  {
+                    "type": "integer",
+                    "minimum": 0,
+                    "maximum": 9007199254740991
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "index_signed_by": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "index_packs": {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 9007199254740991
+              },
+              "index_origin": {
+                "anyOf": [
+                  {
+                    "type": "string",
+                    "enum": [
+                      "registry",
+                      "import",
+                      "local"
+                    ]
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "stale": {
+                "type": "boolean"
+              },
+              "clock_skew_ms": {
+                "type": "integer",
+                "minimum": -9007199254740991,
+                "maximum": 9007199254740991
+              },
+              "keys_version": {
+                "anyOf": [
+                  {
+                    "type": "integer",
+                    "minimum": -9007199254740991,
+                    "maximum": 9007199254740991
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "snapshot": {
+                "anyOf": [
+                  {
+                    "type": "object",
+                    "properties": {
+                      "index_version": {
+                        "type": "integer",
+                        "minimum": -9007199254740991,
+                        "maximum": 9007199254740991
+                      },
+                      "verified": {
+                        "type": "boolean"
+                      },
+                      "detail": {
+                        "type": [
+                          "string",
+                          "null"
+                        ]
+                      }
+                    },
+                    "required": [
+                      "index_version",
+                      "verified",
+                      "detail"
+                    ],
+                    "additionalProperties": false
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "bundled": {
+                "type": "object",
+                "properties": {
+                  "version": {
+                    "type": "string"
+                  },
+                  "built_at": {
+                    "anyOf": [
+                      {
+                        "type": "integer",
+                        "minimum": 0,
+                        "maximum": 9007199254740991
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
+                  },
+                  "count": {
+                    "type": "integer",
+                    "minimum": 0,
+                    "maximum": 9007199254740991
+                  }
+                },
+                "required": [
+                  "version",
+                  "built_at",
+                  "count"
+                ],
+                "additionalProperties": false
+              },
+              "local": {
+                "type": "object",
+                "properties": {
+                  "dir": {
+                    "type": "string"
+                  },
+                  "count": {
+                    "type": "integer",
+                    "minimum": 0,
+                    "maximum": 9007199254740991
+                  },
+                  "signed_layouts": {
+                    "type": "integer",
+                    "minimum": 0,
+                    "maximum": 9007199254740991
+                  },
+                  "needing_approval": {
+                    "type": "integer",
+                    "minimum": 0,
+                    "maximum": 9007199254740991
+                  }
+                },
+                "required": [
+                  "dir",
+                  "count",
+                  "signed_layouts",
+                  "needing_approval"
+                ],
+                "additionalProperties": false
+              },
+              "skipped": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "pack_id": {
+                      "type": "string"
+                    },
+                    "version": {
+                      "anyOf": [
+                        {
+                          "type": "integer",
+                          "minimum": -9007199254740991,
+                          "maximum": 9007199254740991
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
+                    "source": {
+                      "type": "string",
+                      "enum": [
+                        "bundled",
+                        "remote",
+                        "import",
+                        "local"
+                      ]
+                    },
+                    "reason": {
+                      "type": "string",
+                      "enum": [
+                        "invalid",
+                        "too_large",
+                        "unknown_strategy",
+                        "min_client",
+                        "domain_overlap",
+                        "not_found",
+                        "id_mismatch",
+                        "signed_layout_unsupported",
+                        "unreadable",
+                        "layout_refused"
+                      ]
+                    },
+                    "detail": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "pack_id",
+                    "version",
+                    "source",
+                    "reason",
+                    "detail"
+                  ],
+                  "additionalProperties": false
+                }
+              },
+              "last_load_at": {
+                "anyOf": [
+                  {
+                    "type": "integer",
+                    "minimum": 0,
+                    "maximum": 9007199254740991
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              }
+            },
+            "required": [
+              "enabled",
+              "update_check",
+              "check_off",
+              "trusts_registry",
+              "auto_update",
+              "url",
+              "last_check_at",
+              "last_ok_at",
+              "last_outcome",
+              "last_error",
+              "failures",
+              "next_check_at",
+              "index_version",
+              "index_issued_at",
+              "index_expires_at",
+              "index_signed_by",
+              "index_packs",
+              "index_origin",
+              "stale",
+              "keys_version",
+              "snapshot",
+              "bundled",
+              "local",
+              "skipped",
+              "last_load_at"
+            ],
+            "additionalProperties": false
+          }
+        },
+        "required": [
+          "type",
+          "status"
         ],
         "additionalProperties": false
       },

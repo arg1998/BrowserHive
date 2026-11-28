@@ -18,6 +18,8 @@ export interface NavItem {
   readonly requires: RouteStaticData['requires'] | undefined;
   readonly keywords: readonly string[];
   readonly key: string | undefined;
+  /** The sidebar item this one is indented under (`nav.parent`). */
+  readonly parent: string | undefined;
   /** Paths of pages without a sidebar entry that sit under this item (`parent`); it stays active on them. */
   readonly children: readonly string[];
 }
@@ -70,6 +72,7 @@ export function useNavItems(): readonly NavItem[] {
         requires: data.requires,
         keywords: data.palette?.keywords ?? [],
         key: data.nav.key,
+        parent: data.nav.parent,
         children: routes
           .filter(
             (r) => r.options.staticData?.nav === undefined && r.options.staticData?.parent === to,

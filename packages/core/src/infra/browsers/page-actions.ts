@@ -1,6 +1,6 @@
 /** @module infra/browsers/page-actions — the `PageActions` port over Playwright: main-world evaluate, BrowserHive's own isolated page reads, per-session humanize state, driver error classification. */
 
-import type { Page } from 'playwright';
+import type { Page } from 'patchright';
 import type { Clock } from '../../ports/clock.ts';
 import type {
   DriverErrorContext,
@@ -108,11 +108,14 @@ export function createPlaywrightPageActions(deps: PlaywrightPageActionsDeps = {}
       });
     },
     humanScroll(sessionId, input: HumanScrollInput) {
+      const state = stateFor(sessionId);
       return humanScroll({
         page: asActionPage(input.page),
-        rng: stateFor(sessionId).rng,
+        rng: state.rng,
+        tracker: state.tracker,
         deltaX: input.deltaX,
         deltaY: input.deltaY,
+        ...(input.at !== undefined && { at: input.at }),
         ...(sleep !== undefined && { sleep }),
       });
     },

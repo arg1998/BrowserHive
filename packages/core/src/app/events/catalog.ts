@@ -22,10 +22,21 @@ import type {
   SessionRemovedEvent,
   SessionUpdatedEvent,
   SessionWarningEvent,
+  SitePackChangedEvent,
+  SitePackPendingEvent,
+  SitePackStatusEvent,
   SystemCapacityEvent,
   SystemDegradedEvent,
   SystemRecoveredEvent,
   SystemTickEvent,
+  TemplateChangedEvent,
+  TemplateHealthEvent,
+  TemplateHostEvent,
+  TemplateOperationEvent,
+  TemplateProbeEvent,
+  TemplateReloginEvent,
+  TemplateRemovedEvent,
+  TemplateVersionEvent,
   ToolCalledEvent,
   VaultAccessEvent,
   VaultBindingChangedEvent,
@@ -36,7 +47,9 @@ import type {
 } from '@browserhive/contracts/ws';
 import type { z } from 'zod';
 import type { DomainEvent } from '../../ports/event-bus.ts';
+import type { TemplateHealthState, TemplateVersionReason } from '../../ports/persistence/enums.ts';
 import type { JsonObject, SessionPatch, SessionRecord } from '../../ports/persistence/records.ts';
+import type { SiteConfirmEvent, SiteGuardHitEvent } from '../../ports/site-guards.ts';
 import type { AuthEvents } from '../auth/events.ts';
 
 /*
@@ -173,9 +186,121 @@ export type DomainEvents = {
   readonly 'channel.removed': z.infer<typeof ChannelRemovedEvent>;
   readonly 'delivery.updated': z.infer<typeof DeliveryUpdatedEvent>;
   readonly 'action.recorded': z.infer<typeof ActionRecordedEvent>;
+  // templates (the `templates` topic, spec 13 §11.3)
+  readonly 'template.changed': z.infer<typeof TemplateChangedEvent> & {
+    /**
+     * Internal (spec 13 §8.6, D34): a site was removed; its identity provider and the providers of
+     * the sites left, so the sign-out thread of a provider no site uses any more goes `final`.
+     */
+    readonly site_removed?: {
+      readonly provider: string;
+      readonly providers: readonly string[];
+      readonly at: number;
+    };
+  };
+  readonly 'template.removed': z.infer<typeof TemplateRemovedEvent>;
+  readonly 'template.host': z.infer<typeof TemplateHostEvent> & {
+    /** Internal (the host notifications): the template's names and the state it left. */
+    readonly names?: TemplateNames;
+    readonly previous_state?: z.infer<typeof TemplateHostEvent>['host']['state'];
+  };
+  readonly 'template.health': z.infer<typeof TemplateHealthEvent> & {
+    /** Internal (the sign-in notifications, spec 13 §8.6): set when a probe changed the state. */
+    readonly transition?: SigninTransition;
+  };
+  readonly 'template.probe': z.infer<typeof TemplateProbeEvent>;
+  readonly 'template.relogin': z.infer<typeof TemplateReloginEvent> & {
+    /** Internal (`template.relogin_failed`): the template's names, the site's provider, the machine. */
+    readonly names?: TemplateNames;
+    readonly provider?: string;
+    readonly machine?: string;
+  };
+  readonly 'template.version': z.infer<typeof TemplateVersionEvent>;
+  readonly 'template.operation': z.infer<typeof TemplateOperationEvent>;
+  /** A checkpoint or version file was written (internal: `browserhive.template.checkpoints{reason}`). */
+  readonly 'template.checkpoint.written': {
+    readonly type: 'template.checkpoint.written';
+    readonly template_id: string;
+    readonly reason: 'checkpoint' | TemplateVersionReason;
+  };
+  /** A challenge seen on an agent's page (internal: `browserhive.site_pack.challenges{kind,action}`). */
+  readonly 'site_pack.challenge': SitePackChallengeEvent;
+  // site packs (spec 13 §11.3; internal, not on the feed)
+  /** One `site_guard_hits` row (the recorder writes it; `browserhive.site_pack.guard_hits` counts it). */
+  readonly 'site_pack.guard_hit': SiteGuardHitEvent;
+  /** A template site's write confirmation opened or settled (the `site_pack.write_confirm` notification). */
+  readonly 'site_pack.confirm': SiteConfirmEvent;
+  /** One registry update check (internal: `browserhive.site_pack.checks{outcome}`, spec 13 §11.7). */
+  readonly 'site_pack.checked': {
+    readonly type: 'site_pack.checked';
+    readonly outcome: 'updated' | 'not_modified' | 'failed' | 'stale';
+    readonly index_version: number | null;
+  };
+  // site packs (the `site-packs` topic, spec 13 §11.3)
+  readonly 'site_pack.changed': z.infer<typeof SitePackChangedEvent>;
+  readonly 'site_pack.pending': z.infer<typeof SitePackPendingEvent>;
+  readonly 'site_pack.status': z.infer<typeof SitePackStatusEvent> & {
+    /** Internal (`site_pack.update_pending`, spec 13 §8.6): what waits for an operator now. */
+    readonly updates?: SitePackUpdatesFact;
+  };
   // logs
   readonly 'log.record': z.infer<typeof LogRecordEvent>;
 } & AuthEvents; // auth (audit; never on the public feed): `auth.<auth_events.type>`
+
+/** Pending pack updates and local files needing approval (internal key of `site_pack.status`). */
+export interface SitePackUpdatesFact {
+  readonly at: number;
+  readonly items: readonly {
+    readonly pack_id: string;
+    readonly title: string;
+    readonly from_version: number | null;
+    /** The candidate's version, or the local file's. */
+    readonly to_version: number;
+    /** The candidate's or the local file's SHA-256 (a new content is a new notification). */
+    readonly sha256: string;
+    /** Set for a local file: changed since approval, or never approved. */
+    readonly local: 'changed' | 'not_approved' | null;
+    /** A candidate's classification (spec 13 §9.7; `revoked` for a revocation's fallback); `null` for a local file. */
+    readonly classification?: string | null;
+  }[];
+}
+
+/** A detected challenge (spec 13 §9.5, §11.7); internal, never on the feed. */
+export interface SitePackChallengeEvent {
+  readonly type: 'site_pack.challenge';
+  readonly template_id: string;
+  readonly session_id: string;
+  readonly site: string;
+  readonly kind: 'checkpoint' | 'captcha' | 'reauth' | 'locked' | 'rejected';
+  readonly action: 'attention' | 'stop' | 'notify';
+}
+
+/** A template's names, carried by internal event keys for notification titles. */
+export interface TemplateNames {
+  readonly name: string;
+  readonly display_name: string;
+}
+
+/** A site's sign-in state changed (internal key of `template.health`, spec 13 §8.6). */
+export interface SigninTransition {
+  readonly template: TemplateNames;
+  /** The identity provider whose thread the notification belongs to (the site until packs, T3a). */
+  readonly provider: string;
+  /** The enabled sites the provider's sign-in covers. */
+  readonly covers: readonly string[];
+  readonly from: TemplateHealthState;
+  readonly to: TemplateHealthState;
+  readonly reason: string | null;
+  /** Every enabled site of the provider is signed in now. */
+  readonly provider_signed_in: boolean;
+  /** The machine sign-in windows open on ("Re-login on <machine>"). */
+  readonly machine: string;
+  readonly at: number;
+  /** The agent session that met the challenge (a session challenge, spec 13 §9.5). */
+  readonly session_id?: string;
+  /** A takeover request was opened on that session (an `attention`/`stop` challenge over http). */
+  readonly session_takeover?: boolean;
+}
 
 /** Every event name. */
 export type DomainEventName = keyof DomainEvents;

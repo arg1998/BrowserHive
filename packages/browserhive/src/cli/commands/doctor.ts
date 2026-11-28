@@ -1,5 +1,7 @@
 /** @module cli/commands/doctor — `browserhive doctor [--json]`: runs every host check, prints a table, exits 0 (all ✓), 1 (any ✗) or 2 (warnings only) (spec 08 §7.1) */
 import type { Channel } from '@browserhive/contracts/enums';
+import { sitePackClientVersion } from '@browserhive/core/server';
+import { resolveBundledPacksDir } from '../../composition/site-packs.ts';
 import type { CommandContext } from '../deps.ts';
 import { EXIT, type ExitCode, type Invocation } from '../invocation.ts';
 import type { StatusKind } from '../output/output.ts';
@@ -27,9 +29,12 @@ import {
   checkReservedSubjects,
   checkSecretsFile,
   checkShorthand,
+  checkTemplateAccess,
   checkUnrecognisedDataFiles,
   checkVault,
 } from './doctor-checks.ts';
+import { checkSitePacks } from './doctor-site-packs.ts';
+import { checkTemplates } from './doctor-templates.ts';
 
 type DoctorInvocation = Extract<Invocation, { readonly command: 'doctor' }>;
 
@@ -56,6 +61,14 @@ function sandboxSetting(invocation: DoctorInvocation, mode: SandboxMode): string
   }
 }
 
+/** Whether `templateKey` came from a command-line flag (doctor warns: argv is readable by others). */
+function keyFromFlag(invocation: DoctorInvocation): boolean {
+  if (!invocation.resolution.ok) return false;
+  const provenance: Readonly<Record<string, { readonly source: string } | undefined>> =
+    invocation.resolution.value.provenance;
+  return provenance['templateKey']?.source === 'cli';
+}
+
 /**
  * Runs every check in order.
  *
@@ -74,7 +87,7 @@ export async function runChecks(
     ...checkReferenceDefaults(resolution),
   ];
   const config = resolution.ok ? resolution.value.config : null;
-  results.push(...(await checkBrowsers(deps, config?.stealthDriver ?? 'auto')));
+  results.push(...(await checkBrowsers(deps)));
   const defaultChannel: Channel = config?.defaultChannel ?? 'chromium';
   const mode = sandboxModeOf(config);
   const browsers = await collectBrowserFindings(
@@ -97,6 +110,21 @@ export async function runChecks(
   results.push(await checkUnrecognisedDataFiles(deps, dataDir));
   results.push(await checkDatabase(deps, dataDir));
   results.push(await checkReservedSubjects(deps, dataDir, config?.authTokens ?? []));
+  if (config !== null) {
+    const access = await checkTemplateAccess(deps, dataDir, config.auth);
+    if (access !== null) results.push(access);
+  }
+  results.push(
+    ...(await checkTemplates(deps, { dataDir, config, keyFromFlag: keyFromFlag(invocation) })),
+  );
+  results.push(
+    await checkSitePacks(deps, {
+      dataDir,
+      config,
+      bundledDir: resolveBundledPacksDir(),
+      binaryVersion: sitePackClientVersion(deps.appVersion),
+    }),
+  );
   if (config !== null && resolution.ok) {
     results.push(await checkOtel(deps, config));
     results.push(checkCapacity(deps, config));

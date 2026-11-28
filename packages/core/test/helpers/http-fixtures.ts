@@ -58,6 +58,8 @@ export function sessionRecord(overrides: Partial<SessionRecord> = {}): SessionRe
     harnessDeclared: null,
     sandboxed: null,
     browserVersion: null,
+    template: null,
+    sealed: null,
     ...overrides,
   };
 }
@@ -290,7 +292,7 @@ export const SYSTEM_INFO: z.input<typeof SystemInfo> = {
   port: 9876,
   admin: true,
   auth_mode: 'token',
-  capacity: { live: 0, max: 8, max_source: 'derived' },
+  capacity: { live: 0, browsers: 0, max: 8, max_source: 'derived' },
   open_attention: 0,
   active_screencasts: 0,
   realtime: { connections: 0 },
@@ -298,7 +300,7 @@ export const SYSTEM_INFO: z.input<typeof SystemInfo> = {
   persistence_mode: 'memory',
   stealth: {
     profile: 'standard',
-    driver: 'playwright',
+    driver: 'patchright',
     fingerprint: true,
     humanize: false,
     captcha: 'attention',

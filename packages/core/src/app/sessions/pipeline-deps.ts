@@ -1,6 +1,6 @@
 /** @module app/sessions/pipeline-deps — the dependency record and hook set the creation pipeline runs on. */
 
-import type { ClosedReason, StealthDriver } from '@browserhive/contracts/enums';
+import type { ClosedReason } from '@browserhive/contracts/enums';
 import type { Tracer } from '@opentelemetry/api';
 import type { AdmissionPolicy } from '../../domain/session/admission.ts';
 import type { CreateSessionInput, SessionDefaults } from '../../domain/session/create-request.ts';
@@ -15,6 +15,7 @@ import type { IdentityResolver } from '../../ports/identity-resolver.ts';
 import type { Logger } from '../../ports/logger.ts';
 import type { ProxyResolver } from '../../ports/proxy-resolver.ts';
 import type { SessionPolicyInstaller } from '../../ports/session-policies.ts';
+import type { VirtualSessionLauncher } from './pipeline-context.ts';
 import type { SessionDirFs, SessionDirLayout } from './profile-dir.ts';
 import type { SessionRegistry } from './registry.ts';
 
@@ -40,7 +41,13 @@ export interface PipelineDeps {
   readonly trace: boolean;
   readonly screenshotTrace: boolean;
   readonly closeTimeoutMs: number;
-  readonly stealthDriver: StealthDriver;
+  /**
+   * Browser slots in use: exclusive sessions plus starting or running template hosts (spec 13
+   * §6.3, D-56). The admission input; a virtual session occupies no slot of its own.
+   */
+  readonly occupiedSlots: () => number;
+  /** Set for a virtual session: the template branch of the pipeline (spec 13 §3.7). */
+  readonly virtual?: VirtualSessionLauncher;
 }
 
 /** Callbacks into the service so the pipeline never publishes or logs on its own. */

@@ -55,11 +55,14 @@ class Sweep {
       | 'events'
       | 'resource_samples'
       | 'logs'
+      | 'template_probes'
+      | 'template_refusals'
       | 'vault_access'
       | 'blocked_requests'
       | 'auth_events'
       | 'operator_actions'
-      | 'notification_actions',
+      | 'notification_actions'
+      | 'site_guard_hits',
     col: string,
     cutoff: number,
   ): Promise<number> {
@@ -109,11 +112,17 @@ class Sweep {
     await this.step('events', () => this.deleteWhere('events', 'occurred_at', cutoff));
     await this.step('resource_samples', () => this.deleteWhere('resource_samples', 'ts', cutoff));
     await this.step('logs', () => this.deleteWhere('logs', 'ts', cutoff));
+    // Template probes are telemetry (spec 13 §11.10).
+    await this.step('template_probes', () => this.deleteWhere('template_probes', 'at', cutoff));
   }
 
   async pruneAudit(cutoff: number): Promise<void> {
     await this.step('vault_access', () => this.deleteWhere('vault_access', 'ts', cutoff));
     await this.step('blocked_requests', () => this.deleteWhere('blocked_requests', 'ts', cutoff));
+    // Refused agents (deferred D60): audit of the access rules, by when each client was last refused.
+    await this.step('template_refusals', () =>
+      this.deleteWhere('template_refusals', 'last_at', cutoff),
+    );
     await this.step('auth_events', () => this.deleteWhere('auth_events', 'occurred_at', cutoff));
     await this.step('operator_actions', () =>
       this.deleteWhere('operator_actions', 'occurred_at', cutoff),
@@ -121,6 +130,17 @@ class Sweep {
     await this.step('notification_actions', () =>
       this.deleteWhere('notification_actions', 'at', cutoff),
     );
+    // Site-pack audit (spec 13 §11.10): never byte-pruned. A pending candidate is live state, not
+    // history, so it stays until decided.
+    await this.step('site_pack_changes', async () => {
+      const result = await this.ctx.db
+        .deleteFrom('site_pack_changes')
+        .where('decision', 'not in', ['available', 'downloaded'])
+        .where('created_at', '<', cutoff)
+        .executeTakeFirst();
+      return Number(result.numDeletedRows);
+    });
+    await this.step('site_guard_hits', () => this.deleteWhere('site_guard_hits', 'ts', cutoff));
     await this.step('operator_requests', async () => {
       const result = await this.ctx.db
         .deleteFrom('operator_requests')
@@ -171,6 +191,13 @@ class Sweep {
               enqueued_at: now,
             })),
           )
+          .execute();
+        // Guard hits are audit and outlive their session (spec 13 §11.10); explicit so it does not
+        // depend on `foreign_keys` being on (the FK says `ON DELETE SET NULL` too).
+        await trx
+          .updateTable('site_guard_hits')
+          .set({ session_id: null })
+          .where('session_id', 'in', ids)
           .execute();
         await trx.deleteFrom('sessions').where('session_id', 'in', ids).execute();
         this.artifacts += ids.length;

@@ -14,6 +14,7 @@ import { AppError } from '../../kernel/errors/app-error.ts';
 import { serializeError } from '../../kernel/errors/serialize-error.ts';
 import { pathNotAllowed } from '../../kernel/paths.ts';
 import type { AuthStateLocator } from '../../ports/auth-state-locator.ts';
+import type { StorageStateSource } from '../../ports/browser-driver.ts';
 import type { Clock } from '../../ports/clock.ts';
 import type { EventPublisher } from '../../ports/event-bus.ts';
 import type { Logger } from '../../ports/logger.ts';
@@ -44,11 +45,8 @@ export interface AuthStateFs extends ZipFs {
   list(dir: string): Promise<readonly string[]>;
 }
 
-/** Anything that can write a Playwright storage state to a path (a `BrowserContext`). */
-export interface StorageStateSource {
-  /** `indexedDB` is required so a caller can never silently drop it again (Playwright's default is off). */
-  storageState(options: { path: string; indexedDB: boolean }): Promise<unknown>;
-}
+/** Anything that can write a Playwright storage state to a path; defined by the driver port (`SessionView.storageStateSource()`). */
+export type { StorageStateSource };
 
 /** Manifest written next to every snapshot (`<name>.meta.json`); `owner` is optional on read (spec 02 §6). */
 export const AuthManifest = z.object({
@@ -58,6 +56,8 @@ export const AuthManifest = z.object({
   source_session_id: z.string(),
   size: z.number(),
   owner: z.string().default(DEFAULT_OWNER),
+  /** Set when the snapshot was exported from a template session (spec 13 §5.4 `state_export`). */
+  source_template_id: z.string().optional(),
 });
 /** Parsed {@link AuthManifest}. */
 export type AuthManifest = z.infer<typeof AuthManifest>;
@@ -222,6 +222,7 @@ export class AuthStateStore implements AuthStateLocator {
     name: string,
     sourceSessionId: string,
     principal: SessionPrincipal,
+    options: { readonly sourceTemplateId?: string } = {},
   ): Promise<SavedAuthResult> {
     assertValidAuthName(name);
     const files = await this.prepareSave(name, principal);
@@ -239,6 +240,9 @@ export class AuthStateStore implements AuthStateLocator {
       source_session_id: sourceSessionId,
       size,
       owner: principal.subject,
+      ...(options.sourceTemplateId !== undefined && {
+        source_template_id: options.sourceTemplateId,
+      }),
     });
     this.changed(principal.subject, name, 'saved');
     return { name, path, size };
@@ -333,6 +337,12 @@ export class AuthStateStore implements AuthStateLocator {
       throw notFound(name, 'storage');
     }
     return own.files.storage;
+  }
+
+  /** The template the caller's storage-state snapshot was exported from, or `null` (spec 13 §5.4). */
+  async sourceTemplateOf(name: string, principal: SessionPrincipal): Promise<string | null> {
+    const own = await this.ownSnapshot(name, principal).catch(() => null);
+    return own?.manifest.source_template_id ?? null;
   }
 
   /**

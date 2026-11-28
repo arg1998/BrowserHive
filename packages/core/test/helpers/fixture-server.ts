@@ -36,6 +36,47 @@ const PROBE_SCRIPT = `
   document.getElementById('probe').textContent = JSON.stringify(out);
 `;
 
+/** The identity values a frame reads (the `/sandboxed-frames` page compares them across frames). */
+const FRAME_IDENTITY = `({
+  userAgent: navigator.userAgent,
+  uaPlatform: navigator.userAgentData ? navigator.userAgentData.platform : null,
+  brands: navigator.userAgentData ? navigator.userAgentData.brands.map((b) => b.brand) : null,
+  webdriver: navigator.webdriver,
+  deviceMemory: navigator.deviceMemory,
+  hardwareConcurrency: navigator.hardwareConcurrency,
+  screen: { width: screen.width, height: screen.height, availWidth: screen.availWidth, availHeight: screen.availHeight },
+  outer: { width: outerWidth, height: outerHeight },
+  screenWidthGetter: Object.getOwnPropertyDescriptor(Screen.prototype, 'width').get.toString(),
+})`;
+
+/** A string as a JS literal that is safe inside an inline `<script>` (no `</` closes it). */
+const scriptLiteral = (text: string): string => JSON.stringify(text).replaceAll('</', '<\\/');
+
+/** A frame document that posts its identity to `target` and appends `child` (a sandboxed `srcdoc`). */
+function sandboxedFrameDoc(frame: string, target: 'parent' | 'top', child?: string): string {
+  const post = `${target}.postMessage({ frame: ${JSON.stringify(frame)}, probe: ${FRAME_IDENTITY} }, '*');`;
+  const append =
+    child === undefined
+      ? ''
+      : `const f = document.createElement('iframe'); f.sandbox = 'allow-scripts'; f.srcdoc = ${scriptLiteral(child)}; document.documentElement.appendChild(f);`;
+  return `<script>${post}${append}</script>`;
+}
+
+/**
+ * `/sandboxed-frames`: the main frame's identity (read at `load`, once the window has its size) in
+ * `window.__frames.main`, a sandboxed `srcdoc`
+ * frame without `allow-same-origin` (opaque origin) in `.sandboxed` and a sandboxed `srcdoc` frame
+ * nested in it in `.nested` (both post theirs, as a page's own frames would).
+ */
+const SANDBOXED_FRAMES_PAGE = `<script>
+  window.__frames = {};
+  addEventListener('message', (event) => { window.__frames[event.data.frame] = event.data.probe; });
+  addEventListener('load', () => { window.__frames.main = ${FRAME_IDENTITY}; });
+  const f = document.createElement('iframe');
+  f.sandbox = 'allow-scripts';
+  f.srcdoc = ${scriptLiteral(sandboxedFrameDoc('sandboxed', 'parent', sandboxedFrameDoc('nested', 'top')))};
+  document.body.appendChild(f);
+</script>`;
 /** The body of the `/reading` pages: every case `get_text` has a rule for (spec 02 §3.6). */
 const READING_BODY = `<header><nav><a href="/">Home</a> Docs</nav></header>
 <main id="main">
@@ -132,6 +173,9 @@ export function startFixtureServer(): FixtureServer {
         'sec-ch-ua-mobile',
         'cookie',
         'x-test',
+        'origin',
+        'access-control-request-method',
+        'access-control-request-headers',
       ]) {
         const v = req.headers.get(key);
         if (v !== null) headers[key] = v;
@@ -279,6 +323,8 @@ export function startFixtureServer(): FixtureServer {
           return new Response(JSON.stringify(headers), {
             headers: { 'content-type': 'application/json' },
           });
+        case '/sandboxed-frames':
+          return html(SANDBOXED_FRAMES_PAGE);
         case '/reading':
           return html(READING_BODY);
         case '/reading-tamper':
@@ -297,7 +343,103 @@ export function startFixtureServer(): FixtureServer {
              <input id="file" type="file">
              <div id="tall" style="height:3000px"></div><p id="bottom">bottom</p>`,
           );
+        case '/logout':
+          // GitHub's shape (issue #59): a GET shows a confirm form, the sign-out is its POST.
+          return req.method === 'POST'
+            ? html('<p id="signed-out">signed out</p>')
+            : html(
+                `<form id="logout" method="post" action="/logout"><button id="sign-out" type="submit">Sign out</button></form>
+                <form id="search" method="get" action="/logout"><button id="search-go" type="submit">Search</button></form>`,
+              );
+        case '/d40/page':
+        case '/d40/popup':
+        case '/d40/frame': {
+          // Records, at parse time, whether a context init script had already run (D40 contract).
+          const frame = url.searchParams.get('frame');
+          return html(
+            `<p id="where">${url.pathname}</p><a id="popup" href="/d40/popup" target="_blank">popup</a>${
+              frame === null ? '' : `<iframe id="frame" src="${frame.replace(/"/g, '')}"></iframe>`
+            }`,
+            '<script>window.__seenAtParse = typeof window.__bhMarker;</script>',
+          );
+        }
+        case '/cached':
+          // Fresh for an hour: a second `force-cache` fetch is served from the HTTP cache when
+          // the context has one (routing disables it).
+          return new Response('cached', {
+            headers: { 'content-type': 'text/plain', 'cache-control': 'public, max-age=3600' },
+          });
+        case '/shared-worker.js':
+          // A SharedWorker that POSTs once per connection (spec 13 §3.8: never routed).
+          return new Response(
+            "onconnect = (e) => { const port = e.ports[0]; fetch('/api/shared-worker', { method: 'POST', body: 'x' }).then((r) => port.postMessage('ok:' + r.status), (x) => port.postMessage('err:' + x.name)); };",
+            { headers: { 'content-type': 'application/javascript' } },
+          );
+        case '/worker.js':
+          // A dedicated worker that POSTs once (routed like the page's own requests).
+          return new Response(
+            "fetch('/api/worker', { method: 'POST', body: 'x' }).then((r) => postMessage('ok:' + r.status), (x) => postMessage('err:' + x.name));",
+            { headers: { 'content-type': 'application/javascript' } },
+          );
+        case '/unload-beacon':
+          // Sends a beacon from `pagehide` (spec 13 §3.8: not routed when the page is closed).
+          return html(
+            `<p id="unload">unload</p><script>addEventListener('pagehide', () => navigator.sendBeacon('/api/pagehide', 'bye'));</script>`,
+          );
         default:
+          if (url.pathname.startsWith('/cors-allowed/')) {
+            // A cross-origin endpoint whose preflight allows the write (D-65 measurements).
+            const allow = {
+              'access-control-allow-origin': '*',
+              'access-control-allow-methods': 'POST',
+              'access-control-allow-headers': 'content-type, x-custom',
+            };
+            if (req.method === 'OPTIONS')
+              return new Response(null, { status: 204, headers: allow });
+            return new Response('cors write allowed', { headers: allow });
+          }
+          if (
+            url.pathname.startsWith('/cors-cached/') ||
+            url.pathname.startsWith('/cors-nocache/')
+          ) {
+            // Allows the requesting origin with credentials; the preflight answer is cacheable for
+            // ten minutes (`/cors-cached/`) or not at all (`/cors-nocache/`, max-age 0) (D-66).
+            const allow = {
+              'access-control-allow-origin': req.headers.get('origin') ?? '*',
+              'access-control-allow-credentials': 'true',
+              'access-control-allow-methods': 'POST, PUT',
+              'access-control-allow-headers': 'content-type, x-custom',
+              'access-control-max-age': url.pathname.startsWith('/cors-cached/') ? '600' : '0',
+            };
+            if (req.method === 'OPTIONS')
+              return new Response(null, { status: 204, headers: allow });
+            return new Response('cors write allowed', { headers: allow });
+          }
+          if (url.pathname.startsWith('/cors-narrow/')) {
+            // Allows the origin and `content-type` only, cacheably: a request with `x-custom` is
+            // refused at preflight, and a browser asks again every time (review F2).
+            const allow = {
+              'access-control-allow-origin': req.headers.get('origin') ?? '*',
+              'access-control-allow-methods': 'POST',
+              'access-control-allow-headers': 'content-type',
+              'access-control-max-age': '600',
+            };
+            if (req.method === 'OPTIONS')
+              return new Response(null, { status: 204, headers: allow });
+            return new Response('cors write allowed', { headers: allow });
+          }
+          if (url.pathname.startsWith('/cors/')) {
+            // A cross-origin endpoint whose preflight refuses: an unrouted browser never sends
+            // the write itself.
+            if (req.method === 'OPTIONS') return new Response('no', { status: 403 });
+            return new Response('cors write reached');
+          }
+          if (url.pathname.startsWith('/api/')) {
+            // Any method: what a page's fetch, XHR or beacon reached.
+            return new Response(JSON.stringify({ method: req.method, path: url.pathname }), {
+              headers: { 'content-type': 'application/json' },
+            });
+          }
           return new Response('not found', { status: 404 });
       }
     },

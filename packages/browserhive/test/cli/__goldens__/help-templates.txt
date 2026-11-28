@@ -1,0 +1,218 @@
+browserhive templates — Create, inspect, check, sign in, seed, version, restore and delete session templates
+
+USAGE
+  browserhive templates list [flags]
+  browserhive templates create <name> [flags]
+  browserhive templates finish <name> [flags]
+  browserhive templates rm <name> [flags]
+  browserhive templates login <name> [flags]
+  browserhive templates probe <name> [flags]
+  browserhive templates show <name> [flags]
+  browserhive templates seed <name> <file> [flags]
+  browserhive templates versions <name> [flags]
+  browserhive templates save <name> [flags]
+  browserhive templates restore <name> <version> [flags]
+  browserhive templates host <name> <action> [flags]
+  browserhive templates clipboard <name> <mode> [flags]
+  browserhive templates disable <name> [flags]
+  browserhive templates enable <name> [flags]
+  browserhive templates rekey [flags]
+
+Talks to a running server over its REST API (--url, default the configured host and port) with an
+operator bearer (--token) or the dashboard cookie (--cookie). create and login open a sign-in window
+on the machine running the server, wherever the CLI runs, and wait until the sites are signed in,
+you press Enter, or --timeout passes. create, finish, login and probe exit 0 when every site is
+signed in, 2 when one is not, 1 on an API error. seed and restore run on the server and the CLI
+waits for them. rekey is the exception: it runs locally against the data directory with the server
+stopped.
+
+COMMANDS
+  list                      List templates with their sites, status, browser state and sessions
+  create <name>             Create a template and sign in to its sites in a window on the server
+  finish <name>             Complete a template left in setup: check its sign-ins and set it ready
+  rm <name>                 Delete a template and its browser profile (does not sign out at the
+                            sites)
+  login <name>              Sign a template in to one of its sites again
+  probe <name>              Check now whether a template's sites are still signed in
+  show <name>               Show a template, its browser and its sites' sign-in state
+  seed <name> <file>        Replace the sign-ins of a template with a storage-state file
+  versions <name>           List the saved versions of a template and its rolling checkpoint
+  save <name>               Save the running browser's sign-ins as a new version
+  restore <name> <version>  Roll a template back to a saved version or its rolling checkpoint
+  host <name> <action>      Start, stop or restart a template's browser
+  clipboard <name> <mode>   Deny or allow clipboard writes by the pages in a template's browser
+  disable <name>            Disable a template: close its sessions and refuse new ones
+  enable <name>             Enable a disabled template
+  rekey                     Re-encrypt every template file with the current key (server stopped)
+
+FLAGS
+  --host <address>             Bind address. A non-loopback host requires auth=token or
+                               allowInsecureBind=true. default: 127.0.0.1
+  --port <1-65535>             Bind port for MCP, REST, WebSocket and the dashboard. default: 9876
+  --config <path>              Config file path. CLI and environment only: a config file cannot
+                               point at another.
+  --color <auto|always|never>  Colour for logs and CLI output. auto honours NO_COLOR, FORCE_COLOR,
+                               TERM=dumb and TTY. default: auto
+
+FLAGS — list
+  --json            Print machine-readable JSON instead of text.
+  --url <url>       The running server to talk to, over its REST API. default: the configured host
+                    and port, http://127.0.0.1:9876
+  --token <bearer>  Operator bearer token for --url (bh_operator_…).
+  --cookie <value>  Dashboard session cookie value for --url (browserhive_session).
+
+FLAGS — create
+  --sites <site,…>                  Sites to sign in to, comma-separated (linkedin.com,indeed.com).
+                                    Required.
+  --displayName <text>              Name shown in the dashboard. default: the name
+  --description <text>              What it is for.
+  --channel <chromium|chrome|edge>  The template's browser. default: defaultChannel
+  --headless                        Run the template's browser without a window. Sites may challenge
+                                    it more often.
+  --stealth <off|standard|max>      Stealth level of the template's browser. default: stealth
+  --proxy <url>                     Proxy the template's browser always uses (http://host:port).
+  --proxyUsername <name>            Proxy user name (needs --proxy).
+  --proxyPasswordEnv <ENV>          Environment variable holding the proxy password on the server's
+                                    machine (needs --proxy). The password itself is never passed.
+  --locale <tag>                    Language the browser reports (en-CA).
+  --timezone <iana>                 Time zone the browser reports (America/Toronto).
+  --maxConcurrent <1-20>            Sessions that may use the template at once. default: 5
+  --allPrincipals                   Let every agent principal use the template.
+  --principal <subject>             Let this agent principal use the template (repeatable). Under
+                                    auth=token one of --allPrincipals or --principal is required.
+  --denyClipboardWrites             Pages in the template's browser cannot write your clipboard
+                                    (sites can detect it). Change it later with 'templates
+                                    clipboard'.
+  --noLogin                         Create the template and exit without opening a sign-in window.
+  --fromState <file>                Seed the template from a Playwright storage-state file (≤ 16
+                                    MiB) instead of opening a sign-in window. The file is read in
+                                    memory and never stored in plain text.
+  --timeout <duration>              How long to wait for the sign-ins. The template then stays in
+                                    setup; 'templates finish' completes it. default: 30m
+  --yes                             Approve the site packs of the sites without asking (each is
+                                    printed with its version and SHA-256 first). Required without a
+                                    terminal when a site has a pack to approve.
+  --json                            Print machine-readable JSON instead of text.
+  --url <url>                       The running server to talk to, over its REST API. default: the
+                                    configured host and port, http://127.0.0.1:9876
+  --token <bearer>                  Operator bearer token for --url (bh_operator_…).
+  --cookie <value>                  Dashboard session cookie value for --url (browserhive_session).
+
+FLAGS — finish
+  --json            Print machine-readable JSON instead of text.
+  --url <url>       The running server to talk to, over its REST API. default: the configured host
+                    and port, http://127.0.0.1:9876
+  --token <bearer>  Operator bearer token for --url (bh_operator_…).
+  --cookie <value>  Dashboard session cookie value for --url (browserhive_session).
+
+FLAGS — rm
+  --json            Print machine-readable JSON instead of text.
+  --force           Close the sessions launched from the template first.
+  --yes             Skip the confirmation prompt.
+  --url <url>       The running server to talk to, over its REST API. default: the configured host
+                    and port, http://127.0.0.1:9876
+  --token <bearer>  Operator bearer token for --url (bh_operator_…).
+  --cookie <value>  Dashboard session cookie value for --url (browserhive_session).
+
+FLAGS — login
+  --site <site>            The site to sign in to again (linkedin.com). Required.
+  --method <window|vault>  window opens a sign-in window at the site on the machine running the
+                           server; vault fills the site's linked vault login there, in the
+                           background. default: window
+  --timeout <duration>     How long to wait for the sign-in. The re-login is then cancelled.
+                           default: 30m
+  --letAgentsContinue      Do not pause the template's agents while the window is open. They may
+                           then type into or navigate pages while you sign in.
+  --json                   Print machine-readable JSON instead of text.
+  --url <url>              The running server to talk to, over its REST API. default: the configured
+                           host and port, http://127.0.0.1:9876
+  --token <bearer>         Operator bearer token for --url (bh_operator_…).
+  --cookie <value>         Dashboard session cookie value for --url (browserhive_session).
+
+FLAGS — probe
+  --site <site>     Check only this site. default: every enabled site
+  --json            Print machine-readable JSON instead of text.
+  --url <url>       The running server to talk to, over its REST API. default: the configured host
+                    and port, http://127.0.0.1:9876
+  --token <bearer>  Operator bearer token for --url (bh_operator_…).
+  --cookie <value>  Dashboard session cookie value for --url (browserhive_session).
+
+FLAGS — show
+  --json            Print machine-readable JSON instead of text.
+  --url <url>       The running server to talk to, over its REST API. default: the configured host
+                    and port, http://127.0.0.1:9876
+  --token <bearer>  Operator bearer token for --url (bh_operator_…).
+  --cookie <value>  Dashboard session cookie value for --url (browserhive_session).
+
+FLAGS — seed
+  --json            Print machine-readable JSON instead of text.
+  --url <url>       The running server to talk to, over its REST API. default: the configured host
+                    and port, http://127.0.0.1:9876
+  --token <bearer>  Operator bearer token for --url (bh_operator_…).
+  --cookie <value>  Dashboard session cookie value for --url (browserhive_session).
+  --yes             Skip the confirmation prompt.
+
+FLAGS — versions
+  --json            Print machine-readable JSON instead of text.
+  --url <url>       The running server to talk to, over its REST API. default: the configured host
+                    and port, http://127.0.0.1:9876
+  --token <bearer>  Operator bearer token for --url (bh_operator_…).
+  --cookie <value>  Dashboard session cookie value for --url (browserhive_session).
+
+FLAGS — save
+  --json            Print machine-readable JSON instead of text.
+  --url <url>       The running server to talk to, over its REST API. default: the configured host
+                    and port, http://127.0.0.1:9876
+  --token <bearer>  Operator bearer token for --url (bh_operator_…).
+  --cookie <value>  Dashboard session cookie value for --url (browserhive_session).
+
+FLAGS — restore
+  --json            Print machine-readable JSON instead of text.
+  --url <url>       The running server to talk to, over its REST API. default: the configured host
+                    and port, http://127.0.0.1:9876
+  --token <bearer>  Operator bearer token for --url (bh_operator_…).
+  --cookie <value>  Dashboard session cookie value for --url (browserhive_session).
+  --forceClose      Close the template's sessions at once instead of waiting for them (up to
+                    templateDrainTimeout).
+  --yes             Skip the confirmation prompt.
+
+FLAGS — host
+  --json            Print machine-readable JSON instead of text.
+  --url <url>       The running server to talk to, over its REST API. default: the configured host
+                    and port, http://127.0.0.1:9876
+  --token <bearer>  Operator bearer token for --url (bh_operator_…).
+  --cookie <value>  Dashboard session cookie value for --url (browserhive_session).
+
+FLAGS — clipboard
+  --json            Print machine-readable JSON instead of text.
+  --url <url>       The running server to talk to, over its REST API. default: the configured host
+                    and port, http://127.0.0.1:9876
+  --token <bearer>  Operator bearer token for --url (bh_operator_…).
+  --cookie <value>  Dashboard session cookie value for --url (browserhive_session).
+  --restart         Also restart the template's browser when it is running, so pages already open
+                    are covered too. Its live sessions close.
+
+FLAGS — disable
+  --json            Print machine-readable JSON instead of text.
+  --url <url>       The running server to talk to, over its REST API. default: the configured host
+                    and port, http://127.0.0.1:9876
+  --token <bearer>  Operator bearer token for --url (bh_operator_…).
+  --cookie <value>  Dashboard session cookie value for --url (browserhive_session).
+
+FLAGS — enable
+  --json            Print machine-readable JSON instead of text.
+  --url <url>       The running server to talk to, over its REST API. default: the configured host
+                    and port, http://127.0.0.1:9876
+  --token <bearer>  Operator bearer token for --url (bh_operator_…).
+  --cookie <value>  Dashboard session cookie value for --url (browserhive_session).
+
+FLAGS — rekey
+  --oldKeyEnv <ENV>  Environment variable holding the old key (base64 of 32 bytes). Required. The
+                     key itself is never passed as an argument.
+  --json             Print machine-readable JSON instead of text.
+  --dataDir <path>   Data directory (database, sessions, auth states, uploads, backups). Defaults to
+                     the OS data dir. default: OS data directory
+
+GLOBAL FLAGS
+  -h, --help     Show help.
+  -v, --version  Print the version.

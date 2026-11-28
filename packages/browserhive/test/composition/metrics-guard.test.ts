@@ -39,7 +39,10 @@ import {
   type Telemetry,
 } from '@browserhive/core/runtime';
 import { createRealtimeHub, InProcessEventBus, type Realtime } from '@browserhive/core/server';
-import { startBrowserMemorySampler } from '../../src/composition/adapters/browser-memory.ts';
+import {
+  hostKey,
+  startBrowserMemorySampler,
+} from '../../src/composition/adapters/browser-memory.ts';
 import {
   notificationCounters,
   realtimeMetrics,
@@ -334,6 +337,111 @@ const SOURCES: readonly Source[] = [
     },
   },
   {
+    name: 'template checkpoints (template.checkpoint.written)',
+    drives: ['browserhive.template.checkpoints'],
+    async run(w) {
+      publish(w, 'template.checkpoint.written', {
+        type: 'template.checkpoint.written',
+        template_id: 'tp-aaaaaaaaaa',
+        reason: 'checkpoint',
+      });
+    },
+  },
+  {
+    name: 'template hosts and health (supervisor states, template.probe, template.relogin)',
+    drives: [
+      'browserhive.template.hosts',
+      'browserhive.template.probes',
+      'browserhive.template.relogins',
+    ],
+    async run(w) {
+      // Outcomes no notification producer turns into a message (the webhook count stays put).
+      publish(w, 'template.probe', {
+        type: 'template.probe',
+        template_id: 'tp-aaaaaaaaaa',
+        probe: {
+          seq: 1,
+          site_id: 'site-a.test',
+          outcome: 'signed_in',
+          reason: 'cookies',
+          trigger: 'schedule',
+          final_url: null,
+          duration_ms: 3,
+          at: Date.now(),
+        },
+      });
+      publish(w, 'template.relogin', {
+        type: 'template.relogin',
+        template_id: 'tp-aaaaaaaaaa',
+        relogin: {
+          site_id: 'site-a.test',
+          method: 'window',
+          state: 'signed_in',
+          session_id: null,
+          requested_by: 'admin',
+          requested_at: Date.now() - 1_000,
+          deadline_at: null,
+          finished_at: Date.now(),
+          agents_paused: false,
+          version: 2,
+          unlisted_domains: [],
+          error: null,
+        },
+      });
+    },
+  },
+  {
+    name: 'site pack challenges (site_pack.challenge)',
+    drives: ['browserhive.site_pack.challenges'],
+    async run(w) {
+      publish(w, 'site_pack.challenge', {
+        type: 'site_pack.challenge',
+        template_id: 'tp-aaaaaaaaaa',
+        session_id: 's-guard',
+        site: 'site-a.test',
+        kind: 'captcha',
+        action: 'attention',
+      });
+    },
+  },
+  {
+    name: 'site-pack registry checks (site_pack.checked)',
+    drives: ['browserhive.site_pack.checks'],
+    async run(w) {
+      publish(w, 'site_pack.checked', {
+        type: 'site_pack.checked',
+        outcome: 'not_modified',
+        index_version: 10,
+      });
+    },
+  },
+  {
+    name: 'site-pack guard hits (site_pack.guard_hit)',
+    drives: ['browserhive.site_pack.guard_hits'],
+    async run(w) {
+      publish(w, 'site_pack.guard_hit', {
+        type: 'site_pack.guard_hit',
+        row: {
+          event_id: 'ev-guardhit0001',
+          session_id: null,
+          template_id: 'tp-aaaaaaaaaa',
+          pack_id: 'site-a.test',
+          guard_id: 'logout',
+          guard_kind: 'logout',
+          action: 'block',
+          outcome: null,
+          decided_by: null,
+          source: 'request',
+          method: 'POST',
+          url: 'https://site-a.test/logout',
+          request_id: null,
+          tool: null,
+          ts: Date.now(),
+        },
+      });
+    },
+  },
+  {
     name: 'retention scheduler (retention.completed)',
     drives: ['browserhive.retention.pruned_rows'],
     async run(w) {
@@ -577,6 +685,8 @@ describe('documented == recorded', () => {
       harnessDeclared: null,
       sandboxed: null,
       browserVersion: null,
+      template: null,
+      sealed: null,
     });
     const retention = new RetentionScheduler({
       maintenance: {
@@ -617,9 +727,16 @@ describe('documented == recorded', () => {
     });
     // "Browsers" whose process trees are this test process and its parent: the real reader, the
     // real sampler. The second one closes before the last export.
+    // A template host (spec 13 §11.7) is a third process tree: a child that idles until stopped.
+    const host = Bun.spawn([process.execPath, '-e', 'setTimeout(() => {}, 120000)']);
+    stops.push(() => host.kill());
     const browsers = [
       { id: SESSION, browserPid: async () => process.pid },
       { id: 'gone-00000001', browserPid: async () => process.ppid },
+      {
+        id: hostKey({ kind: 'template', hostId: 'tp-guard00001' }),
+        browserPid: async () => host.pid,
+      },
     ];
     const sampler = startBrowserMemorySampler({
       sessions: () => browsers,
@@ -634,6 +751,8 @@ describe('documented == recorded', () => {
         analytics,
         realtime: () => realtimeMetrics(realtime.hub),
         browserMemory: () => sampler.latest(),
+        // The supervisor's states (`TemplateHostSupervisor.states()`), as `wire-observers` passes them.
+        templateHosts: () => ['running', 'running', 'stopped', 'failed'],
       }),
     );
     const world: World = { bus, queue, realtime, ops, retention, sampler, channelId, hooks };
@@ -642,7 +761,8 @@ describe('documented == recorded', () => {
     first = receivedMetrics(bodies);
     // A session closes; the next export no longer reports its browser. (The size gauge also
     // reports the value read at the previous collection.)
-    browsers.pop();
+    // The closed session goes; the template host stays.
+    browsers.splice(1, 1);
     await sampler.sample();
     await telemetry.forceFlush();
     received = receivedMetrics(bodies);
@@ -684,8 +804,8 @@ describe('documented == recorded', () => {
   it('stops reporting a gauge series that is no longer observed (a closed session)', () => {
     const sessions = (m: Map<string, Received>) =>
       (m.get('browserhive.browser.rss_bytes')?.points ?? []).map((p) => p.attrs['session_id']);
-    expect(sessions(first).sort()).toEqual(['gone-00000001', SESSION]);
-    expect(sessions(received)).toEqual([SESSION]);
+    expect(sessions(first).filter(Boolean).sort()).toEqual(['gone-00000001', SESSION]);
+    expect(sessions(received).filter(Boolean)).toEqual([SESSION]);
   });
 
   it('carries the values of the driven sources', () => {
@@ -706,6 +826,25 @@ describe('documented == recorded', () => {
       value: 1,
       attrs: { kind: 'vault_confirm' },
     });
+    expect(points('browserhive.template.hosts')).toContainEqual({
+      value: 2,
+      attrs: { state: 'running' },
+    });
+    expect(points('browserhive.template.probes')).toEqual([
+      { value: 1, attrs: { outcome: 'signed_in', trigger: 'schedule' } },
+    ]);
+    expect(points('browserhive.template.relogins')).toEqual([
+      { value: 1, attrs: { method: 'window', outcome: 'signed_in' } },
+    ]);
+    expect(points('browserhive.site_pack.challenges')).toEqual([
+      { value: 1, attrs: { kind: 'captcha', action: 'attention' } },
+    ]);
+    expect(points('browserhive.site_pack.guard_hits')).toEqual([
+      { value: 1, attrs: { action: 'block', kind: 'logout' } },
+    ]);
+    expect(points('browserhive.site_pack.checks')).toEqual([
+      { value: 1, attrs: { outcome: 'not_modified' } },
+    ]);
     expect(points('browserhive.retention.pruned_rows')).toEqual([
       { value: 4, attrs: { table: 'tool_calls' } },
     ]);

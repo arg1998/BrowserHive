@@ -8,9 +8,11 @@ import {
   keysInGroup,
   lookupKey,
   namesFor,
+  REMOVED_CONFIG_KEYS,
   RESERVED_CONFIG_KEYS,
   RESERVED_ENUM_MEMBERS,
   secretKeys,
+  serverConfigObject,
 } from '../src/config/index.ts';
 
 /** Every key of spec 08 §5 (plus the spec 10 §4/§8 knobs). */
@@ -31,6 +33,7 @@ const SPEC_KEYS = [
   'sessionCloseTimeout',
   'persistence',
   'defaultHeadless',
+  'headedWindows',
   'defaultChannel',
   'sandbox',
   'maxSessions',
@@ -39,7 +42,6 @@ const SPEC_KEYS = [
   'minAttentionWait',
   'allowEvaluate',
   'stealth',
-  'stealthDriver',
   'fingerprint',
   'humanize',
   'captcha',
@@ -68,12 +70,58 @@ const SPEC_KEYS = [
   'otelSignals',
   'otelVerbose',
   'urlQueryAllowlist',
+  // spec 08 §5.9, the rows delivered by templates T1a
+  'templates',
+  'templateHostIdleTimeout',
+  'templateMaxPagesPerHost',
+  'templateRecycleAfter',
+  'templateDrainTimeout',
+  'sitePacks',
+  'sitePacksDir',
+  'templateKey',
+  'templateKeyPrevious',
+  'templateCheckpointInterval',
+  'templateVersionsKeep',
+  'templateRecycleRss',
+  // spec 08 §5.9, the registry client (templates T4b)
+  'sitePacksUpdateCheck',
+  'sitePacksAutoUpdate',
+  'sitePacksUrl',
 ] as const;
 
 describe('CONFIG_KEYS', () => {
   it('covers every key of the spec 08 key table', () => {
     for (const key of SPEC_KEYS) expect(CONFIG_KEYS).toContain(key);
     expect(CONFIG_KEYS.length).toBe(SPEC_KEYS.length);
+  });
+
+  it('parses the template keys with the bounds of spec 08 §5.9', () => {
+    const shape = serverConfigObject.shape;
+    expect(shape.templates.parse(undefined)).toBe(true);
+    expect(shape.templateHostIdleTimeout.parse('0')).toBe(0);
+    expect(shape.templateHostIdleTimeout.parse(undefined)).toBe(3_600_000);
+    expect(shape.templateMaxPagesPerHost.parse(undefined)).toBe(40);
+    expect(shape.templateMaxPagesPerHost.safeParse(1).success).toBe(false);
+    expect(shape.templateMaxPagesPerHost.safeParse(201).success).toBe(false);
+    expect(shape.templateRecycleAfter.parse(undefined)).toBe(86_400_000);
+    expect(shape.templateRecycleAfter.safeParse('59m').success).toBe(false);
+    expect(shape.templateDrainTimeout.parse(undefined)).toBe(900_000);
+    // T1b (spec 08 §5.9).
+    const key = 'A'.repeat(43);
+    expect(shape.templateKey.parse(undefined)).toBeUndefined();
+    expect(shape.templateKey.parse(`${key}=`)).toBe(`${key}=`);
+    expect(shape.templateKey.safeParse('A'.repeat(42)).success).toBe(false);
+    expect(shape.templateKey.safeParse(`${'A'.repeat(42)}B=`).success).toBe(false);
+    expect(shape.templateKeyPrevious.safeParse('not a key').success).toBe(false);
+    expect(shape.templateCheckpointInterval.parse(undefined)).toBe(900_000);
+    expect(shape.templateCheckpointInterval.safeParse('59s').success).toBe(false);
+    expect(shape.templateVersionsKeep.parse(undefined)).toBe(10);
+    expect(shape.templateVersionsKeep.safeParse(0).success).toBe(false);
+    expect(shape.templateVersionsKeep.safeParse(101).success).toBe(false);
+    expect(shape.templateRecycleRss.parse(undefined)).toBe(3 * 1024 ** 3);
+    expect(shape.templateRecycleRss.safeParse('511MiB').success).toBe(false);
+    expect(shape.templateDrainTimeout.safeParse('30s').success).toBe(false);
+    expect(shape.templateDrainTimeout.safeParse('3h').success).toBe(false);
   });
 
   it('derives names mechanically and keeps them unique across keys and reserved keys', () => {
@@ -115,7 +163,12 @@ describe('CONFIG_KEYS', () => {
       expect(meta.group.length).toBeGreaterThan(0);
       expect(typeof meta.grammar).toBe('string');
     }
-    expect(secretKeys()).toEqual(['authTokens', 'otelHeaders']);
+    expect(secretKeys()).toEqual([
+      'authTokens',
+      'templateKey',
+      'templateKeyPrevious',
+      'otelHeaders',
+    ]);
     expect(CONFIG_KEYS.filter((k) => !keyMeta(k).restartRequired)).toEqual([
       'logLevel',
       'logFormat',
@@ -143,6 +196,19 @@ describe('CONFIG_KEYS', () => {
     expect(RESERVED_ENUM_MEMBERS.vault).toEqual(['local', 'onepassword', 'http']);
     expect(RESERVED_ENUM_MEMBERS.captcha).toEqual(['solver']);
     expect(KEY_ALIASES['--pretty-logs']).toBe('logFormat');
-    expect(KEY_ALIASES['BROWSERHIVE_DISABLE_PATCHRIGHT']).toBe('stealthDriver');
+    expect(KEY_ALIASES['BROWSERHIVE_DISABLE_PATCHRIGHT']).toBe('stealth');
+  });
+
+  it('recognises the removed stealthDriver in every source, outside CONFIG_KEYS (D-65)', () => {
+    const removed = REMOVED_CONFIG_KEYS['stealthDriver'];
+    expect(removed?.accepted).toEqual(['auto', 'patchright']);
+    expect(CONFIG_KEYS).not.toContain('stealthDriver');
+    for (const [source, name] of [
+      ['env', 'BROWSERHIVE_STEALTH_DRIVER'],
+      ['cli', '--stealthDriver'],
+      ['json', 'stealthDriver'],
+    ] as const) {
+      expect(lookupKey(source, name)).toMatchObject({ kind: 'removed', key: 'stealthDriver' });
+    }
   });
 });

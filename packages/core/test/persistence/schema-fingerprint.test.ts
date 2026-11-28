@@ -66,6 +66,11 @@ describe('schema fingerprint', () => {
       'idempotency_keys',
       'logs',
       'resource_samples',
+      'site_pack_state',
+      'site_pack_changes',
+      'site_guard_hits',
+      'template_strategy_state',
+      'template_refusals',
     ]) {
       expect(names).toContain(table);
     }

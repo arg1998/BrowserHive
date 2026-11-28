@@ -2,7 +2,7 @@
 
 # REST API reference
 
-The admin REST API served under `/api/v1` on the same port as MCP and the dashboard when `--admin` is on (114 operations), generated from `HTTP_ENDPOINTS` in `@browserhive/contracts/http`. Request and response schemas are in the OpenAPI 3.1 document the server serves at `/api/v1/openapi.json`, with an interactive reference UI at `/api/v1/docs`.
+The admin REST API served under `/api/v1` on the same port as MCP and the dashboard when `--admin` is on (171 operations), generated from `HTTP_ENDPOINTS` in `@browserhive/contracts/http`. Request and response schemas are in the OpenAPI 3.1 document the server serves at `/api/v1/openapi.json`, with an interactive reference UI at `/api/v1/docs`.
 
 Summaries come from `packages/contracts/generated/openapi.json`.
 
@@ -18,7 +18,7 @@ Summaries come from `packages/contracts/generated/openapi.json`.
 
 ## Scopes
 
-`sessions:read` · `sessions:write` · `sessions:takeover` · `attention:read` · `attention:resolve` · `vault:read` · `vault:write` · `vault:confirm` · `blocklist:read` · `blocklist:write` · `system:read` · `system:write` · `logs:read` · `notifications:read` · `notifications:write` · `channels:read` · `channels:write` · `preferences:write` · `mcp:tools`
+`sessions:read` · `sessions:write` · `sessions:takeover` · `attention:read` · `attention:resolve` · `vault:read` · `vault:write` · `vault:confirm` · `blocklist:read` · `blocklist:write` · `system:read` · `system:write` · `logs:read` · `notifications:read` · `notifications:write` · `channels:read` · `channels:write` · `preferences:write` · `mcp:tools` · `templates:read` · `templates:write` · `templates:login` · `sitepacks:read` · `sitepacks:write`
 
 ## Health
 
@@ -206,6 +206,73 @@ Summaries come from `packages/contracts/generated/openapi.json`.
 | Method | Path | operationId | Scope | Auth | Summary |
 |---|---|---|---|---|---|
 | GET | `/api/v1/search` | `search` | `sessions:read` | cookie, bearer | Entity search for the command palette. |
+
+## site-packs
+
+| Method | Path | operationId | Scope | Auth | Summary |
+|---|---|---|---|---|---|
+| GET | `/api/v1/site-packs` | `listSitePacks` | `sitepacks:read` | cookie, bearer | Every site pack (bundled, local files) with its approval, provenance, local file state, pending versions and the templates using it, plus the registry's status and the counts the navigation badge shows. |
+| POST | `/api/v1/site-packs/check` | `checkSitePacks` | `sitepacks:write` | cookie, bearer | Check for updates now: fetch the registry's signed index only (keys.json, index.json and their signatures; no cookie, query, version or install identifier), verify it with the pinned keys and the stored rollback floors, and list newer versions as available. Nothing is downloaded or applied. 'disabled' when the update check is off or this build pins no registry keys; a failed fetch or a refused file is 'failed' with the reason and changes nothing. |
+| POST | `/api/v1/site-packs/download-all` | `downloadAllSitePacks` | `sitepacks:write` | cookie, bearer | Download all: fetch every version the verified index lists that BrowserHive lacks, of every pack, so the registry cannot tell which pack you care about. Each file is verified against the index (size, SHA-256, schema, client range); pending versions become downloaded and classified. Nothing is applied. |
+| GET | `/api/v1/site-packs/export` | `exportSitePacks` | `sitepacks:read` | cookie, bearer | The signed layout BrowserHive holds (keys.json, index.json, their signatures and every verified pack file it holds, base64 by path), for `sitepacks export` and air-gapped hosts. |
+| GET | `/api/v1/site-packs/changes` | `listSitePackChanges` | `sitepacks:read` | cookie, bearer | The history of pack candidates and decisions (approvals, applies, rejects, reverts, local approvals), newest first. |
+| GET | `/api/v1/site-packs/guard-hits` | `listSiteGuardHits` | `sitepacks:read` | cookie, bearer | Guard decisions on template sessions (blocks, confirmations, warnings), newest first; filterable by template, session, pack and action. |
+| GET | `/api/v1/site-packs/strategies` | `listSiteStrategies` | `sitepacks:read` | cookie, bearer | The strategies this binary implements (spec 13 §9.4): title, description, kind, hook points, and each parameter with its default, bounds and safe direction, for describing what a pack selects. |
+| POST | `/api/v1/site-packs/reload` | `reloadSitePacks` | `sitepacks:write` | cookie, bearer | Re-read the bundled packs and the local folder (sitePacksDir); a folder that cannot be read keeps what was loaded before. |
+| POST | `/api/v1/site-packs/import` | `importSitePack` | `sitepacks:write` | cookie, bearer | Import one unsigned pack ({text}: the file's exact text, stored byte for byte; or {pack}: a parsed pack, stored re-serialized): it is validated, stored in the local folder as <id>.json and applies only after approve-local. Or a signed layout ({files}: keys.json, index.json, their signatures and packs/<id>/<sha256>.json, base64 by path): verified with the pinned keys exactly as an update check is, and its versions are queued for approval. |
+| GET | `/api/v1/site-packs/{pack_id}` | `getSitePack` | `sitepacks:read` | cookie, bearer | One pack: its view, the content in force (else the offered or local one) and every version known. |
+| GET | `/api/v1/site-packs/{pack_id}/diff` | `diffSitePack` | `sitepacks:read` | cookie, bearer | The field-level diff from the approved version (or `from`) to a pending version, the previous approved version (what Revert restores) or the current local file (`to=local`), classified (spec 13 §9.7): each change's class and the candidate's (the strongest; `new_pack` without an approved version), with the templates' current settings. |
+| POST | `/api/v1/site-packs/{pack_id}/download` | `downloadSitePack` | `sitepacks:write` | cookie, bearer | Download & review: fetch exactly the version the verified index lists as available for this pack (which tells the registry this version was downloaded; Download all does not), verify its size, SHA-256, schema and client range, and classify it against the approved version. Returns the classified field-level diff; nothing is applied. |
+| POST | `/api/v1/site-packs/{pack_id}/apply` | `applySitePack` | `sitepacks:write` | cookie, bearer | Apply a pending version: it becomes the approved version for every template using the pack; the previous one is kept for Revert. Refused (SITE_PACK_BELOW_FLOOR) while a template using the pack is below the version's stealth floor. |
+| POST | `/api/v1/site-packs/{pack_id}/reject` | `rejectSitePack` | `sitepacks:write` | cookie, bearer | Reject a pending version; it is not offered again. |
+| POST | `/api/v1/site-packs/{pack_id}/revert` | `revertSitePack` | `sitepacks:write` | cookie, bearer | Restore the previous approved version in one action. Refused (SITE_PACK_BELOW_FLOOR) while a template using the pack is below that version's stealth floor. |
+| PUT | `/api/v1/site-packs/{pack_id}/pin` | `pinSitePack` | `sitepacks:write` | cookie, bearer | Pin the approved version (newer ones stay listed), or unpin with null. |
+| PUT | `/api/v1/site-packs/{pack_id}/follow` | `followSitePack` | `sitepacks:write` | cookie, bearer | Follow updates on, off, or automatically (null: followed while a template uses the pack). |
+| POST | `/api/v1/site-packs/{pack_id}/approve-local` | `approveLocalSitePack` | `sitepacks:write` | cookie, bearer | Approve the local file's current content by the SHA-256 reviewed; a file that changed since it was shown is 409. Later edits apply only after another approval. |
+| POST | `/api/v1/site-packs/{pack_id}/enable` | `enableSitePack` | `sitepacks:write` | cookie, bearer | Enable a pack: its approved version applies again. |
+| POST | `/api/v1/site-packs/{pack_id}/disable` | `disableSitePack` | `sitepacks:write` | cookie, bearer | Disable a pack: its sites behave as generic sites; the approval is kept. |
+
+## templates
+
+| Method | Path | operationId | Scope | Auth | Summary |
+|---|---|---|---|---|---|
+| POST | `/api/v1/templates/{template_id}/sites/{site_id}/clear-stop` | `clearTemplateSiteStop` | `templates:write` | cookie, bearer | Clear stop: agents may navigate to and act on a site a terminal security check stopped (a no-op when the site is not stopped). |
+| GET | `/api/v1/templates/operations/{operation_id}` | `getTemplateOperation` | `templates:read` | cookie, bearer | A restore or seed operation: running, done (with the version written) or failed. |
+| GET | `/api/v1/templates` | `listTemplates` | `templates:read` | cookie, bearer | Every session template with its sites, browser state, live sessions and cap; facets by status, browser state and site health. |
+| POST | `/api/v1/templates` | `createTemplate` | `templates:write` | cookie, bearer | Create a template in `recording` with its sites, pinned identity and access rule. Under auth=token `policy.authorized_principals` is required (`[]` = every agent). Each site approves its site pack on first use (a site's pack_sha256 names the version reviewed; another one is 409). |
+| GET | `/api/v1/templates/{template_id}` | `getTemplate` | `templates:read` | cookie, bearer | One template with its browser, sites, live session count, other windows and the windows shared by several sessions. |
+| DELETE | `/api/v1/templates/{template_id}` | `deleteTemplate` | `templates:write` | cookie, bearer | Delete a template: stops its browser and deletes its directory. With live sessions it needs force=true, which closes them; if_status deletes only a template still in that status (409 otherwise). Deleting does not sign out at the sites. |
+| POST | `/api/v1/templates/{template_id}/domains/{domain}/remove-sign-in` | `removeTemplateSignIn` | `templates:write` | cookie, bearer | Remove a sign-in that is not a site of the template (an unlisted sign-in): the domain's cookies and site data in the template's browser. |
+| POST | `/api/v1/templates/{template_id}/recording` | `startTemplateRecording` | `templates:login` | cookie, bearer | Open the sign-in window on the machine running BrowserHive: one tab per site, agents' windows minimized meanwhile. An open recording is returned again and its window raised. |
+| POST | `/api/v1/templates/{template_id}/recording/confirm` | `confirmTemplateRecording` | `templates:login` | cookie, bearer | I'm signed in, for a site without a pack: the cookie names that appeared on it since the window opened (analytics excluded) become its learned sign-in cookies. |
+| POST | `/api/v1/templates/{template_id}/recording/finish` | `finishTemplateRecording` | `templates:login` | cookie, bearer | Finish: remove the chosen unlisted sign-ins, mark sites not confirmed signed out, set the template ready and close the window. |
+| DELETE | `/api/v1/templates/{template_id}/recording` | `cancelTemplateRecording` | `templates:login` | cookie, bearer | Close the sign-in window; the template stays in recording (setting up). |
+| POST | `/api/v1/templates/{template_id}/host/clear-profile-secrets` | `clearTemplateProfileSecrets` | `templates:write` | cookie, bearer | Empty the saved passwords and autofill data found in the template's browser profile; its browser stops (its sessions close) and starts again on the next use. |
+| PATCH | `/api/v1/templates/{template_id}` | `updateTemplate` | `templates:write` | cookie, bearer | Edit a template (not its pinned identity). proxy and channel restart the browser and need confirm_identity_change. Access and sealing changes apply to live sessions at once; sessions that lost access are closed and listed. |
+| POST | `/api/v1/templates/{template_id}/disable` | `disableTemplate` | `templates:write` | cookie, bearer | Disable a template: agents can no longer launch it and its live sessions close. |
+| POST | `/api/v1/templates/{template_id}/enable` | `enableTemplate` | `templates:write` | cookie, bearer | Enable a disabled template again. |
+| PUT | `/api/v1/templates/{template_id}/sites/{site_id}` | `putTemplateSite` | `templates:write` | cookie, bearer | Add a site (at most 16) or change its enabled flag and write policy. Adding a site approves its site pack on first use; pack_sha256 names the version reviewed (another one is 409) and attaches it to a generic site. |
+| DELETE | `/api/v1/templates/{template_id}/sites/{site_id}` | `deleteTemplateSite` | `templates:write` | cookie, bearer | Remove a site (not the last one). Its sign-in stays in the template's browser. |
+| POST | `/api/v1/templates/{template_id}/state` | `seedTemplate` | `templates:write` | cookie, bearer | Seed the sign-ins from a Playwright storage state (the body, ≤ 16 MiB, never stored in plain text): the browser restarts, the state is applied and an import version is written; the template becomes ready. Over a ready template it needs confirm=true. |
+| POST | `/api/v1/templates/{template_id}/host/start` | `startTemplateHost` | `templates:write` | cookie, bearer | Start the template's browser. |
+| POST | `/api/v1/templates/{template_id}/host/stop` | `stopTemplateHost` | `templates:write` | cookie, bearer | Stop the template's browser after a final checkpoint; its sessions close. |
+| POST | `/api/v1/templates/{template_id}/host/restart` | `restartTemplateHost` | `templates:write` | cookie, bearer | Restart the template's browser (clears a failed browser): sessions get templateDrainTimeout to finish. |
+| POST | `/api/v1/templates/{template_id}/host/pages/{target_id}/close` | `closeTemplatePage` | `templates:write` | cookie, bearer | Close a page of the browser that no session owns (Other windows). |
+| GET | `/api/v1/templates/{template_id}/versions` | `listTemplateVersions` | `templates:read` | cookie, bearer | The versions (newest first, with summary, health, Last good and readability) and the rolling checkpoint. |
+| POST | `/api/v1/templates/{template_id}/versions` | `saveTemplateVersion` | `templates:write` | cookie, bearer | Save version now: a manual version from the running browser; version null when nothing changed since the newest one. |
+| POST | `/api/v1/templates/{template_id}/versions/{version}/restore` | `restoreTemplateVersion` | `templates:write` | cookie, bearer | Restore a version (or latest, the rolling checkpoint) as an operation: sessions close at once with force_close, else they get templateDrainTimeout; the browser restarts with the version applied and a restore version is written. |
+| PATCH | `/api/v1/templates/{template_id}/versions/{version}` | `updateTemplateVersion` | `templates:write` | cookie, bearer | Pin a version (kept past templateVersionsKeep) or unpin it. |
+| POST | `/api/v1/templates/{template_id}/access/resolve` | `resolveTemplateAccess` | `templates:read` | cookie, bearer | Test the template's access rule for a principal and harness (D-48); agents never see the reason. |
+| POST | `/api/v1/templates/{template_id}/data-dir/reveal` | `revealTemplateDataDir` | `templates:write` | cookie, bearer | Open the template's data directory in the host file manager (honest result). |
+| POST | `/api/v1/templates/{template_id}/probe` | `probeTemplate` | `templates:write` | cookie, bearer | Check now: probe the template's sites (every enabled site, or the ones given), starting its browser when it is stopped; waits at most 120 s. |
+| GET | `/api/v1/templates/{template_id}/probes` | `listTemplateProbes` | `templates:read` | cookie, bearer | The template's probe history, newest first, filterable by site, outcome, trigger and time. |
+| GET | `/api/v1/templates/{template_id}/refusals` | `listTemplateRefusals` | `templates:read` | cookie, bearer | The agents the template's access rules refused, one row per principal, harness and kind (listing or launch) with a count and when it was first and last refused, newest first. The agents themselves saw no template. |
+| POST | `/api/v1/templates/{template_id}/relogin` | `startTemplateRelogin` | `templates:login` | cookie, bearer | Re-login a site: `window` opens a window at the site on the machine running BrowserHive (the template's agents wait meanwhile unless let_agents_continue); `vault` fills the linked vault binding in the background as template:<id>; `queue` only queues the window (as a notification's Re-login button does) until Show window or a re-login on that machine opens it. |
+| POST | `/api/v1/templates/{template_id}/relogin/confirm` | `confirmTemplateRelogin` | `templates:login` | cookie, bearer | I'm signed in, for a site without a pack: the cookie names that appeared on it since the re-login window opened become its learned sign-in cookies, and the re-login finishes. With requested_at, only that re-login (409 when another replaced it). |
+| DELETE | `/api/v1/templates/{template_id}/relogin` | `cancelTemplateRelogin` | `templates:login` | cookie, bearer | Cancel the queued or open re-login: its window closes and agents continue. With requested_at, only that re-login (409 when another replaced it). |
+| POST | `/api/v1/templates/{template_id}/host/show` | `showTemplateWindow` | `templates:login` | cookie, bearer | Show window: open the re-login window a notification button queued, or raise the open re-login or recording window, on the machine running BrowserHive. |
+| POST | `/api/v1/templates/{template_id}/agents/continue` | `continueTemplateAgents` | `templates:login` | cookie, bearer | Let agents continue: the template's launches and tool calls stop waiting for the open sign-in window (D-60). |
+| PUT | `/api/v1/templates/{template_id}/sites/{site_id}/relogin` | `putTemplateReloginLink` | `templates:login` | cookie, bearer | Link a vault binding to a site for auto-relogin (also needs vault:write): the binding, the auto-relogin switch, the sign-in form, and Allow this template (adds template:<id> to the binding's principals, widening who can use the credential). |
 
 ## Client errors
 

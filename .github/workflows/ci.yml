@@ -18,11 +18,15 @@ jobs:
   # workflow-level `paths` filter would leave them pending forever instead.
   #   code: something outside website/, docs/ and root Markdown changed → everything runs
   #   docs: docs/ or root Markdown changed → the generated-docs and link gates run
+  #   registry: registry/ or its scripts changed → registry-check (spec 13 §10.7)
+  #   workflows: a workflow changed → workflow-lint
   changes:
     runs-on: ubuntu-latest
     outputs:
       code: ${{ steps.filter.outputs.code }}
       docs: ${{ steps.filter.outputs.docs }}
+      registry: ${{ steps.filter.outputs.registry }}
+      workflows: ${{ steps.filter.outputs.workflows }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -34,7 +38,7 @@ jobs:
         run: |
           if [ -z "$BASE" ] || ! git cat-file -e "$BASE^{commit}" 2>/dev/null; then
             echo "No usable base commit; running everything."
-            { echo "code=true"; echo "docs=true"; } >> "$GITHUB_OUTPUT"
+            { echo "code=true"; echo "docs=true"; echo "registry=true"; echo "workflows=true"; } >> "$GITHUB_OUTPUT"
             exit 0
           fi
           changed="$(git diff --name-only "$BASE...$HEAD")"
@@ -42,8 +46,10 @@ jobs:
           light='^(website/|\.github/workflows/website\.yml$|docs/|[A-Z]+\.md$)'
           if [ -z "$changed" ] || printf '%s\n' "$changed" | grep -qvE "$light"; then code=true; else code=false; fi
           if printf '%s\n' "$changed" | grep -qE '^(docs/|[A-Z]+\.md$)'; then docs=true; else docs=false; fi
-          { echo "code=$code"; echo "docs=$docs"; } >> "$GITHUB_OUTPUT"
-          echo "code=$code docs=$docs"
+          if printf '%s\n' "$changed" | grep -qE '^(registry/|scripts/registry)'; then registry=true; else registry=false; fi
+          if printf '%s\n' "$changed" | grep -qE '^\.github/workflows/'; then workflows=true; else workflows=false; fi
+          { echo "code=$code"; echo "docs=$docs"; echo "registry=$registry"; echo "workflows=$workflows"; } >> "$GITHUB_OUTPUT"
+          echo "code=$code docs=$docs registry=$registry workflows=$workflows"
 
   lint:
     needs: changes
@@ -66,6 +72,73 @@ jobs:
       - uses: gitleaks/gitleaks-action@e0c47f4f8be36e29cdc102c57e68cb5cbf0e8d1e # v3.0.0
         env:
           GITHUB_TOKEN: '${{ secrets.GITHUB_TOKEN }}'
+
+  # Site-pack registry (spec 13 §10.7): every pack and listed version against the schema and the
+  # refinements, the version rules against the base, and each pack change's classification in the
+  # job summary. No secrets.
+  registry-check:
+    needs: changes
+    if: github.event_name == 'pull_request' && needs.changes.outputs.registry == 'true'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
+        with:
+          bun-version-file: .bun-version
+      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/.bun/install/cache
+          key: 'bun-${{ runner.os }}-${{ hashFiles(''bun.lock'') }}'
+      - run: bun install --frozen-lockfile
+      - name: Check and classify the registry changes
+        env:
+          BASE: ${{ github.event.pull_request.base.sha }}
+        run: bun scripts/registry-build.ts --check --base "$BASE" --summary "$GITHUB_STEP_SUMMARY"
+
+  # actionlint over every workflow, with its shellcheck pass on (D70); both tools pinned and
+  # checksum-verified, so the job gives exactly what a local run with the same two binaries gives
+  # (`actionlint -shellcheck=<shellcheck 0.11.0> -pyflakes=`).
+  workflow-lint:
+    needs: changes
+    if: needs.changes.outputs.workflows == 'true'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: actionlint
+        env:
+          VERSION: 1.7.12
+          SHA256: 8aca8db96f1b94770f1b0d72b6dddcb1ebb8123cb3712530b08cc387b349a3d8
+          SHELLCHECK_VERSION: 0.11.0
+          SHELLCHECK_SHA256: 8c3be12b05d5c177a04c29e3c78ce89ac86f1595681cab149b65b97c4e227198
+        run: |
+          archive="actionlint_${VERSION}_linux_amd64.tar.gz"
+          curl -fsSL -o "$RUNNER_TEMP/$archive" "https://github.com/rhysd/actionlint/releases/download/v${VERSION}/${archive}"
+          echo "$SHA256  $RUNNER_TEMP/$archive" | sha256sum -c -
+          tar -xzf "$RUNNER_TEMP/$archive" -C "$RUNNER_TEMP" actionlint
+          sc="shellcheck-v${SHELLCHECK_VERSION}.linux.x86_64.tar.xz"
+          curl -fsSL -o "$RUNNER_TEMP/$sc" "https://github.com/koalaman/shellcheck/releases/download/v${SHELLCHECK_VERSION}/${sc}"
+          echo "$SHELLCHECK_SHA256  $RUNNER_TEMP/$sc" | sha256sum -c -
+          tar -xJf "$RUNNER_TEMP/$sc" -C "$RUNNER_TEMP"
+          "$RUNNER_TEMP/actionlint" -color -shellcheck="$RUNNER_TEMP/shellcheck-v${SHELLCHECK_VERSION}/shellcheck" -pyflakes=
+
+  # Canary (review #97 Info, D79): REGISTRY_ONLINE_KEY must live only in the `registry-signing`
+  # environment. This job names no environment, so it sees the secret only when it was also set at
+  # the repository (or organisation) level by mistake, and then fails. Only whether the secret is
+  # empty reaches the job, never its value; fork pull requests get no secrets and pass.
+  secret-scope-canary:
+    runs-on: ubuntu-latest
+    steps:
+      - name: REGISTRY_ONLINE_KEY is not visible outside registry-signing
+        env:
+          VISIBLE: ${{ secrets.REGISTRY_ONLINE_KEY != '' }}
+        run: |
+          if [ "$VISIBLE" = "true" ]; then
+            echo "::error::REGISTRY_ONLINE_KEY is visible outside the registry-signing environment: delete the repository or organisation secret of that name (docs/contributing/registry.md)"
+            exit 1
+          fi
+          echo "REGISTRY_ONLINE_KEY is not visible outside registry-signing"
 
   typecheck:
     needs: changes
@@ -234,7 +307,7 @@ jobs:
       - if: env.RUN == 'true'
         id: pw
         shell: bash
-        run: echo "version=$(bun -e "console.log(require('playwright-core/package.json').version)")" >> "$GITHUB_OUTPUT"
+        run: echo "version=$(bun -e "console.log(require('patchright-core/package.json').version)")" >> "$GITHUB_OUTPUT"
       - if: env.RUN == 'true'
         uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         id: pw-cache
@@ -243,9 +316,10 @@ jobs:
             ~/.cache/ms-playwright
             ~/Library/Caches/ms-playwright
             ~\AppData\Local\ms-playwright
-          key: playwright-${{ runner.os }}-${{ steps.pw.outputs.version }}
+          key: patchright-${{ runner.os }}-${{ steps.pw.outputs.version }}
+      # Patchright is the only browser driver (D-65): its Chromium is the one sessions launch.
       - if: env.RUN == 'true' && steps.pw-cache.outputs.cache-hit != 'true'
-        run: bunx playwright install chromium --with-deps
+        run: bunx patchright install chromium --with-deps
       - if: env.RUN == 'true'
         shell: bash
         run: |
@@ -255,6 +329,50 @@ jobs:
         run: bun run --filter @browserhive/dashboard build
       - if: env.RUN == 'true'
         run: bun run test:integration
+      # Linux also runs the template suites on a virtual display, so template hosts run headed as
+      # they do by default (spec 13 §3.11, spec 06); xdotool reads the input focus the launches must
+      # not move. Only that suite: the other suites keep the display-less environment they pin.
+      - if: env.RUN == 'true' && runner.os == 'Linux'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends xvfb xdotool x11-utils openbox wmctrl
+      - if: env.RUN == 'true' && runner.os == 'Linux'
+        timeout-minutes: 20
+        env:
+          BROWSERHIVE_TEMPLATES_HEADED: '1'
+        run: >-
+          xvfb-run -a bun run test:integration
+          packages/core/test/integration/templates-live.test.ts
+          packages/core/test/integration/template-known-limits.test.ts
+          packages/core/test/integration/template-pages.test.ts
+          packages/core/test/integration/template-self-origin.test.ts
+          packages/core/test/integration/template-sealing.test.ts
+          packages/core/test/integration/template-recording.test.ts
+          packages/core/test/integration/template-tools.test.ts
+          packages/core/test/integration/template-no-window.test.ts
+      # Headed windows kept minimized (D-77) and template browsers with no window (D-78): minimizing,
+      # the window list, closing a window by hand and the menu's Exit are the window manager's, so
+      # these suites run on a virtual display with openbox (the other suites keep a bare display).
+      # The wait matches `window id #`: before openbox is up xprop prints "no such atom on any
+      # window", so matching `window` alone never waited (D30 q). The suites' operator window also
+      # waits for openbox to activate it.
+      - if: env.RUN == 'true' && runner.os == 'Linux'
+        timeout-minutes: 10
+        env:
+          BROWSERHIVE_HEADED_WM: '1'
+          BROWSERHIVE_TEMPLATES_HEADED: '1'
+        run: >-
+          xvfb-run -a sh -c 'openbox &
+          until xprop -root _NET_SUPPORTING_WM_CHECK | grep -q "window id #"; do sleep 0.1; done;
+          bun run test:integration packages/core/test/integration/headed-windows.test.ts
+          packages/core/test/integration/template-no-window.test.ts'
+      # macOS and Windows runners have a desktop: a headed template browser starts there with no
+      # window, survives having none and closes cleanly (D-78); the foreground app is logged only.
+      - if: env.RUN == 'true' && runner.os != 'Linux'
+        timeout-minutes: 10
+        env:
+          BROWSERHIVE_TEMPLATES_HEADED: '1'
+        run: bun run test:integration packages/core/test/integration/template-no-window.test.ts
 
   ntfy:
     # The ntfy adapter against a real ntfy server (binwiederhier/ntfy): publish, read back, upload
@@ -320,7 +438,7 @@ jobs:
       - run: bun install --frozen-lockfile
       - id: pw
         shell: bash
-        run: echo "version=$(bun -e "console.log(require('playwright-core/package.json').version)")" >> "$GITHUB_OUTPUT"
+        run: echo "version=$(bun -e "console.log(require('patchright-core/package.json').version)")" >> "$GITHUB_OUTPUT"
       - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         id: pw-cache
         with:
@@ -328,9 +446,9 @@ jobs:
             ~/.cache/ms-playwright
             ~/Library/Caches/ms-playwright
             ~\AppData\Local\ms-playwright
-          key: playwright-${{ runner.os }}-${{ steps.pw.outputs.version }}
+          key: patchright-${{ runner.os }}-${{ steps.pw.outputs.version }}
       - if: steps.pw-cache.outputs.cache-hit != 'true'
-        run: bunx playwright install chromium --with-deps
+        run: bunx patchright install chromium --with-deps
       - name: Measure
         shell: bash
         run: bun packages/browserhive/scripts/stealth-matrix.ts --sandbox config:off,config:auto,config:on,session --strict --out "matrix-${{ matrix.os }}.json" --summary "$GITHUB_STEP_SUMMARY"
@@ -358,7 +476,10 @@ jobs:
         with:
           name: browserhive-dist
           path: packages/browserhive/dist
-      - run: bunx playwright install chromium --with-deps
+      # The daemon launches Patchright's Chromium (D-65); the e2e runner (`@playwright/test`, a
+      # devDependency of the dashboard) launches its own browser for the test pages.
+      - run: bunx patchright install chromium --with-deps
+      - run: bunx playwright install chromium
       # A real daemon from the built package, on a throwaway data dir. The E2E variables are set only
       # for Playwright: the CLI rejects unknown BROWSERHIVE_* variables in its own environment.
       - name: Start daemon
@@ -373,10 +494,39 @@ jobs:
           echo "E2E_PASSWORD=$(tr -d '\n' < "$data/admin/credentials.txt")" >> "$GITHUB_ENV"
       - name: Seed the journey's data
         run: bun scripts/e2e-seed.ts http://127.0.0.1:9876
+      # The templates journeys (spec 13 §17 T1a, T1c): a second daemon from source with the testing seam
+      # pointing Chromium at the HTTPS fixture sites, on a virtual display so the template's sign-in
+      # window is a real window that the test types into with xdotool.
+      - name: Start the template daemon
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends xvfb xdotool imagemagick
+          tpl="$RUNNER_TEMP/bh-e2e-templates"
+          # The daemon runs from source, which serves packages/dashboard/dist: the built bundle (the
+          # dashboard's templates journey, spec 13 §17 T1c, drives it).
+          mkdir -p packages/dashboard/dist
+          cp -R packages/browserhive/dist/dashboard/. packages/dashboard/dist/
+          # A throwaway CI display (never a bare Xvfb on a shared machine, spec 13 §3.11).
+          Xvfb :99 -screen 0 1600x1000x24 -nolisten tcp > "$RUNNER_TEMP/xvfb.log" 2>&1 &
+          echo "DISPLAY=:99" >> "$GITHUB_ENV"
+          sleep 1
+          DISPLAY=:99 BHDEV_TESTING=1 nohup bun packages/browserhive/test/e2e/template-server.ts 9877 "$tpl" > "$RUNNER_TEMP/template-daemon.log" 2>&1 &
+          for _ in $(seq 1 60); do
+            if curl -sf http://127.0.0.1:9877/health > /dev/null; then break; fi
+            sleep 1
+          done
+          curl -sf http://127.0.0.1:9877/health > /dev/null || { cat "$RUNNER_TEMP/template-daemon.log"; exit 1; }
+          echo "E2E_TEMPLATES_PASSWORD=$(tr -d '\n' < "$tpl/admin/credentials.txt")" >> "$GITHUB_ENV"
       - name: Playwright
-        run: BROWSERHIVE_E2E_URL=http://127.0.0.1:9876 BROWSERHIVE_E2E_PASSWORD="$E2E_PASSWORD" bun run test:e2e
+        run: >-
+          BROWSERHIVE_E2E_URL=http://127.0.0.1:9876 BROWSERHIVE_E2E_PASSWORD="$E2E_PASSWORD"
+          BROWSERHIVE_E2E_TEMPLATES_URL=http://127.0.0.1:9877
+          BROWSERHIVE_E2E_TEMPLATES_PASSWORD="$E2E_TEMPLATES_PASSWORD"
+          bun run test:e2e
       - if: failure()
-        run: cat "$RUNNER_TEMP/daemon.log" || true
+        run: |
+          cat "$RUNNER_TEMP/daemon.log" || true
+          cat "$RUNNER_TEMP/template-daemon.log" || true
       - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
         if: failure()
         with:

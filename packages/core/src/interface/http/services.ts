@@ -22,6 +22,7 @@ import type { ChannelService } from '../../app/notifications/channel-service.ts'
 import type { PublicUrlChecker } from '../../app/notifications/public-url.ts';
 import type { SessionDirLayout } from '../../app/sessions/profile-dir.ts';
 import type { SessionService } from '../../app/sessions/session-service.ts';
+import type { TemplateSiteStops } from '../../app/site-packs/site-stops.ts';
 import type { VaultAdmin } from '../../app/vault/vault-admin.ts';
 import type { VaultService } from '../../app/vault/vault-service.ts';
 import type { RequestPrincipal } from '../../domain/auth/principal.ts';
@@ -38,6 +39,31 @@ import type { IdempotencyRecord, NotificationRecord } from '../../ports/persiste
 import type { Repositories } from '../../ports/persistence/unit-of-work.ts';
 import type { ArtifactFiles } from '../../ports/static-assets.ts';
 import type { OperatorActor } from '../ws/input-audit.ts';
+import type {
+  SitePackClientPort,
+  SitePacksPort,
+  TemplateActionsPort,
+  TemplateEditPort,
+  TemplateHealthPort,
+  TemplateOperationsPort,
+  TemplateRecordingPort,
+  TemplateRefusalsPort,
+  TemplatesPort,
+  TemplateVersionsPort,
+} from './services-templates.ts';
+
+export type {
+  SitePackClientPort,
+  SitePacksPort,
+  TemplateActionsPort,
+  TemplateEditPort,
+  TemplateHealthPort,
+  TemplateOperationsPort,
+  TemplateRecordingPort,
+  TemplateRefusalsPort,
+  TemplatesPort,
+  TemplateVersionsPort,
+} from './services-templates.ts';
 
 /** The live-session facts the routes read (a structural slice of `SessionService`). */
 export type SessionsPort = Pick<SessionService, 'peek' | 'listAll' | 'close' | 'summary'>;
@@ -45,7 +71,7 @@ export type SessionsPort = Pick<SessionService, 'peek' | 'listAll' | 'close' | '
 /** The operator side of attention (a structural slice of `AttentionService`). */
 export type AttentionPort = Pick<
   AttentionService,
-  'openCount' | 'history' | 'facets' | 'resolve' | 'reject' | 'isInputPermitted'
+  'openCount' | 'history' | 'facets' | 'resolve' | 'reject' | 'decideInBulk' | 'isInputPermitted'
 >;
 
 /** Bindings/policies administration (a structural slice of `VaultAdmin`). */
@@ -303,6 +329,28 @@ export interface HttpServices {
   readonly channels: ChannelsPort;
   /** The `publicUrl` check (spec 08 §5.8). */
   readonly publicUrl: PublicUrlPort;
+  /** Session templates (spec 13 §11.1). */
+  readonly templates: TemplatesPort;
+  /** Recording a template's sign-ins and the T1a host routes (spec 13 §7.1, §11.1). */
+  readonly templateRecording: TemplateRecordingPort;
+  /** Template edits: `PATCH`, disable/enable, sites, the access tester (spec 13 §11.1, T1b). */
+  readonly templateEdit: TemplateEditPort;
+  /** The browser and version actions (T1b). */
+  readonly templateActions: TemplateActionsPort;
+  /** The versions list (T1b). */
+  readonly templateVersions: TemplateVersionsPort;
+  /** Restore and seed operations (T1b). */
+  readonly templateOperations: TemplateOperationsPort;
+  /** Probes, re-login and the vault link (spec 13 §8, T2). */
+  readonly templateHealth: TemplateHealthPort;
+  /** Site packs (spec 13 §9, §11.1, T3a). */
+  readonly sitePacks: SitePacksPort;
+  /** The registry client (T4b): Check now, downloads, signed imports, export; absent in some test servers. */
+  readonly sitePackClient?: SitePackClientPort;
+  /** **Clear stop** (spec 13 §9.5, T3a). */
+  readonly templateSiteStops: Pick<TemplateSiteStops, 'clear'>;
+  /** The agents a template's access rules refused (D60). */
+  readonly templateRefusals: TemplateRefusalsPort;
   /** Saved logins of every principal (spec 03 §4.6.1). */
   readonly authStates: AuthStatesPort;
 }

@@ -1,18 +1,26 @@
 /** @module test/persistence/operator-token-scopes-migration.test — schema v8 (`0008-operator-token-scopes`): operator tokens issued without `scopes` (the full list of their release) become `[]`, so they keep every scope now that operator tokens are limited to their credential's scopes; every other credential is untouched, and the minimum reader is unchanged (03 §3.5). */
 
 import { Database } from 'bun:sqlite';
-import { describe, expect, it } from 'bun:test';
+import { describe, expect, it, setDefaultTimeout } from 'bun:test';
 import { copyFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { Scope } from '@browserhive/contracts/enums';
-import { SCHEMA_VERSION } from '../../src/infra/persistence/migrations/index.ts';
+import { MIGRATIONS, SCHEMA_VERSION } from '../../src/infra/persistence/migrations/index.ts';
 import { openDatabase } from '../../src/infra/persistence/open.ts';
-import { FakeClock, FakeLogger, tempDir } from './helpers.ts';
+import { DISK_MIGRATION_TEST_MS, FakeClock, FakeLogger, tempDir } from './helpers.ts';
+
+// Each case opens a database on disk: fsync stalls on CI runners (D30 l, helpers.ts).
+setDefaultTimeout(DISK_MIGRATION_TEST_MS);
 
 const FIXTURES = join(import.meta.dir, 'fixtures');
 
+/**
+ * Every scope of 0.2.x (the 19 up to `mcp:tools`; the template and site-pack scopes of schema v9
+ * are appended after them), as a 0.2.x token issued without `scopes` stored it.
+ */
+const FULL_V02 = Scope.options.slice(0, Scope.options.indexOf('mcp:tools') + 1);
 /** Every scope of 0.1.x, as a 0.1.x token issued without `scopes` stored it. */
-const FULL_V01 = Scope.options.filter((s) => s !== 'channels:read' && s !== 'channels:write');
+const FULL_V01 = FULL_V02.filter((s) => s !== 'channels:read' && s !== 'channels:write');
 
 /** Copies a fixture, lets `prepare` write to it at its own version, then opens it (migrating). */
 async function openCopy(
@@ -77,11 +85,11 @@ describe('migration 0008-operator-token-scopes', () => {
       // The first 0.2.0 migration reached this database at `upgradedAt`.
       raw.query('UPDATE schema_migrations SET applied_at = ? WHERE version = 3').run(upgradedAt);
       insertPrincipal(raw, 'bot', 'agent');
-      insertToken(raw, 'op-full', 'local', Scope.options, 3_000);
+      insertToken(raw, 'op-full', 'local', FULL_V02, 3_000);
       insertToken(raw, 'op-v01', 'local', FULL_V01, 1_000);
       insertToken(raw, 'op-v01-chosen', 'local', FULL_V01, 3_000);
       insertToken(raw, 'op-subset', 'local', ['system:read'], 1_000);
-      insertToken(raw, 'op-reordered', 'local', [...Scope.options].reverse(), 3_000);
+      insertToken(raw, 'op-reordered', 'local', [...FULL_V02].reverse(), 3_000);
       insertToken(raw, 'agent', 'bot', ['mcp:tools'], 1_000);
     });
     try {
@@ -92,13 +100,16 @@ describe('migration 0008-operator-token-scopes', () => {
         'op-v01': '[]',
         'op-v01-chosen': JSON.stringify(FULL_V01),
         'op-subset': '["system:read"]',
-        'op-reordered': JSON.stringify([...Scope.options].reverse()),
+        'op-reordered': JSON.stringify([...FULL_V02].reverse()),
         agent: '["mcp:tools"]',
       });
       const reader = handle.raw
         .query<{ value: string }, []>("SELECT value FROM meta WHERE key = 'min_reader_version'")
         .get();
-      expect(reader?.value).toBe('1');
+      // v8 is additive and leaves the floor alone; the head's floor is v10's (`0010-site-packs` is
+      // incompatible, spec 13 §9.9).
+      expect(MIGRATIONS.find((m) => m.version === 8)?.compatible).toBe(true);
+      expect(reader?.value).toBe('10');
     } finally {
       await handle.close();
       dir.dispose();

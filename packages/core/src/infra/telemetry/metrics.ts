@@ -28,6 +28,13 @@ export const METRIC = {
   ATTENTION_WAIT: 'browserhive.attention.wait',
   VAULT_FILLS: 'browserhive.vault.fills',
   BLOCKLIST_HITS: 'browserhive.blocklist.hits',
+  TEMPLATE_HOSTS: 'browserhive.template.hosts',
+  TEMPLATE_CHECKPOINTS: 'browserhive.template.checkpoints',
+  TEMPLATE_PROBES: 'browserhive.template.probes',
+  TEMPLATE_RELOGINS: 'browserhive.template.relogins',
+  SITE_PACK_CHALLENGES: 'browserhive.site_pack.challenges',
+  SITE_PACK_GUARD_HITS: 'browserhive.site_pack.guard_hits',
+  SITE_PACK_CHECKS: 'browserhive.site_pack.checks',
   RETENTION_PRUNED_ROWS: 'browserhive.retention.pruned_rows',
   NOTIFICATION_DELIVERIES: 'browserhive.notifications.deliveries',
   NOTIFICATION_ACTIONS: 'browserhive.notifications.actions',
@@ -136,8 +143,8 @@ export const METRIC_DEFINITIONS: readonly MetricDefinition[] = [
     METRIC.BROWSER_RSS_BYTES,
     'gauge',
     'By',
-    ['session_id'],
-    'Browser process-tree RSS by session',
+    ['session_id', 'template_id'],
+    'Browser process-tree RSS by session or template host',
     true,
   ),
   def(
@@ -150,6 +157,56 @@ export const METRIC_DEFINITIONS: readonly MetricDefinition[] = [
   def(METRIC.ATTENTION_WAIT, 'histogram', 'ms', ['status'], 'Attention wait by status'),
   def(METRIC.VAULT_FILLS, 'counter', '{fill}', ['result'], 'Vault fills by result'),
   def(METRIC.BLOCKLIST_HITS, 'counter', '{hit}', ['source'], 'Blocked URLs by source'),
+  def(
+    METRIC.TEMPLATE_HOSTS,
+    'gauge',
+    '{host}',
+    ['state'],
+    'Template hosts by state (starting, running, draining, crashed, failed)',
+    true,
+  ),
+  def(
+    METRIC.TEMPLATE_CHECKPOINTS,
+    'counter',
+    '{checkpoint}',
+    ['reason'],
+    'Template checkpoints and versions written, by reason',
+  ),
+  def(
+    METRIC.TEMPLATE_PROBES,
+    'counter',
+    '{probe}',
+    ['outcome', 'trigger'],
+    'Template site sign-in probes by outcome and trigger',
+  ),
+  def(
+    METRIC.TEMPLATE_RELOGINS,
+    'counter',
+    '{relogin}',
+    ['method', 'outcome'],
+    'Finished template re-logins by method and outcome',
+  ),
+  def(
+    METRIC.SITE_PACK_CHALLENGES,
+    'counter',
+    '{challenge}',
+    ['kind', 'action'],
+    'Challenges detected on agent pages of template hosts by kind and action',
+  ),
+  def(
+    METRIC.SITE_PACK_GUARD_HITS,
+    'counter',
+    '{hit}',
+    ['action', 'kind'],
+    'Site-pack guard decisions by action and guard kind',
+  ),
+  def(
+    METRIC.SITE_PACK_CHECKS,
+    'counter',
+    '{check}',
+    ['outcome'],
+    'Site-pack registry update checks by outcome',
+  ),
   def(METRIC.RETENTION_PRUNED_ROWS, 'counter', '{row}', ['table'], 'Rows pruned by table'),
   def(
     METRIC.NOTIFICATION_DELIVERIES,
@@ -202,6 +259,16 @@ export interface Instruments {
   readonly attentionWait: Histogram;
   readonly vaultFills: Counter;
   readonly blocklistHits: Counter;
+  readonly templateHosts: ObservableGauge;
+  readonly templateCheckpoints: Counter;
+  readonly templateProbes: Counter;
+  readonly templateRelogins: Counter;
+  /** Challenges seen on agents' pages by `kind` and `action` (spec 13 §11.7). */
+  readonly sitePackChallenges: Counter;
+  /** Site-pack guard decisions by `action` and `kind` (spec 13 §11.7). */
+  readonly sitePackGuardHits: Counter;
+  /** Registry update checks by `outcome` (spec 13 §11.7). */
+  readonly sitePackChecks: Counter;
   readonly retentionPrunedRows: Counter;
   /** Outbox jobs by `channel_kind` and `status` (D-34). */
   readonly notificationDeliveries: Counter;
@@ -292,6 +359,27 @@ export function createInstruments(meter: Meter): Instruments {
     },
     get blocklistHits() {
       return counter(METRIC.BLOCKLIST_HITS);
+    },
+    get templateHosts() {
+      return gauge(METRIC.TEMPLATE_HOSTS);
+    },
+    get templateCheckpoints() {
+      return counter(METRIC.TEMPLATE_CHECKPOINTS);
+    },
+    get templateProbes() {
+      return counter(METRIC.TEMPLATE_PROBES);
+    },
+    get templateRelogins() {
+      return counter(METRIC.TEMPLATE_RELOGINS);
+    },
+    get sitePackChallenges() {
+      return counter(METRIC.SITE_PACK_CHALLENGES);
+    },
+    get sitePackGuardHits() {
+      return counter(METRIC.SITE_PACK_GUARD_HITS);
+    },
+    get sitePackChecks() {
+      return counter(METRIC.SITE_PACK_CHECKS);
     },
     get retentionPrunedRows() {
       return counter(METRIC.RETENTION_PRUNED_ROWS);

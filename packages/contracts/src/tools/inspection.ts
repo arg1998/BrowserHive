@@ -1,6 +1,6 @@
 /** @module contracts/tools/inspection — screenshot, snapshot, get_content, get_text, evaluate contracts */
 import { z } from 'zod';
-import { annotations, SESSION_ERRORS, Selector, SINCE, TabId } from './shared.ts';
+import { annotations, SEALED_TEXT_NOTE, SESSION_ERRORS, Selector, SINCE, TabId } from './shared.ts';
 import { defineTool } from './types.ts';
 
 /**
@@ -105,7 +105,8 @@ export const SNAPSHOT = defineTool({
     'With selector, only the subtree of the first matching element. At most max_chars ' +
     `characters (default ${PAGE_READ_DEFAULT_MAX_CHARS}) per call. ${PAGING_NOTE} ` +
     'The tree holds what the accessibility tree exposes: collapsed <details>, hidden tab panels ' +
-    'and the line breaks of <pre> blocks are not in it; use get_text to read those.',
+    'and the line breaks of <pre> blocks are not in it; use get_text to read those. ' +
+    SEALED_TEXT_NOTE,
   input: z.object({
     session_id: z.string(),
     tab_id: TabId,
@@ -137,7 +138,8 @@ export const GET_CONTENT = defineTool({
     `are returned per call, so a large page arrives in pages. ${PAGING_NOTE} ` +
     'While the tab is still navigating, waits up to 5 s for the new page to reach ' +
     'domcontentloaded; if it is still navigating then, fails with WAIT_TIMEOUT, which is safe ' +
-    'to retry. For readable text rather than markup, use get_text.',
+    'to retry. For readable text rather than markup, use get_text. ' +
+    SEALED_TEXT_NOTE,
   input: z.object({
     session_id: z.string(),
     tab_id: TabId,
@@ -173,7 +175,8 @@ export const GET_TEXT = defineTool({
     'breaks, and collapsed <details> and inactive tab panels are included; script, style and ' +
     "hidden elements are skipped, and iframes are not read. It runs BrowserHive's own reader, " +
     'not page script, so it also works when evaluate is disabled. At most max_chars characters ' +
-    `(default ${GET_TEXT_DEFAULT_MAX_CHARS}) per call. ${PAGING_NOTE}`,
+    `(default ${GET_TEXT_DEFAULT_MAX_CHARS}) per call. ${PAGING_NOTE} ` +
+    SEALED_TEXT_NOTE,
   input: z.object({
     session_id: z.string(),
     tab_id: TabId,
@@ -209,7 +212,8 @@ export const EVALUATE = defineTool({
     'included) is called and its result returned; anything else, including an IIFE that is ' +
     'already invoked, runs as written. A page-side exception fails with SCRIPT_ERROR carrying ' +
     'its message. A session launched with disable_evaluate: true rejects this call with ' +
-    'EVALUATE_DISABLED.',
+    'EVALUATE_DISABLED, as does a template session unless the operator allows evaluate for ' +
+    'its template.',
   input: z.object({ session_id: z.string(), expression: z.string().min(1), tab_id: TabId }),
   output: z.object({ session_id: z.string(), result: z.unknown() }),
   annotations: annotations(false, false, false, true),

@@ -14,7 +14,11 @@
     "./notifications": "./src/infra/notifications/index.ts",
     "./maintenance": "./src/app/maintenance/index.ts",
     "./runtime": "./src/public/runtime.ts",
-    "./server": "./src/public/server.ts"
+    "./server": "./src/public/server.ts",
+    "./test/https-sites": "./test/helpers/https-sites.ts",
+    "./test/registry-kit": "./test/helpers/registry-kit.ts",
+    "./test/registry-client-kit": "./test/helpers/registry-client-kit.ts",
+    "./test/site-pack-kit": "./test/helpers/site-pack-kit.ts"
   },
   "scripts": {
     "build": "tsdown",
@@ -45,13 +49,10 @@
     "hono": "4.13.11",
     "kysely": "0.29.6",
     "nanoid": "^6.0.1",
-    "playwright": "1.63.0",
-    "playwright-core": "1.63.0",
+    "patchright": "1.63.0",
+    "patchright-core": "1.63.0",
     "tldts": "^7.4.13",
     "zod": "4.6.7"
-  },
-  "optionalDependencies": {
-    "patchright": "1.63.0"
   },
   "devDependencies": {
     "kysely-codegen": "^0.20.0"

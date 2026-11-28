@@ -52,6 +52,22 @@ describe('routeRequest', () => {
     }
   });
 
+  it('row 3: the template and site-pack API routes (and their live view socket) are never cached', () => {
+    const paths = [
+      '/api/v1/templates',
+      '/api/v1/templates/tp-1/versions',
+      '/api/v1/templates/tp-1/live',
+      '/api/v1/site-packs',
+      '/api/v1/site-packs/registry/check',
+      '/api/v1/auth-states',
+    ];
+    for (const path of paths) {
+      for (const mode of ['navigate', 'cors', 'same-origin', 'websocket']) {
+        expect(routeRequest(req(path, mode), context)).toBe('pass');
+      }
+    }
+  });
+
   it('row 3 boundaries: /apix, /healthz and /mcpserver are not reserved', () => {
     expect(routeRequest(req('/apix'), context)).toBe('navigate');
     expect(routeRequest(req('/healthz'), context)).toBe('navigate');

@@ -14,6 +14,8 @@ COMMANDS
   db            Inspect, back up, restore, or migrate the database
   admin         Administrative actions (reset-password, tokens)
   channels      List, test and preview notification channels
+  templates     Create, inspect, check, sign in, seed, version, restore and delete session templates
+  sitepacks     List, review, approve and manage site packs
   saved-logins  List and delete agents' saved logins
   version       Print version information
   help          Show help for a command
@@ -60,6 +62,18 @@ FLAGS — sessions
                                     overrides per session. default: memory
   --defaultHeadless                 Default headless mode; launch_session headless overrides per
                                     session. default: true
+  --headedWindows <minimized|normal>
+                                    How a headed browser's windows open on this machine's screen.
+                                    minimized: every window of a headed session opens minimized in
+                                    the background; on Linux, where Chrome brings a window to the
+                                    front when an agent clicks in it, BrowserHive minimizes it again
+                                    within about 40 ms for as long as the call lasts. A window you
+                                    restore yourself stays open. normal: ordinary background windows
+                                    (on Linux an agent's click brings one to the front). On Linux
+                                    X11 a page sees no difference; Windows, macOS and Wayland were
+                                    not measured, so choose normal if a site behaves differently
+                                    (stealth guide). Also the default Agent windows of new
+                                    templates. default: minimized
   --defaultChannel <chromium|chrome|edge>
                                     Default browser channel; launch_session channel overrides per
                                     session. default: chromium
@@ -84,19 +98,69 @@ FLAGS — sessions
   --blocklistWatch                  Reload the blocklist when the file changes (debounced). Requires
                                     blocklist. default: false
   --vault <off|bitwarden>           Credential vault backend. default: off
+  --templates                       Session templates. false: list_templates answers
+                                    TOOL_NOT_AVAILABLE, launch_session template answers
+                                    TEMPLATE_NOT_FOUND, and no template browser starts.
+                                    default: true
+  --templateKey <text>              Key that encrypts template checkpoints and versions (base64 of
+                                    32 bytes). Prefer BROWSERHIVE_TEMPLATE_KEY; absent =
+                                    <dataDir>/admin/template.key, created on first use. [secret]
+  --templateKeyPrevious <text>      The previous template key, read only: lets the server read files
+                                    not yet re-encrypted by browserhive templates rekey. [secret]
+  --templateCheckpointInterval <duration>
+                                    How often a running template browser's rolling checkpoint is
+                                    rewritten; versions are written at milestones only. default: 15m
+  --templateVersionsKeep <n>        Versions kept per template, plus every pinned version and the
+                                    newest one with every site signed in. default: 10
+  --templateRecycleRss <bytes>      A template browser's memory (PSS on Linux, RSS elsewhere) above
+                                    which the heaviest session's largest background tab is closed, a
+                                    minute later all its tabs, then the browser is drained and
+                                    restarted. default: 3GiB
+  --templateHostIdleTimeout <duration>
+                                    How long a template's browser stays open with no session before
+                                    it is stopped; 0 = never. default: 1h
+  --templateMaxPagesPerHost <n>     Agent pages per template browser (parked and maintenance pages
+                                    excluded); each session may hold max(2, floor(value / cap)).
+                                    default: 40
+  --templateRecycleAfter <duration>
+                                    Age after which a template's browser is drained and restarted.
+                                    default: 24h
+  --templateDrainTimeout <duration>
+                                    How long a draining template browser waits for its sessions
+                                    before closing them. default: 15m
+  --sitePacks                       Site packs for template sites (spec 13 §9). false: no pack data
+                                    is used; template sites are generic (learned-cookie probes, no
+                                    guards, no challenges). default: true
+  --sitePacksUpdateCheck            The automatic site-pack update check (D-55): 5 minutes after
+                                    start and then every 24 h ± 2 h, an anonymous GET of the
+                                    registry's signed index only (keys.json, index.json and their
+                                    signatures; no cookie, query, version or install identifier).
+                                    Pack files are fetched only when an operator downloads one, or
+                                    by auto-update. false: BrowserHive makes no request to the
+                                    registry at all (air-gapped or opted-out hosts; import packs by
+                                    hand). default: true
+  --sitePacksAutoUpdate             true: registry updates of followed packs that only tighten rules
+                                    (or change nothing) are downloaded and applied without approval.
+                                    Updates that relax rules or can stop a site, domain changes,
+                                    bundled versions and local files always wait for an operator.
+                                    default: false
+  --sitePacksUrl <url>              The site-pack registry folder (https only). A mirror must serve
+                                    the same signed files; they are verified against the keys pinned
+                                    in BrowserHive whatever the URL.
+                                    default: https://browserhive.ai/registry/v1/
+  --sitePacksDir <text>             Folder of local site packs (<pack id>.json). A local file
+                                    applies only after an operator approves its content, once per
+                                    SHA-256. Absent = <dataDir>/site-packs/local.
 
 FLAGS — stealth
-  --stealth <off|standard|max>      Stealth level. max also defaults fingerprint to true.
-                                    default: standard
-  --stealthDriver <auto|patchright|playwright>
-                                    Chromium driver for stealth sessions. auto uses Patchright when
-                                    installed, else Playwright. default: auto
-  --fingerprint                     Coherent fingerprint identity per session. Defaults to true only
-                                    when stealth=max. default: true when stealth=max
-  --humanize                        Human-like cursor movement and typing cadence. Requires stealth
-                                    standard or max. default: false
-  --captcha <attention|off>         CAPTCHA policy. attention hands the page to an operator (needs
-                                    admin and http). default: attention
+  --stealth <off|standard|max>  Stealth level. max also defaults fingerprint to true.
+                                default: standard
+  --fingerprint                 Coherent fingerprint identity per session. Defaults to true only
+                                when stealth=max. default: true when stealth=max
+  --humanize                    Human-like cursor movement and typing cadence. Requires stealth
+                                standard or max. default: false
+  --captcha <attention|off>     CAPTCHA policy. attention hands the page to an operator (needs admin
+                                and http). default: attention
 
 FLAGS — logging
   --logLevel <level[,module=level]>

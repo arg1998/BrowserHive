@@ -139,6 +139,8 @@ Subscribe with `{ "type": "subscribe", "topic": "<topic>", "cursor"?: <last seq>
 | `logs` | `logs:read` | [`log.record`](#event-log-record) |
 | `notifications` | `notifications:read` | [`notification.created`](#event-notification-created), [`notification.updated`](#event-notification-updated) |
 | `channels` | `channels:read` | [`channel.changed`](#event-channel-changed), [`channel.removed`](#event-channel-removed), [`delivery.updated`](#event-delivery-updated), [`action.recorded`](#event-action-recorded) |
+| `templates` | `templates:read` | [`template.changed`](#event-template-changed), [`template.removed`](#event-template-removed), [`template.host`](#event-template-host), [`template.health`](#event-template-health), [`template.version`](#event-template-version), [`template.operation`](#event-template-operation), [`template.relogin`](#event-template-relogin), [`template.probe`](#event-template-probe) |
+| `site-packs` | `sitepacks:read` | [`site_pack.changed`](#event-site_pack-changed), [`site_pack.pending`](#event-site_pack-pending), [`site_pack.status`](#event-site_pack-status) |
 | `auth-states` | `sessions:read` | [`auth_state.changed`](#event-auth_state-changed) |
 | `session:<id>` | `sessions:read` | [`session.opened`](#event-session-opened), [`session.updated`](#event-session-updated), [`session.closed`](#event-session-closed), [`session.removed`](#event-session-removed), [`session.warning`](#event-session-warning), [`tool.called`](#event-tool-called), [`page.visited`](#event-page-visited), [`screenshot.captured`](#event-screenshot-captured), [`vault.access`](#event-vault-access), [`blocklist.hit`](#event-blocklist-hit), [`attention.created`](#event-attention-created), [`attention.resolved`](#event-attention-resolved), [`vault.confirm.created`](#event-vault-confirm-created), [`vault.confirm.resolved`](#event-vault-confirm-resolved) |
 | `screencast:<id>` | `sessions:read` | stream messages `meta`, `started`, `stopped`, `failed` and binary frames |
@@ -152,14 +154,14 @@ Payloads of `kind: "event"` frames, discriminated on `type`. DTO fields (`sessio
 
 | Field | Type | Required | Constraints |
 |---|---|---|---|
-| `session` | `object` | yes | keys `session_id`, `slug`, `owner`, `tenant_id`, `channel`, `engine`, `headless`, `incognito`, `persistence_mode`, `current_url`, `created_at`, `last_activity_at`, `closed_at`, `closed_reason`, `archived_at`, `lease_expires_at`, `lease_paused_at`, `lease_remaining_ms`, `state`, `live`, `disable_evaluate`, `vault_enabled`, `stealth`, `fingerprint`, `humanize`, `stealth_recorded`, `identity`, `browser`, `proxy_label`, `counts`, `has_live_viewers`, `harness`, `harness_declared`, `client` |
+| `session` | `object` | yes | keys `session_id`, `slug`, `owner`, `tenant_id`, `channel`, `engine`, `headless`, `incognito`, `persistence_mode`, `current_url`, `created_at`, `last_activity_at`, `closed_at`, `closed_reason`, `archived_at`, `lease_expires_at`, `lease_paused_at`, `lease_remaining_ms`, `state`, `live`, `disable_evaluate`, `vault_enabled`, `stealth`, `fingerprint`, `humanize`, `stealth_recorded`, `identity`, `browser`, `proxy_label`, `counts`, `has_live_viewers`, `harness`, `harness_declared`, `client`, `template`, `sealed` |
 
 <a id="event-session-updated"></a>
 ### `session.updated`
 
 | Field | Type | Required | Constraints |
 |---|---|---|---|
-| `session` | `object` | yes | keys `session_id`, `slug`, `owner`, `tenant_id`, `channel`, `engine`, `headless`, `incognito`, `persistence_mode`, `current_url`, `created_at`, `last_activity_at`, `closed_at`, `closed_reason`, `archived_at`, `lease_expires_at`, `lease_paused_at`, `lease_remaining_ms`, `state`, `live`, `disable_evaluate`, `vault_enabled`, `stealth`, `fingerprint`, `humanize`, `stealth_recorded`, `identity`, `browser`, `proxy_label`, `counts`, `has_live_viewers`, `harness`, `harness_declared`, `client` |
+| `session` | `object` | yes | keys `session_id`, `slug`, `owner`, `tenant_id`, `channel`, `engine`, `headless`, `incognito`, `persistence_mode`, `current_url`, `created_at`, `last_activity_at`, `closed_at`, `closed_reason`, `archived_at`, `lease_expires_at`, `lease_paused_at`, `lease_remaining_ms`, `state`, `live`, `disable_evaluate`, `vault_enabled`, `stealth`, `fingerprint`, `humanize`, `stealth_recorded`, `identity`, `browser`, `proxy_label`, `counts`, `has_live_viewers`, `harness`, `harness_declared`, `client`, `template`, `sealed` |
 
 <a id="event-session-closed"></a>
 ### `session.closed`
@@ -230,28 +232,28 @@ Payloads of `kind: "event"` frames, discriminated on `type`. DTO fields (`sessio
 
 | Field | Type | Required | Constraints |
 |---|---|---|---|
-| `request` | `object` | yes | keys `request_id`, `kind`, `session_id`, `session_slug`, `owner`, `reason`, `mode`, `options`, `status`, `message`, `resolved_by`, `resolution_reason`, `created_at`, `resolved_at`, `deadline_at`, `waited_ms`, `page_url`, `tool`, `event_id`, `entry_name` |
+| `request` | `object` | yes | keys `request_id`, `kind`, `session_id`, `session_slug`, `owner`, `reason`, `mode`, `options`, `status`, `message`, `resolved_by`, `resolution_reason`, `created_at`, `resolved_at`, `deadline_at`, `waited_ms`, `page_url`, `tool`, `event_id`, `entry_name`, `template_id` |
 
 <a id="event-attention-resolved"></a>
 ### `attention.resolved`
 
 | Field | Type | Required | Constraints |
 |---|---|---|---|
-| `request` | `object` | yes | keys `request_id`, `kind`, `session_id`, `session_slug`, `owner`, `reason`, `mode`, `options`, `status`, `message`, `resolved_by`, `resolution_reason`, `created_at`, `resolved_at`, `deadline_at`, `waited_ms`, `page_url`, `tool`, `event_id`, `entry_name` |
+| `request` | `object` | yes | keys `request_id`, `kind`, `session_id`, `session_slug`, `owner`, `reason`, `mode`, `options`, `status`, `message`, `resolved_by`, `resolution_reason`, `created_at`, `resolved_at`, `deadline_at`, `waited_ms`, `page_url`, `tool`, `event_id`, `entry_name`, `template_id` |
 
 <a id="event-vault-confirm-created"></a>
 ### `vault.confirm.created`
 
 | Field | Type | Required | Constraints |
 |---|---|---|---|
-| `request` | `object` | yes | keys `request_id`, `kind`, `session_id`, `session_slug`, `owner`, `reason`, `mode`, `options`, `status`, `message`, `resolved_by`, `resolution_reason`, `created_at`, `resolved_at`, `deadline_at`, `waited_ms`, `page_url`, `tool`, `event_id`, `entry_name` |
+| `request` | `object` | yes | keys `request_id`, `kind`, `session_id`, `session_slug`, `owner`, `reason`, `mode`, `options`, `status`, `message`, `resolved_by`, `resolution_reason`, `created_at`, `resolved_at`, `deadline_at`, `waited_ms`, `page_url`, `tool`, `event_id`, `entry_name`, `template_id` |
 
 <a id="event-vault-confirm-resolved"></a>
 ### `vault.confirm.resolved`
 
 | Field | Type | Required | Constraints |
 |---|---|---|---|
-| `request` | `object` | yes | keys `request_id`, `kind`, `session_id`, `session_slug`, `owner`, `reason`, `mode`, `options`, `status`, `message`, `resolved_by`, `resolution_reason`, `created_at`, `resolved_at`, `deadline_at`, `waited_ms`, `page_url`, `tool`, `event_id`, `entry_name` |
+| `request` | `object` | yes | keys `request_id`, `kind`, `session_id`, `session_slug`, `owner`, `reason`, `mode`, `options`, `status`, `message`, `resolved_by`, `resolution_reason`, `created_at`, `resolved_at`, `deadline_at`, `waited_ms`, `page_url`, `tool`, `event_id`, `entry_name`, `template_id` |
 
 <a id="event-vault-binding-changed"></a>
 ### `vault.binding.changed`
@@ -373,6 +375,95 @@ Payloads of `kind: "event"` frames, discriminated on `type`. DTO fields (`sessio
 | Field | Type | Required | Constraints |
 |---|---|---|---|
 | `action` | `object` | yes | keys `seq`, `at`, `channel_id`, `channel_name`, `channel_kind`, `notification_id`, `notification_title`, `action_id`, `action_label`, `op`, `actor`, `actor_name`, `outcome`, `detail` |
+
+<a id="event-template-changed"></a>
+### `template.changed`
+
+| Field | Type | Required | Constraints |
+|---|---|---|---|
+| `template` | `object` | yes | keys `template_id`, `name`, `display_name`, `status`, `channel`, `headless`, `sites`, `host`, `in_use`, `cap`, `current_version`, `checkpoint_at`, `last_used_at`, `sealed`, `identity_drift` |
+
+<a id="event-template-removed"></a>
+### `template.removed`
+
+| Field | Type | Required | Constraints |
+|---|---|---|---|
+| `template_id` | `string` | yes | — |
+
+<a id="event-template-host"></a>
+### `template.host`
+
+| Field | Type | Required | Constraints |
+|---|---|---|---|
+| `template_id` | `string` | yes | — |
+| `host` | `object` | yes | keys `state`, `since`, `started_at`, `restarts`, `last_error`, `pages`, `parked_pages`, `rss_bytes`, `recycle_at`, `sandboxed`, `profile_secrets`, `agents_paused`, `clipboard_needs_restart` |
+
+<a id="event-template-health"></a>
+### `template.health`
+
+| Field | Type | Required | Constraints |
+|---|---|---|---|
+| `template_id` | `string` | yes | — |
+| `site` | `object` | yes | keys `site_id`, `title`, `pack_id`, `pack_version`, `enabled`, `write_policy`, `vault_handle`, `auto_relogin`, `form`, `learned_cookie_names`, `auto_relogin_at`, `health`, `stopped_at`, `device_bound`, `added_at`, `pack`, `strategy_notes` |
+
+<a id="event-template-version"></a>
+### `template.version`
+
+| Field | Type | Required | Constraints |
+|---|---|---|---|
+| `template_id` | `string` | yes | — |
+| `version` | `object` | yes | keys `version`, `reason`, `restored_from`, `size_bytes`, `summary`, `health`, `pinned`, `last_good`, `readable`, `created_by`, `created_at` |
+
+<a id="event-template-operation"></a>
+### `template.operation`
+
+| Field | Type | Required | Constraints |
+|---|---|---|---|
+| `operation_id` | `string` | yes | — |
+| `kind` | one of `restore`, `seed` | yes | — |
+| `state` | one of `running`, `done`, `failed` | yes | — |
+| `template_id` | `string` | yes | — |
+| `version` | `integer` | no | — |
+| `error` | `object` | no | keys `code`, `message` |
+
+<a id="event-template-relogin"></a>
+### `template.relogin`
+
+| Field | Type | Required | Constraints |
+|---|---|---|---|
+| `template_id` | `string` | yes | — |
+| `relogin` | `object` | yes | keys `site_id`, `method`, `state`, `session_id`, `requested_by`, `requested_at`, `deadline_at`, `finished_at`, `agents_paused`, `sign_in_via`, `confirm_required`, `version`, `unlisted_domains`, `error` |
+
+<a id="event-template-probe"></a>
+### `template.probe`
+
+| Field | Type | Required | Constraints |
+|---|---|---|---|
+| `template_id` | `string` | yes | — |
+| `probe` | `object` | yes | keys `seq`, `site_id`, `outcome`, `reason`, `trigger`, `final_url`, `duration_ms`, `at` |
+
+<a id="event-site_pack-changed"></a>
+### `site_pack.changed`
+
+| Field | Type | Required | Constraints |
+|---|---|---|---|
+| `view` | `object` | yes | keys `pack_id`, `title`, `content_known`, `domains`, `identity_provider`, `sources`, `online`, `approved`, `offer`, `approved_revoked`, `auto_update_paused`, `previous`, `pinned_version`, `follow`, `enabled`, `local`, `local_override`, `pending`, `used_by`, `human_only`, `write_policy_default`, `stance`, `write_guards`, `verified`, `skipped` |
+
+<a id="event-site_pack-pending"></a>
+### `site_pack.pending`
+
+| Field | Type | Required | Constraints |
+|---|---|---|---|
+| `pack_id` | `string` | yes | — |
+| `to_version` | `integer` or `null` | yes | — |
+| `classification` | one of `unclassified`, `tightening`, `restrictive`, `loosening`, `neutral`, `new_pack`, `revoked`, `local_override` | yes | — |
+
+<a id="event-site_pack-status"></a>
+### `site_pack.status`
+
+| Field | Type | Required | Constraints |
+|---|---|---|---|
+| `status` | `object` | yes | keys `enabled`, `update_check`, `check_off`, `trusts_registry`, `auto_update`, `url`, `last_check_at`, `last_ok_at`, `last_outcome`, `last_error`, `failures`, `next_check_at`, `index_version`, `index_issued_at`, `index_expires_at`, `index_signed_by`, `index_packs`, `index_origin`, `stale`, `clock_skew_ms`, `keys_version`, `snapshot`, `bundled`, `local`, `skipped`, `last_load_at` |
 
 <a id="event-log-record"></a>
 ### `log.record`

@@ -1,12 +1,12 @@
 /** @module interface/mcp/tools/inspection — screenshot, snapshot, get_content, get_text, evaluate. */
 
 import { dirname, join } from 'node:path';
-import type { Page } from 'playwright';
 import { sessionDirLayout } from '../../../../app/sessions/profile-dir.ts';
 import type { Session } from '../../../../domain/session/session.ts';
 import { AppError, isAppError } from '../../../../kernel/errors/app-error.ts';
 import { serializeError } from '../../../../kernel/errors/serialize-error.ts';
 import type { PageReadRequest } from '../../../../ports/page-actions.ts';
+import type { Page } from '../../../../ports/page-types.ts';
 import { requireSession, type ToolCallContext } from '../../context.ts';
 import {
   type ContentBlock,
@@ -22,6 +22,7 @@ import { drive, firstLine, pageOf, registryError, safeUrl } from '../shared.ts';
 import { contentWhenSettled } from './content.ts';
 import { wrapFunctionExpression } from './evaluate-wrap.ts';
 import { pageText, type TextPage } from './paging.ts';
+import { captureScreenshot, pngSize } from './screenshot-capture.ts';
 
 /** Content type of every tool screenshot. */
 export const SCREENSHOT_CONTENT_TYPE = 'image/png';
@@ -70,20 +71,17 @@ export const screenshot = defineTool('screenshot', {
       savedTo = await resolveScreenshotSavePath(dataDir, session.id, args.save_path);
       await ctx.services.fs.mkdir(dirname(savedTo));
     }
-    const path = savedTo;
-    const buffer = await drive(ctx, { sessionId: session.id, what: 'screenshot' }, () =>
-      page.screenshot({
-        fullPage: args.full_page,
-        ...(args.clip !== undefined && { clip: args.clip }),
-        omitBackground: args.omit_background,
-        ...(path !== undefined && { path }),
-      }),
-    );
-    const bytes = new Uint8Array(buffer);
-    const viewport = page.viewportSize() ?? { width: 0, height: 0 };
+    const bytes = await captureScreenshot(ctx, session, page, {
+      fullPage: args.full_page,
+      ...(args.clip !== undefined && { clip: args.clip }),
+      omitBackground: args.omit_background,
+      ...(savedTo !== undefined && { path: savedTo }),
+    });
+    // The image's own size (a clip, a full page, a template page without a fixed viewport).
+    const size = pngSize(bytes) ?? page.viewportSize() ?? { width: 0, height: 0 };
     const artifact = await archive(ctx, session.id, bytes, {
-      width: viewport.width,
-      height: viewport.height,
+      width: size.width,
+      height: size.height,
       url: safeUrl(page),
     });
     const content: ContentBlock[] = [
@@ -100,8 +98,8 @@ export const screenshot = defineTool('screenshot', {
       content,
       structured: {
         ...(savedTo !== undefined && { saved_to: savedTo }),
-        width: viewport.width,
-        height: viewport.height,
+        width: size.width,
+        height: size.height,
         bytes: bytes.byteLength,
       },
       ...(artifact !== undefined && {
@@ -184,17 +182,20 @@ async function ownRead(
 /**
  * Redacts the whole text first, then cuts the page: a credential that straddles a page boundary is
  * still scrubbed, and the offsets index the text the agent actually receives. This is the one place
- * every reading tool's text passes before it is cut (`get_content`, `get_text`, `snapshot`): any
- * further redaction whose matches a cut could split (a sealed session's cookie values, spec 13
- * §5.4) belongs here, ahead of `pageText`, not only in the dispatcher.
+ * every reading tool's text passes before it is cut (`get_content`, `get_text`, `snapshot`), so both
+ * redactions run here on the whole text: the vault's values, then a sealed template session's
+ * (spec 13 §5.4, deny by default). The dispatcher's pass over the result cannot see the two halves
+ * of a value cut at a page boundary.
  */
-function paged(
+async function paged(
   ctx: ToolCallContext,
   session: Session,
   text: string,
   args: { readonly offset: number; readonly max_chars: number },
-): TextPage {
-  return pageText(ctx.services.redaction.scrubText(session.id, text), args.offset, args.max_chars);
+): Promise<TextPage> {
+  const scrubbed = ctx.services.redaction.scrubText(session.id, text);
+  const sealed = (await ctx.sealedScrubber?.()) ?? null;
+  return pageText(sealed === null ? scrubbed : sealed(scrubbed), args.offset, args.max_chars);
 }
 
 /** `snapshot`: ARIA accessibility tree (YAML) of the body or of the first `selector` match, paged. */
@@ -210,14 +211,15 @@ export const snapshot = defineTool('snapshot', {
       if ((await matches.count()) === 0) throw notFound(selector);
       return matches.first().ariaSnapshot({ timeout: READ_TIMEOUT_MS });
     });
-    const { chunk, ...paging } = paged(ctx, session, full, args);
+    const { chunk, ...paging } = await paged(ctx, session, full, args);
     return json({ session_id: session.id, url: safeUrl(page), tree: chunk, ...paging });
   },
 });
 
 /**
  * `get_content`: `page.content()` (waiting out a navigation in flight once, `contentWhenSettled`),
- * or the `outerHTML` of the first `selector` match, paged.
+ * or the `outerHTML` of the first `selector` match, paged (a webmail message was 5.5 MB in one
+ * result in the workload test of 2026-11-17).
  */
 export const getContent = defineTool('get_content', {
   policies: [sessionOwnership],
@@ -228,7 +230,7 @@ export const getContent = defineTool('get_content', {
       args.selector === undefined
         ? await contentWhenSettled(ctx, page, session.id)
         : await ownRead(ctx, session, page, 'outer_html', args.selector);
-    const { chunk, ...paging } = paged(ctx, session, full, args);
+    const { chunk, ...paging } = await paged(ctx, session, full, args);
     return json({ session_id: session.id, url: safeUrl(page), html: chunk, ...paging });
   },
 });
@@ -240,7 +242,7 @@ export const getText = defineTool('get_text', {
     const session = requireSession(ctx);
     const page = pageOf(ctx, session, args.tab_id);
     const full = await ownRead(ctx, session, page, 'text', args.selector);
-    const { chunk, ...paging } = paged(ctx, session, full, args);
+    const { chunk, ...paging } = await paged(ctx, session, full, args);
     return json({ session_id: session.id, url: safeUrl(page), text: chunk, ...paging });
   },
 });

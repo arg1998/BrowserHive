@@ -15,6 +15,22 @@ import { runInit } from './commands/init.ts';
 import { runPurge } from './commands/purge.ts';
 import { runSavedLoginsList, runSavedLoginsRemove } from './commands/saved-logins.ts';
 import { runServe } from './commands/serve.ts';
+import { runSitePacks } from './commands/sitepacks.ts';
+import { runSitepacksVerify } from './commands/sitepacks-verify.ts';
+import { runTemplatesList, runTemplatesRm } from './commands/templates.ts';
+import { runTemplatesClipboard } from './commands/templates-clipboard.ts';
+import { runTemplatesCreate, runTemplatesFinish } from './commands/templates-create.ts';
+import { runTemplatesLogin } from './commands/templates-login.ts';
+import {
+  runTemplatesAvailability,
+  runTemplatesHost,
+  runTemplatesSave,
+  runTemplatesShow,
+  runTemplatesVersions,
+} from './commands/templates-ops.ts';
+import { runTemplatesProbe } from './commands/templates-probe.ts';
+import { runTemplatesRekey } from './commands/templates-rekey.ts';
+import { runTemplatesRestore, runTemplatesSeed } from './commands/templates-state.ts';
 import { runVersion } from './commands/version.ts';
 import type { CliDeps, CommandContext } from './deps.ts';
 import { renderCommandHelp } from './help.ts';
@@ -89,6 +105,41 @@ export async function runInvocation(
         invocation.sample,
         invocation.json,
       );
+    case 'templates-list':
+      return runTemplatesList(context, invocation.remote, invocation.json);
+    case 'templates-create':
+      return runTemplatesCreate(context, invocation);
+    case 'templates-finish':
+      return runTemplatesFinish(context, invocation);
+    case 'templates-rm':
+      return runTemplatesRm(context, invocation);
+    case 'templates-show':
+      return runTemplatesShow(context, invocation);
+    case 'templates-seed':
+      return runTemplatesSeed(context, invocation);
+    case 'templates-versions':
+      return runTemplatesVersions(context, invocation);
+    case 'templates-save':
+      return runTemplatesSave(context, invocation);
+    case 'templates-restore':
+      return runTemplatesRestore(context, invocation);
+    case 'templates-host':
+      return runTemplatesHost(context, invocation);
+    case 'templates-clipboard':
+      return runTemplatesClipboard(context, invocation);
+    case 'templates-disable':
+    case 'templates-enable':
+      return runTemplatesAvailability(context, invocation);
+    case 'templates-login':
+      return runTemplatesLogin(context, invocation);
+    case 'templates-probe':
+      return runTemplatesProbe(context, invocation);
+    case 'templates-rekey':
+      return runTemplatesRekey(context, invocation);
+    case 'sitepacks':
+      return runSitePacks(context, invocation);
+    case 'sitepacks-verify':
+      return runSitepacksVerify(context, invocation);
     case 'saved-logins-list':
       return runSavedLoginsList(context, invocation.remote, invocation.json);
     case 'saved-logins-rm':

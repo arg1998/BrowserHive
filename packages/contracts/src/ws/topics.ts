@@ -15,6 +15,8 @@ export const WS_STATIC_TOPICS = [
   'logs',
   'notifications',
   'channels',
+  'templates',
+  'site-packs',
   'auth-states',
 ] as const;
 /** Static topic name. */

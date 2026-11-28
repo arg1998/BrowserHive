@@ -16,6 +16,7 @@
     "./http": "./src/http/index.ts",
     "./ws": "./src/ws/index.ts",
     "./notifications": "./src/notifications/index.ts",
+    "./site-packs": "./src/site-packs/index.ts",
     "./paths": "./src/paths/index.ts"
   },
   "scripts": {

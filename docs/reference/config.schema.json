@@ -159,6 +159,24 @@
         "string"
       ]
     },
+    "headedWindows": {
+      "default": "minimized",
+      "anyOf": [
+        {
+          "type": "string",
+          "enum": [
+            "minimized",
+            "normal"
+          ]
+        },
+        {
+          "$ref": "#/$defs/configRef"
+        }
+      ],
+      "description": "How a headed browser's windows open on this machine's screen. minimized: every window of a headed session opens minimized in the background; on Linux, where Chrome brings a window to the front when an agent clicks in it, BrowserHive minimizes it again within about 40 ms for as long as the call lasts. A window you restore yourself stays open. normal: ordinary background windows (on Linux an agent's click brings one to the front). On Linux X11 a page sees no difference; Windows, macOS and Wayland were not measured, so choose normal if a site behaves differently (stealth guide). Also the default Agent windows of new templates.",
+      "x-browserhive-env": "BROWSERHIVE_HEADED_WINDOWS",
+      "x-browserhive-cli": "--headedWindows"
+    },
     "defaultChannel": {
       "default": "chromium",
       "anyOf": [
@@ -266,6 +284,136 @@
       "x-browserhive-env": "BROWSERHIVE_VAULT",
       "x-browserhive-cli": "--vault"
     },
+    "templates": {
+      "description": "Session templates. false: list_templates answers TOOL_NOT_AVAILABLE, launch_session template answers TEMPLATE_NOT_FOUND, and no template browser starts.",
+      "x-browserhive-env": "BROWSERHIVE_TEMPLATES",
+      "x-browserhive-cli": "--templates",
+      "type": [
+        "boolean",
+        "string"
+      ]
+    },
+    "templateKey": {
+      "type": "string",
+      "description": "Key that encrypts template checkpoints and versions (base64 of 32 bytes). Prefer BROWSERHIVE_TEMPLATE_KEY; absent = <dataDir>/admin/template.key, created on first use.",
+      "x-browserhive-env": "BROWSERHIVE_TEMPLATE_KEY",
+      "x-browserhive-cli": "--templateKey",
+      "x-browserhive-secret": true
+    },
+    "templateKeyPrevious": {
+      "type": "string",
+      "description": "The previous template key, read only: lets the server read files not yet re-encrypted by browserhive templates rekey.",
+      "x-browserhive-env": "BROWSERHIVE_TEMPLATE_KEY_PREVIOUS",
+      "x-browserhive-cli": "--templateKeyPrevious",
+      "x-browserhive-secret": true
+    },
+    "templateCheckpointInterval": {
+      "description": "How often a running template browser's rolling checkpoint is rewritten; versions are written at milestones only.",
+      "default": "15m",
+      "x-browserhive-env": "BROWSERHIVE_TEMPLATE_CHECKPOINT_INTERVAL",
+      "x-browserhive-cli": "--templateCheckpointInterval",
+      "type": [
+        "number",
+        "string"
+      ]
+    },
+    "templateVersionsKeep": {
+      "description": "Versions kept per template, plus every pinned version and the newest one with every site signed in.",
+      "x-browserhive-env": "BROWSERHIVE_TEMPLATE_VERSIONS_KEEP",
+      "x-browserhive-cli": "--templateVersionsKeep",
+      "type": [
+        "number",
+        "string"
+      ]
+    },
+    "templateRecycleRss": {
+      "description": "A template browser's memory (PSS on Linux, RSS elsewhere) above which the heaviest session's largest background tab is closed, a minute later all its tabs, then the browser is drained and restarted.",
+      "default": "3GiB",
+      "x-browserhive-env": "BROWSERHIVE_TEMPLATE_RECYCLE_RSS",
+      "x-browserhive-cli": "--templateRecycleRss",
+      "type": [
+        "number",
+        "string"
+      ]
+    },
+    "templateHostIdleTimeout": {
+      "description": "How long a template's browser stays open with no session before it is stopped; 0 = never.",
+      "default": "1h",
+      "x-browserhive-env": "BROWSERHIVE_TEMPLATE_HOST_IDLE_TIMEOUT",
+      "x-browserhive-cli": "--templateHostIdleTimeout",
+      "type": [
+        "number",
+        "string"
+      ]
+    },
+    "templateMaxPagesPerHost": {
+      "description": "Agent pages per template browser (parked and maintenance pages excluded); each session may hold max(2, floor(value / cap)).",
+      "x-browserhive-env": "BROWSERHIVE_TEMPLATE_MAX_PAGES_PER_HOST",
+      "x-browserhive-cli": "--templateMaxPagesPerHost",
+      "type": [
+        "number",
+        "string"
+      ]
+    },
+    "templateRecycleAfter": {
+      "description": "Age after which a template's browser is drained and restarted.",
+      "default": "24h",
+      "x-browserhive-env": "BROWSERHIVE_TEMPLATE_RECYCLE_AFTER",
+      "x-browserhive-cli": "--templateRecycleAfter",
+      "type": [
+        "number",
+        "string"
+      ]
+    },
+    "templateDrainTimeout": {
+      "description": "How long a draining template browser waits for its sessions before closing them.",
+      "default": "15m",
+      "x-browserhive-env": "BROWSERHIVE_TEMPLATE_DRAIN_TIMEOUT",
+      "x-browserhive-cli": "--templateDrainTimeout",
+      "type": [
+        "number",
+        "string"
+      ]
+    },
+    "sitePacks": {
+      "description": "Site packs for template sites (spec 13 §9). false: no pack data is used; template sites are generic (learned-cookie probes, no guards, no challenges).",
+      "x-browserhive-env": "BROWSERHIVE_SITE_PACKS",
+      "x-browserhive-cli": "--sitePacks",
+      "type": [
+        "boolean",
+        "string"
+      ]
+    },
+    "sitePacksUpdateCheck": {
+      "description": "The automatic site-pack update check (D-55): 5 minutes after start and then every 24 h ± 2 h, an anonymous GET of the registry's signed index only (keys.json, index.json and their signatures; no cookie, query, version or install identifier). Pack files are fetched only when an operator downloads one, or by auto-update. false: BrowserHive makes no request to the registry at all (air-gapped or opted-out hosts; import packs by hand).",
+      "x-browserhive-env": "BROWSERHIVE_SITE_PACKS_UPDATE_CHECK",
+      "x-browserhive-cli": "--sitePacksUpdateCheck",
+      "type": [
+        "boolean",
+        "string"
+      ]
+    },
+    "sitePacksAutoUpdate": {
+      "description": "true: registry updates of followed packs that only tighten rules (or change nothing) are downloaded and applied without approval. Updates that relax rules or can stop a site, domain changes, bundled versions and local files always wait for an operator.",
+      "x-browserhive-env": "BROWSERHIVE_SITE_PACKS_AUTO_UPDATE",
+      "x-browserhive-cli": "--sitePacksAutoUpdate",
+      "type": [
+        "boolean",
+        "string"
+      ]
+    },
+    "sitePacksUrl": {
+      "type": "string",
+      "description": "The site-pack registry folder (https only). A mirror must serve the same signed files; they are verified against the keys pinned in BrowserHive whatever the URL.",
+      "x-browserhive-env": "BROWSERHIVE_SITE_PACKS_URL",
+      "x-browserhive-cli": "--sitePacksUrl"
+    },
+    "sitePacksDir": {
+      "type": "string",
+      "description": "Folder of local site packs (<pack id>.json). A local file applies only after an operator approves its content, once per SHA-256. Absent = <dataDir>/site-packs/local.",
+      "x-browserhive-env": "BROWSERHIVE_SITE_PACKS_DIR",
+      "x-browserhive-cli": "--sitePacksDir"
+    },
     "stealth": {
       "default": "standard",
       "anyOf": [
@@ -284,25 +432,6 @@
       "description": "Stealth level. max also defaults fingerprint to true.",
       "x-browserhive-env": "BROWSERHIVE_STEALTH",
       "x-browserhive-cli": "--stealth"
-    },
-    "stealthDriver": {
-      "default": "auto",
-      "anyOf": [
-        {
-          "type": "string",
-          "enum": [
-            "auto",
-            "patchright",
-            "playwright"
-          ]
-        },
-        {
-          "$ref": "#/$defs/configRef"
-        }
-      ],
-      "description": "Chromium driver for stealth sessions. auto uses Patchright when installed, else Playwright.",
-      "x-browserhive-env": "BROWSERHIVE_STEALTH_DRIVER",
-      "x-browserhive-cli": "--stealthDriver"
     },
     "fingerprint": {
       "description": "Coherent fingerprint identity per session. Defaults to true only when stealth=max. Derived from stealth when unset.",

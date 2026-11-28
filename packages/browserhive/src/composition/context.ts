@@ -47,7 +47,13 @@ import type {
   ReportSettingsStore,
   RuntimeFacts,
   SessionService,
+  SitePackRegistry,
+  SitePackRegistryClient,
+  StrategyState,
   SystemStatusService,
+  TemplateRecordingService,
+  TemplateRefusals,
+  TemplateService,
   ToolDispatcher,
   VaultRedaction,
   VaultService,
@@ -57,7 +63,9 @@ import type { RealtimeMetricsSource } from './adapters/metrics.ts';
 import type { DataDirLayout } from './data-dir.ts';
 import type { PhaseTracker } from './health.ts';
 import type { DataDirLock } from './lock-file.ts';
+import type { TemplatesParts } from './phases/domain-templates.ts';
 import type { SandboxWiring } from './sandbox.ts';
+import type { SitePackPagesParts } from './site-packs-pages.ts';
 import type { BootInput } from './types.ts';
 
 /** Filled by `observability`. */
@@ -97,7 +105,7 @@ export interface DomainPart {
   readonly ids: IdGenerator;
   readonly bus: EventBus<DomainEvents>;
   readonly degradations: DegradationService;
-  readonly driverName: () => 'patchright' | 'playwright';
+  readonly driverName: () => 'patchright';
   readonly browserInstalled: boolean;
   /** Version of the Chromium build `chromium` sessions launch; `null` when it is not installed. */
   readonly chromiumVersion: string | null;
@@ -132,6 +140,25 @@ export interface DomainPart {
   readonly reportService: ReportService;
   /** The `publicUrl` check (spec 08 §5.8). */
   readonly publicUrl: PublicUrlChecker;
+  /** Session templates (spec 13). */
+  readonly templates: TemplateService;
+  /** Recording a template's sign-ins and the T1a host routes (spec 13 §7.1, §11.1). */
+  readonly templateRecording: TemplateRecordingService;
+  /** The agents a template's access rules refused (D60). */
+  readonly templateRefusals: TemplateRefusals;
+  /** Template edits, actions, versions and operations (T1b). */
+  readonly templateParts: Pick<
+    TemplatesParts,
+    'edit' | 'actions' | 'state' | 'operations' | 'supervisor' | 'healthRoutes' | 'health'
+  >;
+  /** Site packs (spec 13 §9, T3a). */
+  readonly sitePacks: SitePackRegistry;
+  /** The registry client (T4b); `null` when it could not start. */
+  readonly sitePackClient: SitePackRegistryClient | null;
+  /** Site pack enforcement on pages and tools (spec 13 §9.3, §9.5; T3a). */
+  readonly sitePackPages: SitePackPagesParts;
+  /** The strategy state a restart keeps (D53); `null` when templates or site packs are off. */
+  readonly strategyState: StrategyState | null;
   /** Random per start; `GET /health` reports it (D-37). */
   readonly instanceId: string;
   readonly preferences: PreferenceService;

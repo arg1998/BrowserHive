@@ -1,6 +1,7 @@
 /** @module composition/phases/domain-tools — MCP runtime facts, tool registry, `ToolServices` and the shared `ToolDispatcher` (spec 02 §2). */
 
 import type { ServerConfig } from '@browserhive/contracts/config';
+import type { SiteHold } from '@browserhive/core/ports/security-intercepts';
 import type {
   Clock,
   DomainEvents,
@@ -16,10 +17,14 @@ import type {
   PageActions,
   RuntimeFacts,
   SessionService,
+  SiteActionStrategies,
+  SiteToolGate,
+  TemplateService,
   VaultRedaction,
   VaultService,
 } from '@browserhive/core/server';
 import { createNodeToolFs, createToolRegistry, ToolDispatcher } from '@browserhive/core/server';
+import { selfOriginsOf } from './domain-templates.ts';
 
 /** Inputs of {@link buildTools}. */
 export interface ToolsInput {
@@ -34,7 +39,18 @@ export interface ToolsInput {
   readonly vaultRedaction: VaultRedaction;
   readonly authStates: AuthStateStore;
   readonly blocklist: BlocklistService;
+  readonly templates: TemplateService;
+  /** Agents wait while the operator signs in (D-60); absent under `templates=false`. */
+  readonly templatePause?: {
+    wait(templateId: string, name: string, signal?: AbortSignal): Promise<void>;
+  };
+  /** The security intercepts holding template sessions (spec 13 §9.3); absent when site packs are off. */
+  readonly siteHolds?: { holdOf(sessionId: string): SiteHold | null };
   readonly pageActions: PageActions;
+  /** Site pack enforcement on the tool path (spec 13 §9.3, §9.5); absent under `templates=false`. */
+  readonly siteGuards?: SiteToolGate;
+  /** Before-action strategies (spec 13 §9.4); absent when site packs are off. */
+  readonly siteActions?: SiteActionStrategies;
   readonly redactor: Redactor;
   readonly bus: EventBus<DomainEvents>;
   readonly clock: Clock;
@@ -57,6 +73,9 @@ export function runtimeFactsFor(input: ToolsInput): RuntimeFacts {
     },
     dataDir: config.dataDir,
     persistenceMode: config.persistence,
+    templates: config.templates,
+    // Template sessions' `navigate`/`new_tab` to BrowserHive itself answer `#browserhive` (§3.8).
+    selfOrigins: config.templates ? selfOriginsOf(config) : [],
     launchDefaults: { channel: config.defaultChannel, headless: config.defaultHeadless },
   };
 }
@@ -75,7 +94,12 @@ export function buildTools(input: ToolsInput): {
       vault: input.vault,
       authStates: input.authStates,
       blocklist: input.blocklist,
+      templates: input.templates,
+      ...(input.templatePause !== undefined && { templatePause: input.templatePause }),
+      ...(input.siteHolds !== undefined && { siteHolds: input.siteHolds }),
       pageActions: input.pageActions,
+      ...(input.siteGuards !== undefined && { siteGuards: input.siteGuards }),
+      ...(input.siteActions !== undefined && { siteActions: input.siteActions }),
       fs: createNodeToolFs(),
       redaction: {
         scrubText: (sessionId, text) =>
@@ -87,7 +111,10 @@ export function buildTools(input: ToolsInput): {
       ids: input.ids,
       runtime,
     },
-    registry: createToolRegistry(runtime),
+    // `templates=false`: list_templates answers TOOL_NOT_AVAILABLE (spec 08 §5.9).
+    registry: createToolRegistry(runtime, {
+      disabledPacks: input.config.templates ? [] : ['templates'],
+    }),
     logger: input.logger,
   });
   return { runtime, dispatcher };

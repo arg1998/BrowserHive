@@ -3,7 +3,7 @@
 import type { VaultAccessEvent } from '@browserhive/contracts/ws';
 import type { z } from 'zod';
 import type { TracingHandle } from '../../ports/browser-driver.ts';
-import type { AuthorizationRule } from './bindings.ts';
+import type { AuthorizationRule } from '../policies/access-rule.ts';
 import type { EntryHarnessRules } from './harness-rule.ts';
 
 /** The minimal page surface the broker drives (a subset of Playwright's `Page`, for testability). */
@@ -41,6 +41,18 @@ export interface VaultFillSession {
   readonly harness: string | null;
   /** The launch declared harness name (`sessions.harness_declared`), or `null` (D-48). */
   readonly harnessDeclared: string | null;
+  /**
+   * A session launched from a session template: every fill is refused (`not_authorized`, audited
+   * as `template_session`), because a fill would sign the template in for every principal it
+   * allows, past the binding's own rules (spec 13 §5.5).
+   */
+  readonly template?: boolean;
+  /**
+   * The template whose maintenance session this is (from `sessions.template_mode`, never the slug),
+   * or absent. A template's auto-relogin in its own maintenance session satisfies the binding's
+   * session rule: the principal `template:<id>` is reserved and the binding names it (spec 13 §8.4).
+   */
+  readonly maintenanceOf?: string | null;
 }
 
 /** The `vault_fill` tool input (camelCase). */
@@ -67,6 +79,16 @@ export interface VaultFillContext {
   /** The `vault_fill` tool call's event id, for the audit row and the confirm request. */
   readonly toolEventId?: string | null;
   readonly signal?: AbortSignal;
+  /**
+   * A template's auto-relogin (spec 13 §8.4): BrowserHive fills as `template:<template_id>` into a
+   * maintenance session of the template's own browser. Every gate runs as for any fill, except that
+   * an empty principal list does not admit it (the binding must name the template), and the audit row
+   * carries `trigger: 'auto_relogin'` with the operator who linked the binding.
+   */
+  readonly autoRelogin?: {
+    readonly templateId: string;
+    readonly linkedBy: string | null;
+  };
 }
 
 /** `vault_fill` outcome; `reason` carries the code on non-success. */

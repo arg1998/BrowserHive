@@ -3,35 +3,14 @@
 import { buildDigest, reportMessage } from '../../src/app/notifications/reports.ts';
 import { sampleDigestFacts } from '../../src/app/notifications/samples.ts';
 import { ARCHIVED_ID, CLOSED_ID, EVENT_OK } from './http-fixtures.ts';
-import type { HttpKit } from './http-kit.ts';
 import { PASSWORD } from './http-kit.ts';
+import { TEMPLATE_HEALTH_CASES } from './http-route-cases-health.ts';
+import { SITE_PACK_CASES } from './http-route-cases-site-packs.ts';
+import { TEMPLATE_OPS_CASES } from './http-route-cases-templates.ts';
 
-/** Context handed to dynamic paths and setup hooks. */
-export interface CaseContext {
-  readonly kit: HttpKit;
-  readonly cookie: string;
-  /** Values produced by `setup`. */
-  readonly state: Record<string, string>;
-}
+export type { CaseContext, CaseRequest, RouteCase } from './http-route-case-types.ts';
 
-/** One request of a case. */
-export interface CaseRequest {
-  readonly method?: string;
-  readonly path: string | ((ctx: CaseContext) => string);
-  readonly body?: unknown;
-  readonly headers?: Record<string, string>;
-  /** Send without the session cookie. */
-  readonly anonymous?: boolean;
-}
-
-/** The cases of one operation. */
-export interface RouteCase {
-  readonly operationId: string;
-  readonly success: CaseRequest & { readonly status: number };
-  /** `null` when the route declares no request schema (nothing can fail validation). */
-  readonly invalid: CaseRequest | null;
-  readonly setup?: (ctx: CaseContext) => Promise<void>;
-}
+import type { CaseContext, RouteCase } from './http-route-case-types.ts';
 
 /** A valid `Idempotency-Key`. */
 export const IDEMPOTENCY_KEY = '5b3e6f2a-6d8f-4e8a-9d62-2b0d8a1d2c11';
@@ -48,6 +27,34 @@ async function webhookChannel(ctx: CaseContext): Promise<void> {
   const body = (await response.json()) as { channel?: { channel_id: string } };
   ctx.state['channel'] = body.channel?.channel_id ?? 'nc-placeholder01';
 }
+
+export { TEMPLATE_BODY, template } from './http-route-case-types.ts';
+
+import { TEMPLATE_BODY, template } from './http-route-case-types.ts';
+
+/** A template with its sign-in window open and a new sign-in cookie on its site. */
+async function recording(ctx: CaseContext): Promise<void> {
+  await template(ctx);
+  await ctx.kit.request('POST', api(`/templates/${ctx.state['template'] ?? ''}/recording`), {
+    cookie: ctx.cookie,
+    body: {},
+  });
+  ctx.kit.templateOps.jarCookies = [
+    {
+      name: 'sid',
+      value: 'sid-value-0000000',
+      domain: '.site-a.test',
+      path: '/',
+      expires: 2_000_000_000,
+      httpOnly: true,
+      secure: true,
+      sameSite: 'Lax',
+    },
+  ];
+}
+
+const tpl = (path: string) => (ctx: CaseContext) =>
+  api(`/templates/${ctx.state['template'] ?? ''}${path}`);
 
 /** An in-app digest copy (D-45) for the report routes. */
 async function inAppReport(ctx: CaseContext): Promise<void> {
@@ -158,6 +165,9 @@ const bad = api('/sessions/NOT_AN_ID');
 
 /** Every case, in manifest order. */
 export const ROUTE_CASES: readonly RouteCase[] = [
+  ...TEMPLATE_OPS_CASES,
+  ...TEMPLATE_HEALTH_CASES,
+  ...SITE_PACK_CASES,
   { operationId: 'getHealth', success: { path: api('/health'), status: 200 }, invalid: null },
   {
     operationId: 'login',
@@ -769,6 +779,86 @@ export const ROUTE_CASES: readonly RouteCase[] = [
     operationId: 'search',
     success: { path: api('/search?q=shop'), status: 200 },
     invalid: { path: api('/search?q=s') },
+  },
+  {
+    operationId: 'listTemplates',
+    success: { path: api('/templates'), status: 200 },
+    invalid: { path: api('/templates?sort=bogus') },
+  },
+  {
+    operationId: 'createTemplate',
+    success: { method: 'POST', path: api('/templates'), body: TEMPLATE_BODY, status: 201 },
+    invalid: { method: 'POST', path: api('/templates'), body: { name: 'X', sites: [] } },
+  },
+  {
+    operationId: 'getTemplate',
+    setup: template,
+    success: { path: (ctx) => api(`/templates/${ctx.state['template'] ?? ''}`), status: 200 },
+    invalid: { path: api('/templates/bad') },
+  },
+  {
+    operationId: 'listTemplateRefusals',
+    setup: template,
+    success: {
+      path: (ctx) => api(`/templates/${ctx.state['template'] ?? ''}/refusals`),
+      status: 200,
+    },
+    invalid: { path: api('/templates/bad/refusals') },
+  },
+  {
+    operationId: 'deleteTemplate',
+    setup: template,
+    success: {
+      method: 'DELETE',
+      path: (ctx) => api(`/templates/${ctx.state['template'] ?? ''}`),
+      status: 200,
+    },
+    invalid: { method: 'DELETE', path: api('/templates/bad') },
+  },
+  {
+    operationId: 'removeTemplateSignIn',
+    setup: template,
+    success: {
+      method: 'POST',
+      path: tpl('/domains/idp.test/remove-sign-in'),
+      status: 200,
+    },
+    invalid: { method: 'POST', path: api('/templates/bad/domains/idp.test/remove-sign-in') },
+  },
+  {
+    operationId: 'startTemplateRecording',
+    setup: template,
+    success: { method: 'POST', path: tpl('/recording'), body: {}, status: 200 },
+    invalid: { method: 'POST', path: tpl('/recording'), body: { sites: [] } },
+  },
+  {
+    operationId: 'confirmTemplateRecording',
+    setup: recording,
+    success: {
+      method: 'POST',
+      path: tpl('/recording/confirm'),
+      body: { site_id: 'site-a.test' },
+      status: 200,
+    },
+    invalid: { method: 'POST', path: tpl('/recording/confirm'), body: {} },
+  },
+  {
+    operationId: 'finishTemplateRecording',
+    setup: recording,
+    success: { method: 'POST', path: tpl('/recording/finish'), body: {}, status: 200 },
+    invalid: { method: 'POST', path: tpl('/recording/finish'), body: { remove_sign_ins: 'x' } },
+  },
+  {
+    operationId: 'cancelTemplateRecording',
+    setup: template,
+    success: { method: 'DELETE', path: tpl('/recording'), status: 200 },
+    invalid: { method: 'DELETE', path: api('/templates/bad/recording') },
+  },
+  {
+    operationId: 'clearTemplateProfileSecrets',
+    setup: template,
+    success: { method: 'POST', path: tpl('/host/clear-profile-secrets'), status: 200 },
+    invalid: { method: 'POST', path: api('/templates/bad/host/clear-profile-secrets') },
   },
   {
     operationId: 'reportClientError',

@@ -22,7 +22,7 @@ Bun.serve :9876
 
 Application: sessions · attention · vault · auth · blocklist · notifications · observability
 Domain:      session state machine · lease · identity/stealth · vault broker · operator requests
-Infra:       browser driver (Playwright/Patchright) · SQLite (Kysely) · logger · OpenTelemetry · file layout
+Infra:       browser driver (Patchright) · SQLite (Kysely) · logger · OpenTelemetry · file layout
 Event bus ─► DB projection · WebSocket feed · notifications · OTLP (opt-in)
 ```
 
@@ -34,7 +34,7 @@ Bun workspaces, boundaries enforced by `dependency-cruiser` and TypeScript proje
 
 | Package | Published | Contents |
 |---|---|---|
-| `packages/contracts` (`@browserhive/contracts`) | no | Every wire shape as zod: config schema and key registry, error registry, enums, the 45 tool contracts, REST DTOs and the endpoint manifest, the WebSocket protocol. Platform-neutral; depends on zod only. |
+| `packages/contracts` (`@browserhive/contracts`) | no | Every wire shape as zod: config schema and key registry, error registry, enums, the 46 tool contracts, REST DTOs and the endpoint manifest, the WebSocket protocol. Platform-neutral; depends on zod only. |
 | `packages/core` (`@browserhive/core`) | no | Everything server-side, in layers (below). |
 | `packages/dashboard` (`@browserhive/dashboard`) | no | React 19 SPA (Vite, Tailwind v4, TanStack Router/Query/Table). Imports only `@browserhive/contracts`. |
 | `packages/browserhive` (`browserhive`) | **yes** | CLI, composition root, programmatic API (`createServer`). Bundles core and the dashboard. |
@@ -50,13 +50,13 @@ Bun workspaces, boundaries enforced by `dependency-cruiser` and TypeScript proje
 | `interface` (MCP tools and dispatcher, HTTP routes, WebSocket hub, static files) | kernel, contracts, app, port types | infra, Playwright |
 | `browserhive/composition` | everything | — |
 
-Playwright and Patchright may be imported only under `infra/browsers/`; Kysely and `bun:sqlite` only under `infra/persistence/`.
+The browser driver, Patchright, may be imported only under `infra/browsers/` (other layers may use its types; `playwright` and `playwright-core` are not runtime dependencies, D-65); Kysely and `bun:sqlite` only under `infra/persistence/`. `interface/` names Playwright's page-level types (`Page`, `Dialog`, `Download`, `Response`, `CDPSession`) only through `ports/page-types.ts`, so no interface module can import `BrowserContext`. dependency-cruiser enforces all three, and `test/lint/depcruise-rules.test.ts` checks that each rule still fires on a fixture that breaks it.
 
 ## Subsystems
 
 - **Sessions:** registry, explicit state machine (`reserved → launching → live ⇄ paused → draining → closed | crashed`), sliding pausable lease, and a named creation pipeline (`validate → admit → reserve → prepareProfile → resolveIdentity → launch → installPolicies → startTracing → applyIdentity → register`) where every phase registers a compensator (D-21).
-- **Browser driver:** channel map, launch-argument deny-list, Patchright resolution, identity and fingerprint, tracing, blocklist route ([spec 11](../../specs/11-stealth.md)).
-- **Tools:** 43 declarative tool definitions in packs, one dispatcher pipeline: parse → authorize → policy → execute → map error → classify → observe. The tool surface is frozen (D-12, [spec 02](../../specs/02-mcp-and-tools.md)).
+- **Browser driver:** Patchright for every session (D-65), channel map, launch-argument deny-list, identity and fingerprint, tracing, blocklist route ([spec 11](../../specs/11-stealth.md)). `BrowserDriver.launch` returns a `SessionView` over a `BrowserHost` ([spec 13 §3.13](../../specs/13-session-templates.md#313-the-driver-port-browserhost-and-sessionview-pr-t0c)). The host is the browser and its context: identity, capabilities, tracing, crash and close. An exclusive session's host is its own. A session sees its host only as a `SessionHost` (`view.host`): facts and page-scoped helpers, never the context, the browser or `close()`; a grep rule bans `.context()` in `interface/` and `app/`. The view is what one session may touch: its pages, new pages, cookies, extra headers, its storage-state source and CDP sessions on its own pages. Tools, the live view and the vault go through the view, never the context. Every host has a page-attribution dispatcher (`infra/browsers/page-dispatcher.ts` over the pure `page-attribution.ts`). It assigns each new page to one session by a claim, else by its opener (closed openers are remembered), else it parks the page. A page reaches a session's tab registry only after that. An exclusive host's fallback is its one session, so every page of the context is that session's. A seeded property suite (`page-attribution.property.test.ts`) guards the invariant: no page is in two sessions, and an attribution never changes.
+- **Tools:** 46 declarative tool definitions in packs, one dispatcher pipeline: parse → authorize → policy → execute → map error → classify → observe. The 43 tools of the first release are frozen; 0.3.0 adds `get_text`, `delete_saved_auth` and `list_templates` (the last), additively (D-12, D-49, [spec 02](../../specs/02-mcp-and-tools.md)).
 - **HTTP and WebSocket:** routes as data from `HTTP_ENDPOINTS`, auth middleware, realtime hub with ordered resumable feeds and a latest-wins screencast channel (D-10, [spec 03](../../specs/03-admin-backend.md)).
 - **Persistence:** `bun:sqlite` with Kysely, forward-only embedded migrations with automatic backups and a compatibility window for downgrades (D-04).
 - **Auth:** provider chain (password session cookie, bearer token, short-lived grant), `Authorizer.can(principal, scope)`, ownership on every tool (D-09).
@@ -89,7 +89,7 @@ A failure in phase N unwinds phases N-1…1 in reverse and exits with a typed bo
 
 ## Extension points
 
-Seams exist for features that are deliberately not built yet: other browser engines (`BrowserDriver` capabilities), managed proxies (`ProxyResolver`, `LaunchSpec.proxy`), other vault backends (`VaultBackend`), security intercepts and approval gates (`OperatorRequestBroker.kind`, `InterceptionChain`), multi-user auth (`AuthenticationProvider`, `tenant_id`), external notification channels (`NotificationChannel` plus a factory per channel kind in `ChannelRegistry`), resource governance (`AdmissionPolicy`). See [spec 01 §9](../../specs/01-overall-architecture.md#9-extension-points-seams-that-exist-without-their-features).
+Seams exist for features that are deliberately not built yet: other browser engines (`BrowserDriver` capabilities), managed proxies (`ProxyResolver`, `LaunchSpec.proxy`), other vault backends (`VaultBackend`), security intercepts and approval gates (`OperatorRequestBroker.kind`, and `InterceptionChain`: one route per browser context running ordered handlers, the blocklist and a method-aware request guard that has no rules yet), multi-user auth (`AuthenticationProvider`, `tenant_id`), external notification channels (`NotificationChannel` plus a factory per channel kind in `ChannelRegistry`), resource governance (`AdmissionPolicy`). See [spec 01 §9](../../specs/01-overall-architecture.md#9-extension-points-seams-that-exist-without-their-features).
 
 ## Working on the code
 

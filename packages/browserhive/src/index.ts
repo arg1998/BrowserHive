@@ -6,7 +6,7 @@ import type {
   ServerConfig,
   ServerConfigInput,
 } from '@browserhive/contracts/config';
-import { CONFIG_KEYS } from '@browserhive/contracts/config';
+import { CONFIG_KEYS, REMOVED_CONFIG_KEYS } from '@browserhive/contracts/config';
 import { VERSION } from '@browserhive/core';
 import {
   type ConfigFailure,
@@ -27,6 +27,14 @@ import {
   type RunningServer,
 } from './composition/index.ts';
 import { urlFor } from './composition/phases/listeners-http.ts';
+import {
+  type ServerTesting,
+  testingArgsOf,
+  testingEnabled,
+  testingRefusedMessage,
+  testingRegistryProblem,
+  testingTrustRootProblem,
+} from './composition/testing-seam.ts';
 
 export type { Provenance, ServerConfig, ServerConfigInput } from '@browserhive/contracts/config';
 export type {
@@ -86,6 +94,14 @@ export interface CreateServerOptions extends ServerOptions {
    * as `env:NAME`, read from `env`.
    */
   readonly notificationChannels?: readonly string[];
+  /**
+   * The internal testing seam (spec 13 §10.2, §14): Chromium switches and a registry test root for BrowserHive's own suites. Its
+   * type is exported from `browserhive/testing` only; refused (`ConfigError`) unless the process
+   * environment sets `BHDEV_TESTING=1` (D-63).
+   *
+   * @internal
+   */
+  readonly testing?: ServerTesting;
 }
 
 /** A created (not yet listening) server. */
@@ -124,19 +140,21 @@ const EXTRA_OPTIONS: ReadonlySet<string> = new Set([
   'logger',
   'hostMemory',
   'notificationChannels',
+  'testing',
 ]);
 
 function isConfigKey(name: string): name is ConfigKey {
   return (CONFIG_KEYS as readonly string[]).includes(name);
 }
 
-/** Splits the options into config overrides and reports unknown keys the resolver would never see. */
+/** Splits the options into config overrides and reports unknown keys the resolver would never see, and a testing seam the environment did not opt into. */
 function splitOptions(options: CreateServerOptions): ConfigOverrides {
   const overrides: Record<string, unknown> = {};
   const problems: Parameters<typeof configFailure>[0][number][] = [];
   for (const [name, value] of Object.entries(options)) {
     if (EXTRA_OPTIONS.has(name) || value === undefined) continue;
-    if (isConfigKey(name)) {
+    // A removed key (spec 08 §5.10) goes to the resolver, which answers it with a warning or a hint.
+    if (isConfigKey(name) || Object.hasOwn(REMOVED_CONFIG_KEYS, name)) {
       overrides[name] = value;
       continue;
     }
@@ -147,6 +165,32 @@ function splitOptions(options: CreateServerOptions): ConfigOverrides {
       location: `options.${name}`,
       message: withSuggestion(`unknown option '${name}'.`, hint.suggestions),
       suggestions: hint.suggestions,
+    });
+  }
+  if (options.testing !== undefined && !testingEnabled()) {
+    problems.push({
+      code: 'CONFIG_INVALID',
+      source: 'cli',
+      location: 'options.testing',
+      message: testingRefusedMessage(`option 'testing'`),
+    });
+  }
+  const trustRootProblem = testingTrustRootProblem(options.testing);
+  if (trustRootProblem !== null) {
+    problems.push({
+      code: 'CONFIG_INVALID',
+      source: 'cli',
+      location: 'options.testing.sitePacksTrustRoot',
+      message: trustRootProblem,
+    });
+  }
+  const registryProblem = testingRegistryProblem(options.testing);
+  if (registryProblem !== null) {
+    problems.push({
+      code: 'CONFIG_INVALID',
+      source: 'cli',
+      location: 'options.testing.sitePacksRegistry',
+      message: registryProblem,
     });
   }
   if (problems.length > 0) throw new ConfigError(configFailure(problems));
@@ -231,6 +275,13 @@ export async function createServer(options: CreateServerOptions = {}): Promise<B
       installProcessHandlers: false,
       startupChannels: channelFlags.channels,
       startupChannelWarnings: channelFlags.warnings,
+      ...(options.testing !== undefined && { testingArgs: testingArgsOf(options.testing) }),
+      ...(options.testing?.sitePacksTrustRoot !== undefined && {
+        sitePacksTrustRoot: options.testing.sitePacksTrustRoot,
+      }),
+      ...(options.testing?.sitePacksRegistry !== undefined && {
+        sitePacksTesting: options.testing.sitePacksRegistry,
+      }),
       ...(logger !== undefined && {
         logSink: {
           name: 'external',

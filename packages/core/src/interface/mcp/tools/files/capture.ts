@@ -1,10 +1,10 @@
 /** @module interface/mcp/tools/files/capture — the managed-downloads code path `download_file`, `navigate` and `new_tab` share: save a Playwright download, and a `goto` that may turn into one. */
 
 import { basename, join } from 'node:path';
-import type { Download, Page, Response } from 'playwright';
 import { sessionDirLayout } from '../../../../app/sessions/profile-dir.ts';
 import type { Session } from '../../../../domain/session/session.ts';
 import { isAppError } from '../../../../kernel/errors/app-error.ts';
+import type { Download, Page, Response } from '../../../../ports/page-types.ts';
 import type { ToolCallContext } from '../../context.ts';
 import { firstLine, navigation, registryError } from '../shared.ts';
 
@@ -66,12 +66,23 @@ export async function gotoCapturingDownload(
   target: GotoTarget,
 ): Promise<GotoOutcome> {
   const startedAt = ctx.services.clock.now();
+  // A site pack's `entry-warmup` may load the site's entry page first, within the timeout.
+  const warmupMs = await (ctx.services.siteActions?.beforeGoto({
+    tool: ctx.tool,
+    session,
+    page,
+    url: target.url,
+    timeoutMs: target.timeoutMs,
+    signal: ctx.signal,
+    recheck: ctx.siteRecheck,
+  }) ?? 0);
+  const gotoTimeout = target.timeoutMs === 0 ? 0 : Math.max(1, target.timeoutMs - warmupMs);
   const listener = downloadListener();
   page.on('download', listener.onDownload);
   try {
     try {
       const response = await navigation(ctx, session, target, () =>
-        page.goto(target.url, { waitUntil: target.waitUntil, timeout: target.timeoutMs }),
+        page.goto(target.url, { waitUntil: target.waitUntil, timeout: gotoTimeout }),
       );
       return { kind: 'page', response };
     } catch (err) {

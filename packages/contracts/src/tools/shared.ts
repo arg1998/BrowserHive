@@ -23,8 +23,33 @@ export const SESSION_ERRORS = [
   'SESSION_ACCESS_DENIED',
 ] as const;
 
+/**
+ * Codes every navigation and interaction tool can raise in a template session (spec 13 §12):
+ * the site pack hold (`SITE_OPERATOR_PENDING`), `serialize-site` pacing (`TEMPLATE_BUSY`) and the
+ * agents' pause while the operator signs in (`TEMPLATE_UNAVAILABLE` `paused`, D-60, deferred D35).
+ */
+export const TEMPLATE_SITE_ERRORS = [
+  'SITE_OPERATOR_PENDING',
+  'TEMPLATE_BUSY',
+  'TEMPLATE_UNAVAILABLE',
+] as const;
+
 /** Semver of first appearance for the 43 tools of the first release. */
 export const SINCE = '0.1.0';
+
+/**
+ * The `[sealed]` sentence of the page-reading tools' descriptions (workload test 2026-11-17: an
+ * agent read a `[sealed]` URL as a failed navigation). Wording rule of spec 13 §5.
+ */
+export const SEALED_TEXT_NOTE =
+  'In a template session, text equal to a stored sign-in value that could be a secret (a cookie ' +
+  'or site-data value) reads [sealed]; only that text is replaced, and URLs, numbers, language ' +
+  'and time-zone names are shown as they are.';
+
+/** The `get_cookies` sentence for sealed template sessions (spec 13 §5.4). */
+export const SEALED_COOKIES_NOTE =
+  'In a template session whose cookie values are hidden, every value is empty and the result ' +
+  'carries sealed: true.';
 
 /**
  * Build a {@link ToolAnnotations} record positionally (readOnly, destructive, idempotent,

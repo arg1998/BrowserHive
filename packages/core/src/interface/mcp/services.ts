@@ -13,7 +13,9 @@ import type {
 import type { ToolCheckContext } from '../../app/blocklist/blocklist-service.ts';
 import type { DomainEvents } from '../../app/events/catalog.ts';
 import type { SessionService } from '../../app/sessions/session-service.ts';
+import type { TemplateService } from '../../app/templates/template-service.ts';
 import type { SessionPrincipal } from '../../domain/session/principal.ts';
+import type { Session } from '../../domain/session/session.ts';
 import type { CallerSubject } from '../../domain/vault/bindings.ts';
 import type {
   ListAvailableOptions,
@@ -26,7 +28,9 @@ import type { Clock } from '../../ports/clock.ts';
 import type { EventBus } from '../../ports/event-bus.ts';
 import type { IdGenerator } from '../../ports/id-generator.ts';
 import type { PageActions } from '../../ports/page-actions.ts';
+import type { Page } from '../../ports/page-types.ts';
 import type { RuntimeFacts } from './runtime.ts';
+import type { SiteHolds } from './site-hold.ts';
 
 /** The attention surface the two attention tools use (`AttentionService` satisfies it). */
 export interface AttentionLike {
@@ -58,6 +62,7 @@ export interface AuthStatesLike {
     name: string,
     sourceSessionId: string,
     principal: SessionPrincipal,
+    options?: { readonly sourceTemplateId?: string },
   ): Promise<SavedAuthResult>;
   saveFullProfile(
     userDataDir: string,
@@ -97,6 +102,70 @@ export interface ToolRedaction {
   onNavigation(sessionId: string, url: string): void;
 }
 
+/**
+ * Site pack enforcement before a tool of an agent's template session (spec 13 §9.3, §9.5): a
+ * stopped site, `GET` document guards, element guards (`SiteToolGate` satisfies it).
+ */
+export interface SiteGuardsLike {
+  /**
+   * The pack's stops and guards before a tool acts. A re-check of the same call after a strategy
+   * wait passes the decisions the earlier run returned (`settled`) and acts only on new ones.
+   *
+   * @returns every guard decision acted on so far
+   * @throws `SITE_OPERATOR_PENDING`, `URL_BLOCKED`, `SITE_ACTION_BLOCKED`
+   */
+  beforeTool(
+    call: {
+      readonly tool: string;
+      readonly args: Readonly<Record<string, unknown>>;
+      readonly session: Session;
+    },
+    settled?: ReadonlySet<string>,
+  ): Promise<ReadonlySet<string>>;
+}
+
+/**
+ * The before-action strategies of site packs on an agent's template session (spec 13 §9.4, §9.6):
+ * `serialize-site`, `human-dwell`, `entry-warmup`, `humanize-input`, `single-focus`
+ * (`SiteActionStrategies` satisfies it).
+ */
+export interface SiteActionsLike {
+  /**
+   * Runs a tool's handler inside the strategies; when the call waited for one, `recheck` (the
+   * dispatcher's site gate) runs again after the wait and before the handler.
+   *
+   * @throws `TEMPLATE_BUSY` (`pace`), and what `recheck` throws
+   */
+  around<T>(
+    call: {
+      readonly tool: string;
+      readonly args: Readonly<Record<string, unknown>>;
+      readonly session: Session;
+      readonly signal: AbortSignal;
+    },
+    run: () => Promise<T>,
+    recheck?: () => Promise<void>,
+  ): Promise<T>;
+  /**
+   * The warm-up before a navigation of `page` to `url`; resolves with the milliseconds it used.
+   * After a warm-up, `recheck` runs before the agent's own navigation.
+   */
+  beforeGoto(call: {
+    readonly tool: string;
+    readonly session: Session;
+    readonly page: Page;
+    readonly url: string;
+    readonly timeoutMs: number;
+    readonly signal: AbortSignal;
+    readonly recheck?: (() => Promise<void>) | null;
+  }): Promise<number>;
+  /** True when the site of `url` forces humanized input for the session. */
+  forcesHumanize(session: Session, url: string): boolean;
+}
+
+/** The template surface `list_templates` and `launch_session.template` use (`TemplateService` satisfies it). */
+export type TemplatesLike = Pick<TemplateService, 'enabled' | 'listForAgent' | 'launch'>;
+
 /** Everything a tool handler may reach. Built once by the composition root; runtime objects never change. */
 export interface ToolServices {
   readonly sessions: SessionService;
@@ -105,6 +174,27 @@ export interface ToolServices {
   readonly vault: VaultLike;
   readonly authStates: AuthStatesLike;
   readonly blocklist: BlocklistLike;
+  /** Session templates (spec 13 §5). */
+  readonly templates: TemplatesLike;
+  /**
+   * Agents wait while the operator signs in to a template's site (D-60): resolves at once when the
+   * template is not paused, else when the window closes or the operator lets agents continue.
+   * Absent when templates are off.
+   *
+   * @throws AppError `TEMPLATE_UNAVAILABLE` (`paused`) when the bounded wait runs out.
+   */
+  readonly templatePause?: {
+    wait(templateId: string, name: string, signal?: AbortSignal): Promise<void>;
+  };
+  /** Site pack enforcement (spec 13 §9.3, §9.5); absent when templates or site packs are off. */
+  readonly siteGuards?: SiteGuardsLike;
+  /** Before-action strategies (spec 13 §9.4); absent when templates or site packs are off. */
+  readonly siteActions?: SiteActionsLike;
+  /**
+   * The security intercepts holding template sessions (spec 13 §9.3, §9.5): a held session's tools
+   * answer `SITE_OPERATOR_PENDING`. Absent when templates or site packs are off.
+   */
+  readonly siteHolds?: SiteHolds;
   readonly pageActions: PageActions;
   readonly fs: ToolFs;
   readonly redaction: ToolRedaction;

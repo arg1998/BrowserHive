@@ -10,7 +10,20 @@ import { LogRecord } from '../http/logs.ts';
 import { Notification } from '../http/notifications.ts';
 import { PageRow } from '../http/pages.ts';
 import { SessionSummary } from '../http/sessions.ts';
+import {
+  SitePackClassification,
+  SitePackRegistryStatus,
+  SitePackView,
+} from '../http/site-packs.ts';
 import { SystemEvent } from '../http/system.ts';
+import { TemplateProbeRow } from '../http/template-health.ts';
+import { ReloginView } from '../http/template-relogin-view.ts';
+import {
+  TemplateOperationKind,
+  TemplateOperationState,
+  TemplateVersionRow,
+} from '../http/template-versions.ts';
+import { HostView, TemplateSiteView, TemplateSummary } from '../http/templates.ts';
 import { ToolCallRow } from '../http/tool-calls.ts';
 import { VaultAccessRow, VaultHandle } from '../http/vault-bindings.ts';
 import { SessionId } from '../ids/index.ts';
@@ -167,6 +180,75 @@ export const DeliveryUpdatedEvent = z.object({ ...ev('delivery.updated'), delive
 /** An act-button press was audited (the live Actions view, D-41). */
 export const ActionRecordedEvent = z.object({ ...ev('action.recorded'), action: ActionRow });
 
+// templates (spec 13 §11.3, PR T1b) --------------------------------------------------------------
+/** A template was created or changed (edit, status, sites, versions, identity drift). */
+export const TemplateChangedEvent = z.object({
+  ...ev('template.changed'),
+  template: TemplateSummary,
+});
+/** A template was deleted. */
+export const TemplateRemovedEvent = z.object({
+  ...ev('template.removed'),
+  template_id: z.string(),
+});
+/** A template's browser changed state, pages or memory. */
+export const TemplateHostEvent = z.object({
+  ...ev('template.host'),
+  template_id: z.string(),
+  host: HostView,
+});
+/** A site of a template changed (health, enabled, write policy). */
+export const TemplateHealthEvent = z.object({
+  ...ev('template.health'),
+  template_id: z.string(),
+  site: TemplateSiteView,
+});
+/** A version was written, pinned or unpinned. */
+export const TemplateVersionEvent = z.object({
+  ...ev('template.version'),
+  template_id: z.string(),
+  version: TemplateVersionRow,
+});
+/** A restore or seed operation started or finished. */
+export const TemplateOperationEvent = z.object({
+  ...ev('template.operation'),
+  operation_id: z.string(),
+  kind: TemplateOperationKind,
+  state: TemplateOperationState,
+  template_id: z.string(),
+  version: z.number().int().positive().optional(),
+  error: z.object({ code: z.string(), message: z.string() }).optional(),
+});
+
+/** A template's re-login changed state (queued, window open, finished; spec 13 §8.4, PR T2). */
+export const TemplateReloginEvent = z.object({
+  ...ev('template.relogin'),
+  template_id: z.string(),
+  relogin: ReloginView,
+});
+/** A probe of a template site finished (spec 13 §8.1, PR T2). */
+export const TemplateProbeEvent = z.object({
+  ...ev('template.probe'),
+  template_id: z.string(),
+  probe: TemplateProbeRow,
+});
+
+// site packs (spec 13 §11.3, PR T3a) ------------------------------------------------------------
+/** A pack's view changed (approval, pin, follow, enable, a local file, a reload). */
+export const SitePackChangedEvent = z.object({ ...ev('site_pack.changed'), view: SitePackView });
+/** A pack has a new pending version or local file waiting for approval. */
+export const SitePackPendingEvent = z.object({
+  ...ev('site_pack.pending'),
+  pack_id: z.string(),
+  to_version: z.number().int().nullable(),
+  classification: SitePackClassification,
+});
+/** The registry's status changed (a reload, T4b: a check). */
+export const SitePackStatusEvent = z.object({
+  ...ev('site_pack.status'),
+  status: SitePackRegistryStatus,
+});
+
 // logs -------------------------------------------------------------------------------------------
 /** One log record from the ring buffer (droppable under backpressure). */
 export const LogRecordEvent = z.object({ ...ev('log.record'), record: LogRecord });
@@ -203,6 +285,17 @@ export const WsFeedEvent = z.discriminatedUnion('type', [
   ChannelRemovedEvent,
   DeliveryUpdatedEvent,
   ActionRecordedEvent,
+  TemplateChangedEvent,
+  TemplateRemovedEvent,
+  TemplateHostEvent,
+  TemplateHealthEvent,
+  TemplateVersionEvent,
+  TemplateOperationEvent,
+  TemplateReloginEvent,
+  TemplateProbeEvent,
+  SitePackChangedEvent,
+  SitePackPendingEvent,
+  SitePackStatusEvent,
   LogRecordEvent,
 ]);
 /** Every feed event payload. */
@@ -229,6 +322,17 @@ export const WS_TOPIC_EVENTS: { readonly [T in WsStaticTopic]: readonly WsFeedEv
   logs: ['log.record'],
   notifications: ['notification.created', 'notification.updated'],
   channels: ['channel.changed', 'channel.removed', 'delivery.updated', 'action.recorded'],
+  templates: [
+    'template.changed',
+    'template.removed',
+    'template.host',
+    'template.health',
+    'template.version',
+    'template.operation',
+    'template.relogin',
+    'template.probe',
+  ],
+  'site-packs': ['site_pack.changed', 'site_pack.pending', 'site_pack.status'],
   'auth-states': ['auth_state.changed'],
 };
 

@@ -278,4 +278,256 @@ export const BOOT_ERRORS = {
       'Chromium processes launched by an earlier BrowserHive survived its exit (crash or SIGKILL). Recorded as a boot-time degradation, never fatal.',
     resolution: 'Kill the listed processes; they are not adopted by the new server.',
   }),
+  TEMPLATE_HOST_FAILED: defineError({
+    code: 'TEMPLATE_HOST_FAILED',
+    httpStatus: 500,
+    category: 'boot',
+    retryable: 'never',
+    title: 'Template browser failed',
+    message: "The browser of template '{template_id}' cannot start ({reason}).",
+    hint: 'Fix the cause on the template page, then restart its browser.',
+    details: z.object({
+      template_id: z.string(),
+      reason: z.enum([
+        'host_failed',
+        'no_display',
+        'proxy_unreachable',
+        'sandbox_unavailable',
+        'launch_args',
+      ]),
+      attempts: z.number().int().nonnegative(),
+    }),
+    docs: true,
+    exitCode: 1,
+    cause:
+      'A template host failed five consecutive starts within 30 minutes, found no display for a headed browser, could not reach its pinned proxy, or could not sandbox under `sandbox=on` (spec 13 §3.2). Recorded as a degradation; launches answer `TEMPLATE_DISABLED` until an operator restart clears it.',
+    resolution:
+      'Read the reason on the template page or in `doctor`; for `no_display` run under `xvfb-run -a` or set the template headless.',
+  }),
+  PREFLIGHTS_NOT_ENFORCED: defineError({
+    code: 'PREFLIGHTS_NOT_ENFORCED',
+    httpStatus: 500,
+    category: 'boot',
+    retryable: 'never',
+    title: 'CORS preflights not enforced',
+    message:
+      'Routed browsers cannot send real CORS preflights ({reason}); they refuse cross-origin requests that need one.',
+    hint: "Reinstall browserhive so its pinned browser driver is used; 'browserhive doctor' names the version.",
+    details: z.object({
+      reason: z.enum([
+        'driver_version',
+        'driver_shape',
+        'driver_connection',
+        'unexpected_preflight',
+      ]),
+      driver_version: z.string().nullable(),
+    }),
+    docs: true,
+    exitCode: 1,
+    cause:
+      'BrowserHive hands the CORS preflights of routed browsers (template browsers, sessions with a blocklist) back to Chromium by hooking its browser driver (D-66). The hook is verified against the pinned Patchright version; another version, or driver internals that differ, would let the driver answer preflights itself. Instead every routed browser refuses the cross-origin requests that need a preflight (fail closed). Recorded as a degradation; `/system` reports `stealth.cors_preflights: refused`.',
+    resolution:
+      "Run 'browserhive doctor'; reinstall browserhive so the pinned driver version is installed (remove any override or resolution of `patchright`), then restart.",
+  }),
+  TEMPLATE_ROW_UNREADABLE: defineError({
+    code: 'TEMPLATE_ROW_UNREADABLE',
+    httpStatus: 500,
+    category: 'boot',
+    retryable: 'never',
+    title: 'Template row unreadable',
+    message:
+      "A stored row of template '{template_id}' cannot be read; agents do not see the template.",
+    hint: 'Check the template on the dashboard or with GET /api/v1/templates/{template_id}.',
+    details: z.object({
+      template_id: z.string(),
+      table: z.enum(['templates', 'template_sites']),
+      reason: z.string(),
+    }),
+    docs: true,
+    exitCode: 1,
+    cause:
+      'A `templates` or `template_sites` row holds a value this binary cannot read (a hand edit, a corrupt JSON column, an enum value from another build). `list_templates` leaves that template out instead of failing for every agent (spec 13 §5.1). Recorded as a degradation; it resolves on the next clean listing.',
+    resolution:
+      'Delete and recreate the template, or restore the database from a backup taken before the change.',
+  }),
+  TEMPLATE_KEY_MISSING: defineError({
+    code: 'TEMPLATE_KEY_MISSING',
+    httpStatus: 500,
+    category: 'boot',
+    retryable: 'never',
+    title: 'Template key missing',
+    message:
+      'Encrypted template files exist but no template key resolves; checkpoints and versions are skipped.',
+    hint: 'Set templateKey (BROWSERHIVE_TEMPLATE_KEY) or restore <data-dir>/admin/template.key.',
+    details: z.object({
+      template_ids: z.array(z.string()),
+      /** Why no key resolves when the key file cannot be read or created. */
+      reason: z.string().optional(),
+    }),
+    docs: true,
+    exitCode: 1,
+    cause:
+      'Checkpoint or version files exist under `templates/<id>/versions/`, `templateKey` is not set and `admin/template.key` is missing (spec 13 §2.4). The key file is never re-created while encrypted files exist, so they cannot be silently orphaned. Template browsers keep running (their live profile needs no key); checkpoints and versions are skipped and restores refused. The same record, with `reason`, is written when `admin/template.key` exists but cannot be read, or cannot be created (a read-only `admin/`).',
+    resolution:
+      'Restore the key file from the backup you copied with the template directories, or set `templateKey` to the key that wrote them, then restart.',
+  }),
+  TEMPLATE_KEY_MISMATCH: defineError({
+    code: 'TEMPLATE_KEY_MISMATCH',
+    httpStatus: 500,
+    category: 'boot',
+    retryable: 'never',
+    title: 'Template files on another key',
+    message: "Versions of template '{template_id}' were written with another key.",
+    hint: 'Set the old key as templateKeyPrevious, then run browserhive templates rekey.',
+    details: z.object({
+      template_id: z.string(),
+      versions: z.array(z.union([z.number().int(), z.literal('latest')])),
+    }),
+    docs: true,
+    exitCode: 1,
+    cause:
+      "The `key_id` in these files' headers matches neither `templateKey` (or `admin/template.key`) nor `templateKeyPrevious` (spec 13 §2.4). The version list marks them unreadable and restoring them answers `TEMPLATE_VERSION_UNREADABLE`.",
+    resolution:
+      'Give the key that wrote them as `templateKeyPrevious` (read only) and run `browserhive templates rekey --oldKeyEnv <ENV>` with the server stopped.',
+  }),
+  TEMPLATE_CHECKPOINT_FAILED: defineError({
+    code: 'TEMPLATE_CHECKPOINT_FAILED',
+    httpStatus: 500,
+    category: 'boot',
+    retryable: 'backoff',
+    title: 'Template checkpoint failed',
+    message: "A checkpoint or version of template '{template_id}' could not be written: {error}.",
+    hint: 'Check free disk space and the permissions of the template directory.',
+    details: z.object({ template_id: z.string(), error: z.string() }),
+    docs: true,
+    exitCode: 1,
+    cause:
+      'Reading the browser state or writing the encrypted file failed (disk full, an I/O error, a closed browser; spec 13 §3.2). The temporary file was deleted; the previous file and its row are unchanged.',
+    resolution:
+      'Free disk space or fix the permissions; the next checkpoint retries on its own and clears the record.',
+  }),
+  TEMPLATE_CHECKPOINT_TOO_LARGE: defineError({
+    code: 'TEMPLATE_CHECKPOINT_TOO_LARGE',
+    httpStatus: 500,
+    category: 'boot',
+    retryable: 'never',
+    title: 'Template state over the size cap',
+    message:
+      "The state of template '{template_id}' ({size_bytes} bytes) is over the 64 MiB cap; IndexedDB data of the largest origins was left out.",
+    hint: 'Remove sign-ins or site data the template does not need.',
+    details: z.object({
+      template_id: z.string(),
+      size_bytes: z.number().int().nonnegative(),
+      dropped_origins: z.array(z.string()),
+    }),
+    docs: true,
+    exitCode: 1,
+    cause:
+      'A checkpoint or version is capped at 64 MiB (`TEMPLATE_STATE_MAX_BYTES`, spec 13 §3.9): IndexedDB data is dropped from the largest origins until it fits. The live profile keeps the data; only the encrypted copy lacks it, so a restore of that copy does not bring it back.',
+    resolution:
+      'Remove the sign-in of the named origins if the template does not need them (**Remove sign-in**), or accept that restores omit their IndexedDB data.',
+  }),
+  TEMPLATE_SITE_BELOW_FLOOR: defineError({
+    code: 'TEMPLATE_SITE_BELOW_FLOOR',
+    httpStatus: 500,
+    category: 'boot',
+    retryable: 'never',
+    title: "A site turned off below its pack's stealth floor",
+    message:
+      "Version {version} of site pack '{pack_id}' now applies without an Apply, and templates using it are below its stealth floor: {templates_text}. BrowserHive turned the site off on them.",
+    hint: 'Create a new template with the stealth settings the pack needs for this site, or remove the site from the named templates.',
+    details: z.object({
+      pack_id: z.string(),
+      version: z.number().int(),
+      /** `local_override_ended`: the approved local file is gone and another approved version applies. */
+      reason: z.enum(['local_override_ended', 'content_changed']),
+      template_ids: z.array(z.string()),
+      templates: z.array(
+        z.object({
+          template_id: z.string(),
+          name: z.string(),
+          site_ids: z.array(z.string()),
+          issues: z.array(z.object({ code: z.string(), message: z.string() })),
+        }),
+      ),
+      templates_text: z.string(),
+    }),
+    docs: true,
+    exitCode: 1,
+    cause:
+      "The content in force of a site pack changed without an operator's Apply (the approved local file was deleted or came back, a revoked version fell back to the previous one, or a stored approval became readable again; spec 13 §9.6), and its `stealth-profile` floor is above templates whose enabled sites use the pack. A template never runs a site below its pack's floor (D-71), and a file deletion cannot be refused, so the site was turned off on those templates (`enabled=false`, an audit row by `browserhive`).",
+    resolution:
+      "Stealth and fingerprint noise are fixed for a template's life: create a new template with the settings the pack names for this site and sign in there, or remove the site from the named templates. Turning the site on again is refused while the template is below the floor. The record resolves once no site BrowserHive turned off is still off below its pack's floor (removed, its template removed, or a version with a lower floor); a site you turned off yourself never keeps it open.",
+  }),
+  SITE_PACKS_STATE_CORRUPT: defineError({
+    code: 'SITE_PACKS_STATE_CORRUPT',
+    httpStatus: 500,
+    category: 'boot',
+    retryable: 'never',
+    title: 'Site pack state unreadable',
+    message:
+      "The stored approval of site pack '{pack_id}' cannot be read; the pack does not apply.",
+    hint: 'Run browserhive doctor; approve the pack again from the Site packs page.',
+    details: z.object({ pack_id: z.string(), table: z.string(), reason: z.string() }),
+    docs: true,
+    exitCode: 1,
+    cause:
+      'A `site_pack_state` or `site_pack_changes` row holds a value this binary cannot read (a hand edit, a corrupt JSON column). Only that pack is affected: it is treated as not approved (its guards do not apply) and every other pack keeps working. Recorded as a degradation; it resolves on the next clean load.',
+    resolution:
+      'Approve the pack again (adding a site or approve-local rewrites the row), or restore the database from a backup.',
+  }),
+  SITE_PACKS_LOAD_FAILED: defineError({
+    code: 'SITE_PACKS_LOAD_FAILED',
+    httpStatus: 500,
+    category: 'boot',
+    retryable: 'never',
+    title: 'Site packs not loaded',
+    message: 'Site packs could not be loaded ({reason}); no pack applies until a reload succeeds.',
+    hint: 'Check the log, then POST /api/v1/site-packs/reload or restart.',
+    details: z.object({ reason: z.string() }),
+    docs: true,
+    exitCode: 1,
+    cause:
+      "The registry's load failed as a whole (the database could not be read). Template sites behave as generic sites and only BrowserHive's default guards apply.",
+    resolution: 'Fix the cause named in the log and reload the site packs.',
+  }),
+  SITE_PACKS_STALE: defineError({
+    code: 'SITE_PACKS_STALE',
+    httpStatus: 500,
+    category: 'boot',
+    retryable: 'never',
+    title: 'Site-pack index out of date',
+    message:
+      'The site-pack registry index (version {index_version}) expired {expired_at} and no fresh one verified; the last good index stays in force and nothing new is downloaded from it.{clock_text}',
+    hint: 'Check the registry URL and the network, then press Check now on the Site packs page (or browserhive sitepacks check).',
+    details: z.object({
+      index_version: z.number().int(),
+      expired_at: z.string(),
+      clock_skew_ms: z.number().int().optional(),
+      clock_text: z.string(),
+    }),
+    docs: true,
+    exitCode: 1,
+    cause:
+      "The registry re-signs its index every week with a 14-day expiry (spec 13 §10.2). Every check since the held index expired either failed or was refused, so no newer signed index is known. A registry that withholds updates (a CDN serving old files) looks the same. When the registry's `Date` header is more than an hour from this machine's clock, the message says to check the system clock: a wrong clock makes a valid index look expired or not yet issued.",
+    resolution:
+      'Make the registry reachable (`sitePacksUrl`, proxy, firewall) or fix the system clock, then check again; on an air-gapped host import a fresh export (`browserhive sitepacks import <dir>`). Approved packs keep applying meanwhile. The record resolves when a fresh index verifies.',
+  }),
+  SITE_PACKS_FETCH_FAILED: defineError({
+    code: 'SITE_PACKS_FETCH_FAILED',
+    httpStatus: 500,
+    category: 'boot',
+    retryable: 'backoff',
+    title: 'Site-pack update check failing',
+    message:
+      'The site-pack update check failed {failures} times in a row: {last_error}. Approved packs keep applying.',
+    hint: 'Check the registry URL (sitePacksUrl) and the network; browserhive sitepacks check retries now.',
+    details: z.object({ failures: z.number().int(), last_error: z.string() }),
+    docs: true,
+    exitCode: 1,
+    cause:
+      'Three or more consecutive update checks could not fetch the signed index, or fetched files that did not verify (a wrong or expired signature, a rolled-back or fast-forwarded version, an oversized file; spec 13 §10.3). Nothing changes on a failed check: the last good index and every approved pack stay as they were. Checks back off (1 h, 2 h, 4 h, … up to the 24 h schedule).',
+    resolution:
+      "Fix the network or the URL; a refused file names the reason in the log and in the Site packs page's Registry card. Set `sitePacksUpdateCheck` to false on hosts that must not reach the registry. The record resolves after the next good check.",
+  }),
 } as const;

@@ -4,7 +4,7 @@ import { afterAll, beforeAll, describe, expect, it } from 'bun:test';
 import { existsSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { NON_SPA_PREFIXES } from '@browserhive/contracts/paths';
-import { type Browser, type BrowserContext, chromium, type Page } from 'playwright';
+import { type Browser, type BrowserContext, chromium, type Page } from 'patchright';
 import { type BootOverrides, bootServer, type RunningServer } from '../../src/composition/index.ts';
 import { bootInputFor, tempDir } from '../composition/support.ts';
 

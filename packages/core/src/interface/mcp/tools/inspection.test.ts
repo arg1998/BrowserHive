@@ -3,19 +3,21 @@
 import { afterEach, describe, expect, it } from 'bun:test';
 import { existsSync, realpathSync } from 'node:fs';
 import { join } from 'node:path';
-import type { FakeSessionHandle } from '../../../../test/helpers/fake-session-handle.ts';
+import type { FakeSessionView } from '../../../../test/helpers/fake-session-view.ts';
 import {
   createToolHarness,
   type ToolHarness,
   textOf,
 } from '../../../../test/helpers/fake-transport.ts';
 import { executeTool } from '../../../../test/helpers/tool-run.ts';
+import { evaluateDisabledMessage } from '../policies.ts';
 import { wrapFunctionExpression } from './inspection/evaluate-wrap.ts';
+import { pngSize } from './inspection/screenshot-capture.ts';
 
 let h: ToolHarness;
 afterEach(async () => h.close());
 
-function handle(): FakeSessionHandle {
+function handle(): FakeSessionView {
   const found = h.fakeDriver?.handles[0];
   if (found === undefined) throw new Error('no handle');
   return found;
@@ -58,6 +60,28 @@ describe('screenshot', () => {
       "[PATH_NOT_ALLOWED] Path '/tmp/evil.png' is outside the allowed sandbox roots.",
     );
     expect(handle().firstPage.methods()).not.toContain('screenshot');
+  });
+});
+
+describe('evaluate refusal text', () => {
+  it('a template session is told why and who can allow it, after the usual first sentence', () => {
+    expect(evaluateDisabledMessage('s-1')).toBe(
+      "The 'evaluate' tool is disabled for session 's-1'.",
+    );
+    expect(evaluateDisabledMessage('s-1', true)).toBe(
+      "The 'evaluate' tool is disabled for session 's-1': its sign-ins belong to the operator's session template. Ask the operator to allow evaluate for this template, or use the structured tools (click, fill, get_content, snapshot).",
+    );
+  });
+});
+
+describe('screenshot size (workload test B3)', () => {
+  it('reads the width and height of the PNG itself', () => {
+    const header = Uint8Array.from([
+      0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0, 0, 0, 13, 0x49, 0x48, 0x44, 0x52, 0, 0,
+      0x01, 0x90, 0, 0, 0, 0x78, 8, 6, 0, 0, 0,
+    ]);
+    expect(pngSize(header)).toEqual({ width: 400, height: 120 });
+    expect(pngSize(Uint8Array.from([1, 2, 3]))).toBeNull();
   });
 });
 

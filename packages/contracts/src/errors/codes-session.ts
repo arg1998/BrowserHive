@@ -239,4 +239,153 @@ export const SESSION_ERRORS = {
     resolution:
       "Use save_storage_state for a live session. A full-profile snapshot needs the browser's files released, which happens when the session closes.",
   }),
+  // --- Session templates (spec 13 §12, D-49…D-52). Messages, hints and details are agent-facing:
+  // they say what the session can and cannot do, never how templates work or that other sessions
+  // exist (spec 13 §5, pinned by `test/tools/template-wording.test.ts`). `cause` and `resolution`
+  // are operator documentation and may name the mechanism.
+  TEMPLATE_NOT_FOUND: defineError({
+    code: 'TEMPLATE_NOT_FOUND',
+    httpStatus: 404,
+    category: 'domain',
+    retryable: 'different_args',
+    title: 'Template not found',
+    message:
+      "No session template named '{template}'. Use list_templates to see the templates you can use.",
+    hint: 'Call list_templates and use one of the returned names.',
+    details: z.object({ template: z.string() }),
+    docs: true,
+    cause:
+      'No template has that name, the caller is not allowed to use it (its principal or harness is not in the template’s access rule), the template is still being set up (`recording`), or templates are turned off (`templates=false`). All four answer identically, so an agent cannot tell a template it may not use from one that does not exist (D-52).',
+    resolution:
+      'The operator sees the real reason in the template’s access tester and in the `template launch refused` log line; grant the caller access, finish the recording, or enable templates.',
+  }),
+  TEMPLATE_BUSY: defineError({
+    code: 'TEMPLATE_BUSY',
+    httpStatus: 429,
+    category: 'domain',
+    retryable: 'backoff',
+    title: 'Template busy',
+    // `{limit_text}`: capacity "Template '<name>' is at capacity."; tabs "This session has reached
+    // its tab limit; close a tab you no longer need."; pace "Actions on <site> are being paced."
+    message: '{limit_text} Retry in {retry_after_s} s.',
+    hint: 'Wait for the time given, then retry.',
+    details: z.object({
+      template: z.string(),
+      limit_kind: z.enum(['capacity', 'tabs', 'pace']),
+      limit_text: z.string(),
+      retry_after_ms: z.number().int().nonnegative(),
+      retry_after_s: z.number().int().nonnegative(),
+    }),
+    docs: true,
+    cause:
+      'The template is at its session cap (`max_concurrent`, further bounded by its sites’ packs), its browser holds `templateMaxPagesPerHost` agent pages, the session holds its share of them (`tabs`), or a site strategy paces actions (`pace`, spec 13 §6.3, §9.4).',
+    resolution:
+      'Close sessions or tabs that are no longer needed, or raise the template’s cap or `templateMaxPagesPerHost`.',
+  }),
+  TEMPLATE_UNAVAILABLE: defineError({
+    code: 'TEMPLATE_UNAVAILABLE',
+    httpStatus: 503,
+    category: 'domain',
+    retryable: 'backoff',
+    title: 'Template temporarily unavailable',
+    message: "Template '{template}' is temporarily unavailable. Retry in a few seconds.",
+    hint: 'Wait a few seconds, then retry.',
+    details: z.object({
+      template: z.string(),
+      reason: z.enum(['starting', 'restarting', 'recovering', 'paused']),
+      retry_after_ms: z.number().int().nonnegative(),
+    }),
+    docs: true,
+    cause:
+      'The template’s browser is starting and did not finish within the launch budget (`starting`), is being drained for a recycle, restore or operator restart (`restarting`), is restarting after a crash (`recovering`, spec 13 §3.2), or the operator is signing in to one of its sites in a re-login or recording window and agents are paused until they finish (`paused`, D-60): launches and tool calls of the template’s sessions wait up to 15 s first (a launch counts the wait in its 50 s budget). Any tool of a template session can answer it with `paused`.',
+    resolution:
+      'Retry after `retry_after_ms`. A template that stays unavailable shows its browser state and last error on the template page; while a sign-in window is open the operator can let agents continue (**Let agents continue**, `templates login --letAgentsContinue`).',
+  }),
+  TEMPLATE_NEEDS_LOGIN: defineError({
+    code: 'TEMPLATE_NEEDS_LOGIN',
+    httpStatus: 409,
+    category: 'domain',
+    retryable: 'after_operator',
+    title: 'Template signed out',
+    message:
+      "Template '{template}' is signed out of {sites_text}. The operator has been asked to sign in again; retry after that.",
+    hint: 'Use another template, or retry after the operator has signed in again.',
+    details: z.object({
+      template: z.string(),
+      sites: z.array(z.string()),
+      sites_text: z.string(),
+    }),
+    docs: true,
+    cause:
+      'The pre-launch check (spec 13 §8.2) found every enabled site of the template signed out or held by a security check. Launches are refused only when every site is out; with some sites signed in the launch goes ahead and the session carries a `TEMPLATE_SITE_SIGNED_OUT` warning.',
+    resolution:
+      'Re-login on the template page (or `browserhive templates login <name> --site <site>`); the `template.signed_out` notification links there.',
+  }),
+  TEMPLATE_DISABLED: defineError({
+    code: 'TEMPLATE_DISABLED',
+    httpStatus: 409,
+    category: 'domain',
+    retryable: 'after_operator',
+    title: 'Template disabled',
+    message: "Template '{template}' cannot be used until the operator fixes it.",
+    hint: 'Use another template, or retry after the operator has fixed this one.',
+    details: z.object({ template: z.string(), reason: z.enum(['disabled', 'needs_operator']) }),
+    docs: true,
+    cause:
+      'The operator disabled the template (`disabled`), or its browser cannot start until the operator acts (`needs_operator`: five failed starts, no display, an unreachable proxy or no sandbox under `sandbox=on`; the cause is shown on operator surfaces only).',
+    resolution:
+      'Enable the template, or fix the cause shown on the template page and restart its browser.',
+  }),
+  SESSION_SEALED: defineError({
+    code: 'SESSION_SEALED',
+    httpStatus: 403,
+    category: 'domain',
+    retryable: 'never',
+    title: 'Not available in this session',
+    message:
+      "{tool} is not available in this session: its sign-ins belong to the operator's session template.",
+    hint: 'Continue without it, or ask the operator to allow it for this template.',
+    details: z.object({ session_id: z.string(), tool: z.string() }),
+    docs: true,
+    cause:
+      'The session was launched from a sealed template: `set_cookies` (cookie writes) and `save_storage_state` (state export) are refused unless the operator unseals that flag for the template and the caller (spec 13 §5.4, D-51).',
+    resolution:
+      'Unseal the flag on the template’s Access tab, for every principal or only for the ones that need it.',
+  }),
+  SITE_OPERATOR_PENDING: defineError({
+    code: 'SITE_OPERATOR_PENDING',
+    httpStatus: 409,
+    category: 'domain',
+    retryable: 'after_operator',
+    title: 'Waiting for the operator',
+    message: '{site} needs the operator before this session can continue ({reason}). {wait_text}',
+    hint: 'Wait with get_attention_result for the request id, or close the session. Do not retry a stopped site.',
+    details: z.object({
+      session_id: z.string(),
+      site: z.string(),
+      request_id: z.string().nullable(),
+      reason: z.enum(['challenge', 'write_confirm', 'stopped']),
+      wait_text: z.string(),
+    }),
+    docs: true,
+    cause:
+      "The session's template has a site pack that handed something to a person (spec 13 §9.3, §9.5): a security check (a challenge page or CAPTCHA) the operator has to solve, a write the operator has to approve (`confirm` write policy or guard), or a site the operator stopped after a terminal check (`stop`). Every tool except the read-only ones answers this until the request settles.",
+    resolution:
+      'Resolve or reject the request on the Attentions page (a "Site check" or "Write approval"); for a stopped site, press **Clear stop** on the template\'s Sites tab once the account is fine.',
+  }),
+  SITE_ACTION_BLOCKED: defineError({
+    code: 'SITE_ACTION_BLOCKED',
+    httpStatus: 403,
+    category: 'domain',
+    retryable: 'never',
+    title: 'Action blocked by site rules',
+    message: "This action on {site} is blocked by the operator's site rules. Do not retry it.",
+    hint: 'Choose another action; this control is protected.',
+    details: z.object({ session_id: z.string(), site: z.string(), guard: z.string() }),
+    docs: true,
+    cause:
+      "The element the tool would act on is, or is inside, a control a site pack's element guard blocks (a logout button, an account deletion link, a token creation form; spec 13 §9.3). The browser was not touched.",
+    resolution:
+      'Nothing to fix for a protected control. If the guard is wrong, edit the local pack or disable the pack on the Site packs page.',
+  }),
 } as const;

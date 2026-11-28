@@ -2,7 +2,7 @@
 title: "Architecture decision log"
 spec: "00"
 status: Normative
-scope: The cross-cutting architecture decisions of BrowserHive (runtime, packaging, persistence, contracts, configuration, errors, telemetry, identity, realtime, dashboard, tool surface, stealth, vault, operator requests, notifications, testing, publishing, privacy, session lifecycle, naming, data layout) with their context, consequences and rejected alternatives.
+scope: The cross-cutting architecture decisions of BrowserHive (runtime, packaging, persistence, contracts, configuration, errors, telemetry, identity, realtime, dashboard, tool surface, stealth, vault, operator requests, notifications, testing, publishing, privacy, session lifecycle, naming, data layout, session templates, site packs) with their context, consequences and rejected alternatives.
 audience: Contributors changing anything that crosses a package or subsystem boundary; reviewers checking a change against the recorded design.
 related:
   - README.md
@@ -23,7 +23,7 @@ related:
 
 ## About this log
 
-**Purpose.** This log records every decision that shapes more than one subsystem, together with the reason it was made. The topic specs (01–12) describe *how* each subsystem works; this log records *why* the cross-cutting choices are what they are, so that they are not re-argued without new information.
+**Purpose.** This log records every decision that shapes more than one subsystem, together with the reason it was made. The topic specs (01–13) describe *how* each subsystem works; this log records *why* the cross-cutting choices are what they are, so that they are not re-argued without new information.
 
 **Citation.** Each entry has a permanent identifier `D-NN`. Specs, code comments and tests cite entries by that identifier (for example `// never attention-gated (D-10)`). Identifiers are never renumbered or reused; a decision that is replaced keeps its identifier and its text is rewritten to the current design.
 
@@ -34,7 +34,7 @@ related:
 | Status | Meaning |
 |---|---|
 | Proposed | Under discussion; not yet binding. |
-| Accepted | Binding; the codebase implements it. |
+| Accepted | Binding; the codebase implements it, or its **Implementation** line names the planned work that will (until that work lands, the entries it amends describe the running code). |
 | Deprecated | Still implemented, scheduled for removal; new code MUST NOT depend on it. |
 
 **Entry template.**
@@ -66,7 +66,7 @@ related:
 **Consequences.**
 - The published package's `bin` uses `#!/usr/bin/env bun`. npm, pnpm and bun all create the shim; `engines.bun`, the README, the install docs and `browserhive doctor` (minimum Bun version check) make the requirement explicit.
 - SQLite needs no native build step (no node-gyp), and the whole test suite exercises the same `bun:sqlite` driver that production uses.
-- Third-party runtime dependencies are limited to what Bun does not provide: `hono`, `@hono/zod-openapi`, `@modelcontextprotocol/sdk`, `zod`, `kysely`, `playwright`, `patchright`, `tldts`, `nanoid`, `fflate` (profile zips, D-24), OpenTelemetry packages (D-08).
+- Third-party runtime dependencies are limited to what Bun does not provide: `hono`, `@hono/zod-openapi`, `@modelcontextprotocol/sdk`, `zod`, `kysely`, `patchright` (the only browser driver, D-65; `@playwright/test` is a dashboard devDependency for end-to-end tests only), `tldts`, `nanoid`, `fflate` (profile zips, D-24), OpenTelemetry packages (D-08).
 - Standalone per-OS binaries built with `bun build --compile` (for users who do not want to install Bun) are on the roadmap; not built.
 
 **Alternatives considered.**
@@ -146,6 +146,8 @@ packages/
 - **Drift:** a CI test migrates a throwaway database and compares a pragma-normalised schema fingerprint (`pragma_table_xinfo`, `index_xinfo`, `foreign_key_list`, sorted, plus trigger and view SQL) with a committed golden; fixture databases for every shipped schema version are replayed through the runner.
 - **Downgrades:** no `down()` code. The database stores `user_version` (current schema) and `meta.min_reader_version` (oldest schema version whose code can still read it). A migration declares `compatible: true` when it is purely additive, and then `min_reader_version` is not raised. An older binary opening a newer database opens it normally when `SCHEMA_VERSION >= min_reader_version` (all SQL uses explicit column lists); otherwise it refuses with `DB_NEWER_THAN_BINARY`, naming the pre-upgrade backup and `browserhive db restore <file>`.
 - **What lives where:** structured state lives in SQLite under this runner: audit and event rows, sessions, principals and credentials, auth sessions and tokens, vault bindings and group policies, notifications and preferences. Files stay files where they are large binary artefacts or must be usable by other tools: browser profiles, traces, screenshots, downloads, uploads, auth-state snapshots, database backups and the config file.
+
+**Amended by D-54** (planned, spec 13 §9.9): migration v10 is the first with `compatible: false` (`min_reader_version` 10); from v9 on, every `CHECK` list in a migration is a literal frozen in that file, and a shipped migration that builds a CHECK from a live constant is first changed to an equal literal.
 
 **Consequences.**
 - Safe downgrade within a compatibility window and an explicit, auditable restore path outside it, at a fraction of the code and test surface of bidirectional migrations.
@@ -244,6 +246,8 @@ Details in `10-error-handling-and-telemetry.md`.
 - Nothing leaves the host unless `otel` is on.
 - Instrumentation is written once against the API; exporter packages load only when enabled.
 
+**Amended by D-55** (planned, spec 13 §10): the one default outbound request is the site-pack update check, an anonymous conditional `GET` of BrowserHive's public signed index every 24 h; it carries no data about the install, pack files are fetched only when the operator downloads them, and `sitePacksUpdateCheck=false` turns it off.
+
 **Alternatives considered.**
 - *A vendor SDK or a custom metrics endpoint.* Locks operators to one backend; OTLP is accepted by all common ones.
 - *Logs only in files.* The dashboard needs a filterable live tail without shell access.
@@ -260,6 +264,8 @@ Details in `10-error-handling-and-telemetry.md`.
 - Tables: `principals`, `credentials` (hashed secrets with a public prefix; kinds `password`, `api_token`), `auth_sessions`, `grants`, `auth_events`. The single operator is one `principals` row of kind `operator` with `must_change_password`. `tenant_id` exists as a nullable column on tenant-scoped tables and is applied in one data-access chokepoint; nothing else about tenancy is built.
 - **Seed flow:** on the first HTTP start with `admin=true`, a 24-character operator password is generated (unbiased rejection sampling over a CSPRNG), printed once and written to `<data-dir>/admin/credentials.txt` (0600); the first login forces a change, after which the file is overwritten and unlinked. Under `auth=token` with no stored or configured tokens, a token for principal `agent-1` is minted and printed once. `browserhive admin reset-password` and `browserhive admin tokens list|create|revoke` manage credentials from the CLI.
 - **Rate limits:** token buckets keyed by principal (or client IP for public routes), default 600 requests/min. `GET`/`HEAD` requests by a password-session operator on routes without their own rule use a separate 6 000 requests/min bucket. Every dashboard tab shares the operator principal and one page load issues 12–17 reads, so a few open tabs would exhaust 600/min and lock the operator out of their own dashboard; these reads are already authenticated by a `SameSite=Strict` cookie, and 100 requests/s still bounds a runaway client. Mutations, bearer and grant callers stay on the default bucket; login keeps its own strict limit and lockout.
+
+**Amended by D-52** (planned, spec 13 §6.1; the reserved subjects shipped in 0.2.3, PR T0f, #67, 03 §3.5): the subjects `local`, `browserhive` and `system` and every subject starting with `template:` are reserved and refused by token creation; `browserhive` owns maintenance sessions and `template:<template_id>` is the principal of a template's vault auto-relogin; neither has a token or can log in, and maintenance sessions are refused to every agent principal whatever its subject.
 
 **Consequences.**
 - A future identity provider (for example better-auth with admin, organization, API-key or SSO plugins) plugs in as one more provider; its Kysely adapter can share the SQLite handle and its migrations fold into the runner (D-04). No cloud dependency is required.
@@ -283,6 +289,8 @@ Details in `10-error-handling-and-telemetry.md`.
 - **Topics** map 1:1 to REST resources: `sessions`, `session:<id>`, `attention`, `vault.confirm`, `vault.config`, `vault.access`, `pages`, `blocklist`, `system`, `logs`, `notifications`, `screencast:<id>`. The navigation-history resource is named `pages` on both REST and WS (the dashboard labels it "Websites"). `vault.access` and `pages` are fleet-wide static topics so list pages update live without subscribing to every session.
 - Session `counts` (tool calls, errors, pages, blocked, open attention, vault access) are maintained in memory from the event bus for live sessions, identical across list rows, detail and `session.updated`, which is published on every change (coalesced 250 ms).
 - `session.set_viewport` is **not** attention-gated: it is an observability control. Operator `input` is gated per message on an open `takeover` attention request.
+
+**Amended by D-54** (planned, spec 13 §9.5): operator takeover input is also permitted while a `takeover`-mode `security_intercept` request is open on the session.
 
 **Consequences.**
 - The WS layer never synthesises events; every event comes from the application event bus (01 §5).
@@ -328,6 +336,10 @@ Details in `04-admin-frontend.md`.
 - Contract rules that are enforced regardless of history: ownership on every tool (D-09); `allowEvaluate=false` disables `evaluate`; argument-validation failures are recorded as observations like any other failure; `defaultHeadless` and `defaultChannel` are baked into the `launch_session` schema defaults.
 - Tools are declarative `ToolDefinition`s dispatched by one pipeline; the tool layer imports no Playwright.
 
+**Amended by D-49** (planned, spec 13 §5): the catalog grows by `list_templates` in the new `templates` pack, appended to the registration order (46 tools in 0.3.0 with main's `get_text` and `delete_saved_auth`), and `launch_session` gains the optional `template` parameter and a description that distinguishes template sessions; both are additive.
+
+**Amended by D-57** (implemented in 0.2.3, PR T0d, #65): `navigate` and `new_tab` refuse non-web URL schemes with `URL_SCHEME_NOT_ALLOWED`, a contract rule enforced regardless of history like `allowEvaluate=false`.
+
 **Consequences.**
 - Result shapes that are unusual for the rest of the API (bare arrays from `list_tabs` and `list_sessions`, camelCase keys inside `identity`, argument-less tools advertised without an input schema) stay as they are, because existing agents parse them.
 - New capabilities arrive as new tools in new packs (D-25 seams), never by reshaping existing ones.
@@ -343,10 +355,12 @@ Details in `04-admin-frontend.md`.
 
 **Decision.**
 - The stealth pipeline and its constants are specified in `11-stealth.md` and pinned by tests; changes to a constant are deliberate, reviewed changes. Implementation rules: one native-getter masking helper, one `deviceMemory` constant, CDP sessions pruned on page close, `platformVersion` derived from `os.release()`.
-- **Driver selection:** config key `stealthDriver` (`auto|patchright|playwright`). Patchright and stock Playwright differ in `page.evaluate`: Patchright evaluates in an isolated world by default and takes `isolatedContext` as a fourth positional argument, while Playwright rejects extra positionals. All main-world evaluation goes through `evaluateMainWorld(target, capabilities.isolatedEvaluate, fn, arg?)`, which branches on the driver's capability.
+- **Driver:** every session runs on Patchright (D-65; until 0.3.0 the config key `stealthDriver` chose between Patchright and stock Playwright). Patchright evaluates `page.evaluate` in an isolated world by default and takes `isolatedContext` as a fourth positional argument. All main-world evaluation goes through `evaluateMainWorld(target, capabilities.isolatedEvaluate, fn, arg?)`, which branches on the host's capability; every Chromium host reports `isolatedEvaluate: true`, and the capability stays in the engine-neutral port for a future engine.
 - **CAPTCHA:** `captcha` is `attention|off`; `solver` is a reserved value that fails fast at config time until a solver tier exists.
 - **Proxy seam:** `LaunchSpec.proxy` is a typed field with `source: 'byo'|'managed'` and a `ProxyResolver` port. The only implementation is bring-your-own pass-through with a forced loopback/RFC 1918 bypass, a `proxy_label` on session metadata and a `session.proxy_assigned` event. A managed pool, rotation and exit-geo are **not built**. Raw `--proxy-*` launch args remain allowed until a managed layer exists.
 - **Credentials never reach traces:** around a vault fill, the tracing handle performs a full `tracing.stop({path: part-N.zip})` and, after the fill, `tracing.start(originalOptions)`; parts are merged into `trace.zip` at session close. Playwright's `stopChunk`/`startChunk` would leave the network tracer running, so the login POST body would land in the resumed chunk. `clear_after_fill` semantics are unaffected. An integration test asserts no credential string appears anywhere in the merged trace.
+
+**Amended by D-51** (planned, spec 13 §5.4): virtual sessions of a session template have no trace in v1, so the guarantee holds there because nothing is recorded. A template's proxy is a BYO proxy: it goes through the `ProxyResolver` (`source: 'byo'`, the auth shim, the forced bypass) and emits `template.proxy_assigned` per host start (spec 13 §2.2).
 
 **Consequences.**
 - The trace of a session with a vault fill consists of several parts that the trace viewer loads as one timeline.
@@ -355,6 +369,8 @@ Details in `04-admin-frontend.md`.
 **Alternatives considered.**
 - *`tracing.stopChunk`/`startChunk` around the fill.* Leaks the POST body, as above.
 - *Disabling tracing for vault-enabled sessions.* Loses the audit value of traces for exactly the sessions where it matters most.
+
+**Amended by D-65** (PR T2b of spec 13, ships in 0.3.0): Patchright is the only browser driver. The config key `stealthDriver` is removed (spec 08 §5.10), stock Playwright launches nothing, and `stealth=off` means that BrowserHive applies none of its own stealth while the session still runs on Patchright.
 
 ## D-14 Vault
 
@@ -369,6 +385,8 @@ Details in `04-admin-frontend.md`.
 - The broker has a fixed gate order, returns failures instead of throwing, writes exactly one audit row per fill, and arms redaction windows before typing (spec 02 §3.13).
 - The `bw` adapter passes `--` before positional arguments, applies a timeout, handles `EPIPE`, and runs the child with a minimal environment.
 - BrowserHive never asks for, receives or forwards a Bitwarden master password. The Bitwarden backend declares `unlock: 'token'`: the operator runs `bw login` and `bw unlock --raw` in their own terminal, then either exports `BW_SESSION` before starting the server or pastes the token on the dashboard. A pasted token is trimmed, checked with `bw status`, and kept in memory only; `bw unlock` is never run. `POST /vault/unlock` with a body that does not match `unlock.mode` is `400 VALIDATION_FAILED`.
+
+**Amended by D-51 and D-58** (D-58 implemented in 0.2.3, PR T0e, #63; D-51 planned, spec 13 §5.5, §8.4): every fill requires the password selector to match exactly one password input (gate 4b after the origin gate, 02 §3.13); agent fills are refused in template sessions; vault auto-relogin into a template host runs every gate as the principal `template:<template_id>`, which the binding must list.
 
 **Consequences.**
 - A new backend is one adapter plus its capabilities; the REST API and dashboard adapt from the capability descriptor.
@@ -386,6 +404,8 @@ Details in `04-admin-frontend.md`.
 **Context.** Two flows block an agent until a human decides: `request_attention` and dashboard confirmation of a vault fill. Both need the same guarantees, and a future security-intercept flow will need them too.
 
 **Decision.** `OperatorRequestBroker` with `kind: 'attention' | 'vault_confirm'` (reserved: `security_intercept`) provides for every kind: a durable row, a deadline, lease pause while pending, cancellation when the client disconnects, settlement when the session closes, orphan recovery at restart, idempotent request ids (`a-<nanoid12>`), a bounded queue, and a decision-grade payload (page URL, tool, event id). A vault confirmation nobody answers is denied with `confirm_timeout` after the same deadline as an attention request (`attentionTimeout`), so a fill is never held forever. `request_attention` blocks, heartbeats every 25 s, and applies a floor (`minAttentionWait`) and a cap (`attentionTimeout`).
+
+**Amended by D-54** (planned, spec 13 §9.3, §9.5, schema v10): `security_intercept` is built for site-pack challenges and write confirmations on a session (a host-owned write confirms on the host's maintenance session), with operator takeover permitted while one is open; each has `deadline_at = now + attentionTimeout`, floored at `minAttentionWait`, like every broker request.
 
 **Consequences.**
 - Attention and vault confirmation share one table (`operator_requests`), one history view model, and one set of recovery tests.
@@ -432,12 +452,14 @@ Details in `04-admin-frontend.md`.
 
 **Context.** Users install BrowserHive from npm and run it on their own machine. Installs must be reproducible and verifiable, and must not download large binaries implicitly.
 
-**Decision.** Changesets with a fixed version group; one generated `version.ts` (build step, asserted by test). Conventional Commits. First public version `0.1.0`; `next` dist-tag for prereleases. Publishing from GitHub Actions with npm **OIDC trusted publishing** and provenance; no long-lived npm token exists. Never a `postinstall` browser download: `browserhive init` installs Chromium (and the Patchright build), `browserhive doctor` checks the host, and a missing browser at launch is the typed `BROWSER_NOT_INSTALLED` error naming the command. The `package` CI gate runs `publint`, `@arethetypeswrong/cli`, then packs, installs into a clean directory and runs a stdio handshake smoke test.
+**Decision.** Changesets with a fixed version group; one generated `version.ts` (build step, asserted by test). Conventional Commits. First public version `0.1.0`; `next` dist-tag for prereleases. Publishing from GitHub Actions with npm **OIDC trusted publishing** and provenance; no long-lived npm token exists. Never a `postinstall` browser download: `browserhive init` installs Patchright's Chromium (D-65), `browserhive doctor` checks the host, and a missing browser at launch is the typed `BROWSER_NOT_INSTALLED` error naming the command. The `package` CI gate runs `publint`, `@arethetypeswrong/cli`, then packs, installs into a clean directory and runs a stdio handshake smoke test.
 
 **Consequences.** Installing the package never executes network downloads; CI-only publishing makes every release attributable.
 
 **Alternatives considered.**
 - *`postinstall` Chromium download.* Breaks offline and locked-down installs, runs code at install time, and duplicates browsers already present.
+
+**Amended by D-65** (0.3.0): `browserhive init` installs only Patchright's Chromium (`patchright install chromium`, required) and `--installChrome` runs `patchright install chrome`; `BROWSER_NOT_INSTALLED` names `browserhive init (runs: npx patchright install chromium@<version>)`. `patchright` is a regular dependency; `playwright` and `playwright-core` are no longer runtime dependencies.
 
 ## D-19 Toolchain
 
@@ -478,6 +500,8 @@ Details in `04-admin-frontend.md`.
 
 **Consequences.** A failed launch unwinds exactly the phases that ran; `SESSION_LIMIT_REACHED` is reported before any browser starts; the `AdmissionPolicy` seam can grow into a resource governor (D-25).
 
+**Amended by D-50 and D-56** (planned, spec 13 §3, §6.3): a virtual session of a session template runs the same named phases in a shared browser (its template host) instead of launching its own; `maxSessions` bounds browsers (exclusive sessions and running hosts), and virtual sessions are counted as sessions.
+
 ## D-22 Blocklist
 
 **Status:** Accepted
@@ -488,13 +512,17 @@ Details in `04-admin-frontend.md`.
 
 **Consequences.** Sites opened by page scripts or redirects are blocked as reliably as direct navigations. Rules editable in the dashboard and stored in the DB belong to the security-intercept engine (D-25); not built.
 
+**Amended by D-54** (planned, spec 13 §3.8, §9.3): the interception chain becomes one route with ordered handlers (a self-origin guard on template hosts, the blocklist, the method- and resource-type-aware request guard for site-pack rules); the blocklist file, its grammar and its document-only enforcement are unchanged.
+
+**Amended by D-57** (implemented in 0.2.3, PR T0d, #65): agent-requested URLs are checked for a web scheme before the blocklist, so its fail-open handling of other schemes no longer applies to them.
+
 ## D-23 Naming inside the codebase
 
 **Status:** Accepted
 
 **Context.** Consistent naming across TypeScript, files, wire, config and the database removes a whole class of review comments and mapping bugs.
 
-**Decision.** TypeScript: camelCase identifiers, PascalCase types, `SCREAMING_SNAKE` only for true constants. Files: kebab-case. Wire: snake_case (D-05). Config: camelCase (D-06). Database: snake_case columns with unit-bearing names (`*_at` epoch ms, `*_ms`, `*_bytes`). IDs: `<slug>-<nanoid8>` sessions, `t-<nanoid6>` tabs, `e-<ulid>` events (time-sortable, so event ids order like the events), `a-<nanoid12>` operator requests, `p-<nanoid12>` principals, `n-<nanoid12>` notifications, `m-<nanoid16>` MCP sessions, `c-<nanoid10>` realtime connections.
+**Decision.** TypeScript: camelCase identifiers, PascalCase types, `SCREAMING_SNAKE` only for true constants. Files: kebab-case. Wire: snake_case (D-05). Config: camelCase (D-06). Database: snake_case columns with unit-bearing names (`*_at` epoch ms, `*_ms`, `*_bytes`). IDs: `<slug>-<nanoid8>` sessions, `t-<nanoid6>` tabs, `e-<ulid>` events (time-sortable, so event ids order like the events), `a-<nanoid12>` operator requests, `p-<nanoid12>` principals, `n-<nanoid12>` notifications, `m-<nanoid16>` MCP sessions, `c-<nanoid10>` realtime connections, `tp-<nanoid10>` session templates (D-49).
 
 **Consequences.** ID grammars live in `contracts/ids` as branded schemas; one `IdGenerator` port mints them.
 
@@ -523,6 +551,8 @@ OS defaults: `~/Library/Application Support/BrowserHive` (macOS), `%LOCALAPPDATA
 
 **Consequences.** `browserhive purge` and `browserhive doctor` work from this layout; `doctor` reports files in the data directory that are not part of it.
 
+**Amended by D-49** (planned, spec 13 §2.4): the layout gains `templates/<template_id>/{userdata/,versions/,downloads/}`, `admin/template.key` (`admin/` 0700) and `site-packs/{cache/,local/}`. PR T0a (0.2.3, #64) added `auth-states/p/<first 16 hex chars of SHA-256(subject)>/` (0700) for the snapshots of principals other than `local`.
+
 ## D-25 What is explicitly not built (seams only)
 
 **Status:** Accepted
@@ -533,6 +563,8 @@ OS defaults: `~/Library/Application Support/BrowserHive` (macOS), `%LOCALAPPDATA
 
 **Consequences.** Reserved enum values and config values for these features fail fast with a clear message rather than silently doing nothing. External notification channels left this list in 0.2: they are built in stages from the contract and outbox up (D-32 to D-39).
 
+**Amended by D-49 and D-54** (planned, spec 13): named, versioned, encrypted signed-in identities are built as session templates rather than as a `blueprint` persistence mode (which stays reserved), and site packs are the first client of the security-intercept and extensions seams.
+
 ## D-26 Browser choice: bundled by default, installed browsers by choice, never a silent switch
 
 **Status:** Accepted
@@ -541,14 +573,16 @@ OS defaults: `~/Library/Application Support/BrowserHive` (macOS), `%LOCALAPPDATA
 
 **Decision.**
 - `chromium` (bundled, pinned, always installed by `browserhive init`) stays the default and is never removed. `chrome` and `edge` use the browser installed on the host, which updates itself.
-- Detection of `chrome`/`edge` reuses Playwright's own executable lookup (`registry.findExecutable(name).executablePath()` in the pinned `playwright-core`, pinned by a test), so detection and launch can never disagree about which binary a channel means. Versions come from `--version` (or, on Windows, the version-named directory beside the executable); managed policies from `/etc/opt/{chrome,edge}/policies/managed`, macOS managed preferences and the Windows policy keys. `RemoteDebuggingAllowed=false` blocks automation.
-- `browserhive init` reports the browsers, their versions and whether each can run sandboxed, and on a terminal offers a menu whose pros and cons are computed for the host. Google Chrome is labelled "recommended for stealth" but never pre-selected: Enter keeps the current value. It can install Google Chrome with Google's installer (`playwright install chrome`) when the operator picks it or passes `--installChrome`; never automatically.
+- Detection of `chrome`/`edge` reuses the driver's own executable lookup (`registry.findExecutable(name).executablePath()` in the pinned `patchright-core`, Playwright's registry, pinned by a test), so detection and launch can never disagree about which binary a channel means. Versions come from `--version` (or, on Windows, the version-named directory beside the executable); managed policies from `/etc/opt/{chrome,edge}/policies/managed`, macOS managed preferences and the Windows policy keys. `RemoteDebuggingAllowed=false` blocks automation.
+- `browserhive init` reports the browsers, their versions and whether each can run sandboxed, and on a terminal offers a menu whose pros and cons are computed for the host. Google Chrome is labelled "recommended for stealth" but never pre-selected: Enter keeps the current value. It can install Google Chrome with Google's installer (`patchright install chrome` since D-65; `playwright install chrome` before) when the operator picks it or passes `--installChrome`; never automatically.
 - A configured channel whose browser is missing fails with `BROWSER_NOT_INSTALLED` naming the install command. BrowserHive never launches a different browser than the one asked for.
 - The version a page sees is always the real engine's (`fullVersionList` from `Browser.getVersion`); BrowserHive never invents or pins a fake version.
 
 **Consequences.** `doctor` fails when the configured channel is missing and warns when the installed browser in use is more than one major version ahead of the tested build. Installed browsers can drift ahead of what a release was tested with; a weekly CI job runs the integration suite against current stable Chrome (spec 06). Edge under stealth is presented with Google Chrome brands while its user agent says `Edg/` (a known ceiling, spec 11 §14), so Chrome, not Edge, is the recommended channel.
 
 **Alternatives considered.** Making `chrome` the default: rejected, since it would fail on every host without Chrome and break CI, Docker and admin-less installs. Falling back to the bundled browser when the configured one is missing: rejected, since a silent switch changes the identity and the sandbox posture behind the operator's back. Pinning or faking the reported version: rejected, since a fabricated version is itself a fingerprint and contradicts the "assert nothing rather than assert wrong" posture (D-13).
+
+**Amended by D-65** (0.3.0): bundled `chromium` is the Chromium build pinned by `patchright-core` (the same Chrome for Testing revision Playwright pins at the same version), and branded channels are found with `patchright-core`'s copy of Playwright's registry. Every channel launches through Patchright.
 
 ## D-27 The Chromium sandbox: `auto` by default, `on` as a guarantee kept at startup
 
@@ -612,6 +646,8 @@ OS defaults: `~/Library/Application Support/BrowserHive` (macOS), `%LOCALAPPDATA
 - **The identity environment variables are not configuration.** `BROWSERHIVE_HARNESS`, `BROWSERHIVE_MODEL` and `BROWSERHIVE_WORKSPACE` describe one stdio process, not the server; the config collector skips exactly these three names (`IDENTITY_ENV_VARS`), so they appear in no config schema, `config show` or `--help` key list, and a misspelling still gets a "did you mean" (spec 08 §4).
 - **A session's harness is fixed at launch.** `sessions.harness` is written once when the session is created, so facets, filters and counts do not change when a connection row is updated or pruned. Sessions created before schema v3 read `unknown`. Since schema v7 the raw declared name rides next to it (`sessions.harness_declared`, and the latest one on `mcp_connections.harness_declared`; D-48).
 
+**Amended by D-52** (planned, spec 13 §6.1): a session template's grant may also carry a harness list, with D-48's semantics and the same "narrowing guard, not a boundary" wording.
+
 **Consequences.** With no configuration, Claude Code and Gemini CLI over stdio and Codex, OpenCode, Cursor, Claude Code and others over HTTP are recognised; everything else is `unknown` rather than an empty cell. One header, environment variable or query parameter names any other harness. Per-harness notification routing and per-harness template visibility can read `harness` from session and tool-call event payloads without a query. Metric series grow by at most the size of the known table.
 
 **Alternatives considered.** *Enforcing policy on the reported harness*: rejected as a control; any client can claim any name, so a harness allowlist would be a typo guard presented as a control. D-48 admits exactly that typo guard on vault rules, named and documented as one, never as a boundary. *A closed zod enum*: rejected; a new harness ships every month and an unknown value would become a 400. *Inferring the model* (sampling, inherited `ANTHROPIC_MODEL`, a tool argument): rejected; sampling names the model the client picked for that request, is deprecated in `2026-07-28` and would prompt the user, and the others are guesses. *Process inspection of the stdio parent*: rejected; fragile across platforms and a poor look for a local-first tool. *A `/mcp/<harness>` path*: deferred; the query form works with no routing change. *Registering the identity variables as config keys*: rejected; they would appear in `--help` and `config show` as server settings, which they are not.
@@ -666,6 +702,8 @@ OS defaults: `~/Library/Application Support/BrowserHive` (macOS), `%LOCALAPPDATA
 - Every user brings their own Telegram bot, Discord webhook or bot and ntfy topic, and has full authority over it.
 - **Secrets live only in the environment.** A channel stores the *names* of environment variables (`secret_refs_json`, `token=env:BH_TG_TOKEN` in a startup channel), never a value, so a database backup never contains a token. An inline secret is refused: over the API with a validation error, on the command line with exit 64. The dashboard shows whether a variable is set, never its value. Names starting with `BROWSERHIVE_` are refused, because the config loader reserves that prefix.
 
+**See D-55**: the site-pack registry on browserhive.ai is static files on the project's website, not a server BrowserHive runs, so this decision stands. A template proxy's `password_env` follows the channel rule: a name starting with `BROWSERHIVE_` is refused.
+
 **Consequences.** Changing a token is an environment change plus a restart. Features that seem to need an inbound connection are designed without one: act buttons arrive through Telegram long polling, the Discord gateway or a second ntfy topic (D-38, D-41, D-42).
 
 **Alternatives considered.** *A shared BrowserHive bot*: users would share a rate limit and trust a third party with every message. *Storing tokens encrypted in the database*: the key would have to live next to the database, so a backup would still carry both.
@@ -715,6 +753,8 @@ OS defaults: `~/Library/Application Support/BrowserHive` (macOS), `%LOCALAPPDATA
 **Context.** A screenshot is the most useful and the most dangerous thing a notification can carry: a logged-in page, an inbox, a balance, or a credential being typed.
 
 **Decision.** Screenshots are off by default and switched on per channel and category, for three triggers only: an attention request (CAPTCHA requests are attention requests with a CAPTCHA reason; no new detector), a vault fill and a session crash (its last screenshot, when one exists). The vault screenshot is taken **before the fill sequence starts** (the login page and the origin being filled), never during or after a fill and never while a secret window is open. Images are never sent when `recordToolResults=none` or when the channel's content level is below `full`. An optional setting masks form fields (Playwright's screenshot `mask`). The wizard recommends a self-hosted ntfy for images or warns about ntfy.sh's public 3-hour attachment store.
+
+**Amended by D-54** (planned, spec 13 §9.5): site-pack challenge requests (`security_intercept`) are not a screenshot trigger in v1; their notifications link to the live view.
 
 ## D-37 `publicUrl` builds notification links and is trusted automatically
 
@@ -859,6 +899,8 @@ OS defaults: `~/Library/Application Support/BrowserHive` (macOS), `%LOCALAPPDATA
 - **Quiet hours.** No check runs for a channel during its quiet hours; the first check after them reports what is still wrong (held, not lost).
 - Severity `warn`, `error` while `degraded` or `capacity` is active; addressed to the channel like any report (D-43), at its content level (the checks' names and numbers are fixed labels, so every level carries them; `full` adds the degradation messages).
 
+**Amended by D-56** (planned, spec 13 §6.3): the `capacity` check compares browsers in use (exclusive sessions plus starting or running template hosts) with the limit, not the session count.
+
 **Consequences.** The check is five indexed counts and one list per hour, shared by every channel. The thresholds are per channel (advanced settings, `anomaly.*` flag parameters). The anomaly alert complements, and does not replace, the per-event notifications.
 
 **Alternatives considered.** *A statistical baseline for every metric*: opaque ("why did this fire?") and noisy on a small fleet; fixed, visible thresholds with one relative check (blocked) are explainable. *A check every minute*: faster, but an hourly window is what makes a rate meaningful on a small fleet. *Re-alerting while a check stays active*: that is the flapping the hysteresis removes.
@@ -935,15 +977,197 @@ OS defaults: `~/Library/Application Support/BrowserHive` (macOS), `%LOCALAPPDATA
 - **The tester agrees with the broker.** The dashboard tester (`POST /vault/bindings/resolve`) takes an optional harness (a slug, `unknown` included) and declared name; a declared name alone is normalised into its slug, as a declared signal would be. Given one, it runs the broker's own check (`checkHarnessRules` over the same binding + group lists, after principal and slug) and reports a refusal as `harness_not_allowed` with the rule that refused. Without one it checks no list and names the bindings whose rules carry one, so a "would fill" never silently ignores a list. This output is operator-only (`vault:read`); nothing changes for agents.
 - **Vocabulary for the pickers.** The known-slug table grows to the harnesses with evidence of the exact `clientInfo.name` they send (source code or a recent wire capture, recorded per row as verified live or from source in `docs/guide/mcp-clients.md`): Amp, Kiro, Amazon Q Developer CLI, Warp, Qwen Code, Factory Droid, Augment, Antigravity, Grok CLI, Kimi Code, ChatGPT, Letta Code, Cherry Studio, LibreChat, Jan and MCP Inspector, plus current names of existing ones (`kilo`, `windsurf-client`, `junie-client`, `lmstudio-mcp-server-session`, `openai-mcp (Codex)`, `Visual-Studio-Code`, `@cline/…`); `cli`, `rmcp` and `acp` join the generic SDK names. No injected environment variable is added: the candidates (`KILO`, `COPILOT_AGENT_SESSION_ID`) also reach shells and nested agents, and an injected variable outranks `clientInfo`. Harnesses with no distinctive name (Visual Studio, Mistral Vibe, OpenHands, Kimi CLI) stay `unknown` until they send one. The picker also offers every harness and declared name seen on this daemon.
 - **Room for a verified harness.** List entries stay plain strings. A later "verified harness only" option is a separate column checked against `harness_source = 'token'` (D-30); nothing here has to change for it.
-- **Out of scope.** A verified harness and a "verified only" rule; harness restrictions anywhere outside the vault (tools, sessions, notifications).
+- **Out of scope.** A verified harness and a "verified only" rule; harness restrictions anywhere outside the vault (tools, sessions, notifications), except session templates (**amended by D-52**, planned, spec 13 §6.1: a template's grant may carry a harness list with exactly these semantics).
 
 **Consequences.** Schema v7 (`0007-vault-harnesses`, `compatible: true`) adds the four nullable columns and backfills nothing: every existing rule keeps meaning "all harnesses" and every existing session has no declared name. A binary older than v7 can still read the database and ignores the lists; since they only narrow, such a downgrade can only widen access back to what the principal and slug rules allow, which is acceptable for a guard that is not a boundary. The harness vocabulary in `contracts/harness` now feeds a decision, so additions to it are reviewed like any other vault change; the alias tables still only identify, they never widen a rule.
 
 **Alternatives considered.** *Treating an empty list as "all"*: an operator who unticks the last harness expects nothing to pass; silently allowing everything is the dangerous reading. *Matching custom names case-insensitively, or through `normalizeHarness`*: a custom name exists precisely for values the slug table does not know, and folding would make `Claude-Code` the built-in Claude Code behind the operator's back; exact matching plus a warning is predictable. *Using the per-call harness*: a client could switch its header between calls to pass a rule. *A distinct agent-facing reason (`harness_not_allowed`)*: tells a misbehaving agent which name to claim. *Applying the group list only to `allow_all` items*: a "Deploy folder for OpenCode and Claude Code" would then not cover the folder's manual bindings, which is what operators mean. *A new error code*: refusals are returned statuses (10 §1.4) and malformed lists are ordinary validation failures.
 
-## D-49 – D-58 Reserved for spec 13 (session templates)
+## D-49 Session templates are their own object
 
-**Status:** Reserved. Spec 13 and its decisions D-49 to D-58 are on branch `docs/spec-session-templates` and land with it; D-57 and D-58 (and spec 13 T0a, T0d, T0e, T0f) are implemented ahead of it in browserhive 0.2.3. The numbers are kept because the spec and its security fixes already cite them.
+**Status:** Accepted
+
+**Implementation:** planned: PRs T1a and T1b of spec 13 §17 (schema v9, `0009-templates`; v8 is 0.2.3's `0008-operator-token-scopes`).
+
+**Context.** With the vault, every agent signs in by itself: ten parallel agents on one site are ten sign-ins, slow and suspicious to the site. The owner asked for "templated sessions": an operator signs in once to several sites, saves the result, and agents launch sessions from it by name. Saved auth states (`auth-states/`, 02 §6) are per-principal snapshots with no policy, versions, health or encryption. The reserved "profile blueprints" of D-25 are a persistence mode, and `persistence_mode` is a frozen enum with a CHECK constraint (D-12, 03 §7). A template also has to pin a whole identity, because a site that sees a new device on every launch signs the account out.
+
+**Decision.**
+- A **session template** is a first-class object: an id-keyed directory `<data-dir>/templates/<tp-id>/` (the live profile, the encrypted rolling checkpoint and versions, the host's downloads) plus rows in `templates`, `template_sites`, `template_versions` and `template_probes` (spec 13 §2). Identifiers are `tp-<nanoid10>`; agents address a template by its unique `name` (the slug grammar).
+- The identity is **pinned**: seed, locale, languages, timezone, operator-given geolocation and the proxy (server and an environment variable *name* for its password, D-33) are fixed at creation; Chrome major, client hints, screen and window are recorded at the first host start (`identity_observed`), never faked (D-26), and a later drift is reported, not hidden. Launches are refused rather than sent from the host's IP when the pinned proxy is unreachable.
+- **Checkpoints and versions are different things**: one rolling encrypted checkpoint is overwritten on an interval; numbered versions are written only at milestones (recording, re-login, restore, manual, import, a sign-in change, daily) with the per-site health they were taken in, and retention always keeps the newest version in which every site was signed in. Rolling cookies therefore never push useful versions out.
+- A template is **not** a persistence mode: `persistence=blueprint` and the key `profiles` stay reserved, and a template session reports `persistence_mode: 'memory'`.
+- Sessions record their template in nullable columns (`sessions.template_id`, `template_name`, `template_version`, `template_mode`, `sealed`; migration `0009-templates`, `compatible: true`).
+
+**Consequences.** D-24's layout gains `templates/` and `site-packs/`; D-25's "profile blueprints" item is realised by templates for the signed-in-identity use case. Spec 11 §6's reserved "profile ↔ fingerprint ↔ proxy pinning" is built here. Templates can be seeded from a storage-state file where nobody can sign in inside the host (a headless server, a site that refuses automation-controlled browsers).
+
+**Alternatives considered.** *Extending auth states with a third kind*: `list_saved_auths` pins its `kind` enum and its flat namespace had an overwrite bug (fixed separately, spec 13 T0a). *Building the D-25 blueprint persistence mode*: a fourth `persistence_mode` value needs a `sessions` table rebuild and breaks D-12, and a persistence mode cannot carry policy, health or versions. *Every changed checkpoint as a version*: rolling cookies would turn ten kept versions into about 2.5 hours of history. *Pinning only the seed*: geo and proxy drift are the logout triggers vendors name first.
+
+## D-50 Live mode: one shared browser per template, one window per session
+
+**Status:** Accepted
+
+**Implementation:** PR T0c (the `BrowserHost`/`SessionView` split and the attribution dispatcher, no behaviour change) on the templates feature branch; planned: PR T1a of spec 13 §17.
+
+**Context.** Two ways exist to run ten sessions from one sign-in. *Fork mode* gives each session its own browser seeded from a copy of the cookie jar: Google supersedes a copied snapshot within about 10 minutes, refresh-token rotation with reuse detection revokes the whole token family (RFC 9700 §4.14.2), device-bound session credentials (DBSC) cannot be copied at all, and antidetect vendors therefore run one profile on one device at a time. *Shared mode* runs one browser per identity with a window per task, which is what a person does. Measured on Playwright and Patchright 1.63 with headed Chromium: `Target.createTarget({newWindow: true, browserContextId})` opens a window Playwright adopts; focus emulation keeps pages visible and focused in background tabs and unfocused windows; ten sessions in one browser take about 1.3 GB against 2.3 GB as ten browsers. The cost is the session model itself: D-21, spec 11 §2.2 and the driver port say one session is one browser and one context.
+
+**Decision.**
+- **Live mode is the only concurrent template mode.** A template has at most one **host**: a persistent context on its `userdata/`, headed by default (headless allowed per template, with a warning, and refused for sites whose pack requires headed), with a **sentinel window** that keeps the browser alive without sessions. Serial checkout is deferred; N concurrent copies of one jar are never built.
+- A **virtual session** is an ordinary session row whose browser is the host: it owns one or more windows, created **in the background** and never activated by BrowserHive, and `close_session` closes only its pages. **Amends D-21 and spec 11 §2.2**: "one session = one browser + one context" holds for *exclusive* sessions; a host's browser and context are shared by its virtual sessions only, and two templates never share a browser.
+- **Page attribution is the isolation boundary**, decided in this order before any session sees a page: a claim by target id, then the opener (`TargetInfo.openerId`, with tombstones for closed openers), else the page is parked. The window a page appears in is never used: a tab the operator opens by hand, even in an agent's window, is parked. An attribution never changes and no page is in two sessions (spec 13 §3.4). The driver port splits `SessionHandle` into `BrowserHost` and `SessionView` in a PR of its own, with property tests of the invariant, before any template code depends on it.
+- The host is the **single writer**: only it opens `userdata/`; a recycle drains its sessions before the browser restarts; there is no overlap.
+- A host crash fans out to every session of the template (`SESSION_DEAD`); the supervisor restarts it with backoff and marks it `failed` after 5 consecutive failures in 30 minutes. A browser the operator quits by hand is an operator stop, not a crash.
+- Hosts follow the sandbox policy (D-27) and record `sandboxed` and `browser_version` on each virtual session (D-31); Chrome's password manager, autofill, browser sign-in and page restore are turned off in the host profile.
+
+**Consequences.** Live mode loses per-session context settings (user agent, locale, timezone, permissions, proxy, routes, HTTP cache, clock, downloads directory: spec 13 §4) and per-session tracing (D-51); agents can observe shared storage, sibling sign-outs and the shared crash (spec 13 §5.6). A host is always routed, so it has no HTTP cache. A headed host needs a display, decided by trying the launch; on servers that is Xvfb with access control, and recording there needs VNC or a seeded state. The interception chain resolves the owner of each request instead of a fixed session id.
+
+**Alternatives considered.** *Fork mode as the concurrent mode*: the failure modes above. *Tabs in one shared window, or tab groups*: background tabs run `requestAnimationFrame` at about 15 fps, and tab groups exist only through an extension API that is itself a fingerprint. *One window per agent tab*: a session with five tabs becomes five windows on the operator's desktop. *Attributing by window*: Chromium places site-opened tabs and the operator's own tabs in whichever window was active last, so the window says nothing about who opened a page. *`bringToFront()` on `switch_tab` in headed hosts*: it raises the window and un-minimizes it, stealing the operator's focus.
+
+## D-51 Template sessions are sealed by default; tracing is off for virtual sessions
+
+**Status:** Accepted
+
+**Implementation:** planned: PR T1a of spec 13 §17.
+
+**Context.** A template is a bearer credential: its cookies bypass the password and MFA of every site in it. Every hosted product surveyed hands the agent full cookie access; the agent here is untrusted (D-09), and a prompt-injected page could ask it to export the sign-in. In live mode one jar serves every session. A Playwright tracer is per context: a host trace would record every agent, and the vault's stop/start of the trace around a fill (D-13) would cut sibling traces.
+
+**Decision.**
+- **Sealing keeps the raw session material out of agent results; it does not stop an agent from acting as the account.** Template sessions are sealed unless the operator unseals the template: `get_cookies` returns only the template's sites' cookies with empty `value`s and the additive `sealed: true`; `disable_evaluate` is forced on (`EVALUATE_DISABLED`, `scope: 'session'`); `set_cookies` and `save_storage_state` answer the new `SESSION_SEALED`; `save_full_profile` answers `INVALID_PERSISTENCE_CONFIG`; cookie values of the jar are replaced with `[sealed]` in every agent-facing text result and in `tool_calls`. Four unseal flags (`cookie_values`, `evaluate`, `cookie_writes`, `state_export`) relax one behaviour each, optionally for listed principals only; they are set by an operator and audited, and the editor states that `evaluate` and `state_export` unseal everything.
+- Sealing covers tool-initiated reads by agents whose only access is the MCP interface. It relies on D-57 (no `javascript:` or `file:` navigation) and says plainly that an agent able to run code as BrowserHive's OS user is out of its scope.
+- Agent `vault_fill` is refused in template sessions: a fill would sign the shared jar in for every principal the template allows.
+- **Agent-facing text describes capabilities, never the mechanism** (owner decision 2026-11-08): the session starts signed in to the template's sites; signing out or changing account, security or privacy settings is not allowed and may be blocked or need approval; sign-ins and site data it changes are kept in the template and carried into later sessions; cookie values are hidden and `evaluate` and saving the login are unavailable unless allowed. No agent-visible string or result explains the shared browser or reveals other agents or sessions: no session counts, no `mode`, no host state, capacity errors such as "This template is at capacity".
+- **Tracing is off for virtual sessions in v1** (`trace.enabled: false`, `TRACE_UNAVAILABLE`). This narrows D-13's scope: D-13's guarantee holds trivially because there is no trace; a per-page trace split is deferred.
+
+**Consequences.** A sealed refusal tells an agent its session comes from a template; it does not tell it the mechanism. Agents that depend on `evaluate` need the operator's "Allow evaluate". Credential-minting flows are stopped by `credential` guards (D-54), not by sealing. Cookie values still never reach the database (D-20).
+
+**Alternatives considered.** *Unsealed by default, like other products*: the login would be one tool call away from leaving the machine. *Refusing `get_cookies` outright*: agents legitimately check whether a cookie exists. *Allowing agent fills when the binding's principals cover the template's*: two rule sets would have to stay aligned forever; re-login is the operator's. *Reference-counted trace pauses on a shared tracer*: still records every agent into one file.
+
+## D-52 Template access: operators manage, agents list and launch, grants by principal and harness
+
+**Status:** Accepted
+
+**Implementation:** planned: PR T1a of spec 13 §17; the reserved subjects shipped in 0.2.3 (PR T0f, #67).
+
+**Context.** Several agents share one daemon (D-30). An operator wants "only my job-hunting agent may use the LinkedIn template". The vault already has the shapes for this: an `AuthorizationRule` over principals and D-48's harness lists. D-30 and D-48 restrict the use of the self-reported harness to the vault.
+
+**Decision.**
+- Operators create, edit, record, re-login, restore and delete templates, under the new scopes `templates:read`, `templates:write` and `templates:login` (the last for anything that drives a signed-in window or watches one; linking a vault binding also needs `vault:write`); site packs use `sitepacks:read` and `sitepacks:write`. Agents hold `mcp:tools` only and can only list and launch; no tool changes a template; no launch/edit/manage roles exist in v1.
+- A template's grant is `authorized_principals` (empty = any) plus an optional `harnesses` list with D-48's exact semantics, checked principal → harness with `isHarnessAllowed`. **Amends D-30 and D-48**: harness lists may also narrow who can list and launch a template, with the same wording everywhere: a narrowing guard, not a security boundary.
+- A refusal is indistinguishable from absence (`TEMPLATE_NOT_FOUND`, and the template is left out of `list_templates`); the operator sees the reason in the access tester and the log.
+- **Default access**: under `auth=off` the principal `local` and all harnesses (the one principal there, so it behaves as "any"); it is stored as `local`, not as "any principal", so a later switch to `auth=token` does not open the template to every token (no token can be `local`); `doctor` names such templates until their access is edited. Under `auth=token` an explicit choice is required, because "any" would make the new credential usable by every token at once.
+- **System principals.** Maintenance sessions are identified by `template_mode`, never by slug, and are refused to every agent principal; the subjects `local`, `browserhive` and `system` and the prefix `template:` are reserved (amends D-09). Vault auto-relogin acts as `template:<template_id>`, which the binding must list.
+
+**Consequences.** The harness vocabulary in `contracts/harness` now feeds two decisions. Slug globs are not part of a template grant in v1 (a slug is chosen at launch, after listing).
+
+**Alternatives considered.** *Launch/edit/manage roles*: no second operator exists yet (D-09 builds one operator). *A new harness rule format for templates*: two matchers would drift. *Distinct agent-facing refusals*: would tell a misbehaving agent which principal or harness to claim (D-48). *"Any principal" as the default everywhere*: simpler, but a silent widening under `auth=token`.
+
+## D-53 Template state at rest: encrypted checkpoints and versions, the live profile protected by modes, honestly documented
+
+**Status:** Accepted
+
+**Implementation:** planned: PR T1b of spec 13 §17.
+
+**Context.** Nothing in BrowserHive is encrypted today; saved profile zips are effectively plaintext because Chromium under Playwright encrypts cookies with a published constant key on Linux and a mocked keychain on macOS (DPAPI per user on Windows), and their protection is file mode 0600. Templates will be backed up and copied around. Encryption with nowhere safe for the key is theatre, and a key the operator can lose turns a recoverable situation into data loss.
+
+**Decision.**
+- Every template checkpoint and version is an AES-256-GCM envelope (`BHTE`, format 1, key id, random 12-byte nonce, ciphertext, tag) whose additional data covers the header and binds it to its template and slot (spec 13 §2.4). Files are written atomically; plaintext state exists only in memory.
+- The key is `templateKey` (a secret config key, base64 of 32 bytes, from the environment) or, by default, `<data-dir>/admin/template.key` (0600 in a 0700 directory), created exclusively and only when no encrypted file exists. A missing key with existing files is reported (`TEMPLATE_KEY_MISSING`) and never re-created; checkpoints pause and hosts keep running. Rotation is `browserhive templates rekey`, with `templateKeyPrevious` for reading old files meanwhile.
+- The **live profile is not encrypted**: it is the browser's working directory, protected by 0700/0600. The docs state per platform what is protected (copies of version files without the key) and what is not (the live profile, downloads, exported auth states, a host where an attacker reads the data directory, a running process, an agent running as BrowserHive's OS user).
+- A file written with another key is reported (`TEMPLATE_KEY_MISMATCH`), never crashed on. Saved auth states stay unencrypted in this program.
+
+**Consequences.** Backing up a template means copying its directory and its key together. `doctor` checks the key and its mode. An OS-keychain or passphrase key provider can be added behind `TemplateKeyProvider` later.
+
+**Alternatives considered.** *OS keychain by default*: breaks headless servers and containers. *A passphrase prompted at start*: an unattended restart could not use templates. *No encryption in v1*: versions are exactly the files that get copied into backups. *Re-creating a missing key file*: every existing file would become unreadable without a word.
+
+## D-54 Site packs are signed data that select from a closed strategy set compiled into the binary
+
+**Status:** Accepted
+
+**Implementation:** planned: PR T0b (the interception chain and request guard), PRs T3a and T3b (local packs, guards, challenges, strategies, classification, schema v10) and PRs T4a and T4b (the registry) of spec 13 §17.
+
+**Context.** Each site detects automation, parallel logins, session sharing and tracking differently, signs accounts out through its own URLs (including `POST` forms and `fetch` calls the blocklist cannot match), challenges through its own pages and providers, and tolerates its own pace. The owner wants per-site optimisation so templated sessions behave like a human and withstand each site's detection, with per-site stealth and behaviour strategies picked from strategies compiled into the binary. Updating code remotely would be remote code execution in a process that holds the vault and signed-in browsers; Firefox's password-manager site recipes show signed per-site *data* with a packaged copy has worked for about ten years.
+
+**Decision.**
+- A **site pack** is strict, versioned, declarative data about one registrable domain (spec 13 §9.2): sign-in, signed-in detection by cookie *names*, probe, logins shared with other sites, human-only sign-in, method-aware request guards and element guards (kinds `logout`, `account`, `credential`, `destructive`, `write`), challenges, concurrency and pacing labelled official or vendor with a source, browser and headedness, device binding, consistency, the terms clause, stance and write policy, and **behaviour and stealth strategies chosen from a closed set compiled into the binary** (pacing, spacing, ramp-up, serialisation, dwell, humanized input, warm-up with referrer, keep-alive, active hours, device-bound detection; a stealth floor, single focus per site, a WebRTC IP policy). A pack never carries code, regular expressions, launch arguments, proxies, vault rules or any value BrowserHive sends anywhere.
+- Ports `SitePackSource` and `SiteStrategy`, and `SitePackRegistry` modelled on the blocklist's atomic hot reload (D-22). **No pack version applies until an operator approves it** (owner decision 2026-11-08): adding a site to a template approves the version shown with its provenance; bundled versions shipped by a later release wait as pending updates; registry versions are applied by the operator (D-55); unsigned local files need no signature but an operator's approval once per content hash, and a changed file waits again while the approved content keeps applying. Precedence: approved local content > the approved version from another source > nothing. Matching by eTLD+1; a domain belongs to one pack.
+- Enforcement: the request guard (handler 3 of the host's `InterceptionChain`, method- and resource-type-aware; **amends D-22**: the blocklist file and grammar are unchanged) is the boundary; element guards at the tool layer are an early refusal. A write `confirm` is a `security_intercept` with the attention deadline (D-15); challenges count only visible challenge surfaces, never invisible provider badges, and nothing an agent navigates to itself changes health. Under `stdio`, `confirm` blocks.
+- The binary enforces what makes malicious data harmless: URLs are paths inside the pack's own domains; patterns use spec 11's glob grammar; selectors are standard CSS with an allow-listed set of pseudo-classes and are only ever queried; every number has a floor and a ceiling; every change is classified by a **default-deny** classifier as tightening, neutral, restrictive (tightening that can stop a site) or loosening, shown to the operator with the diff; only auto-update acts on it, and even then loosening and restrictive changes and new or removed domains wait; a revocation never applies a looser fallback without approval.
+- Packs apply to template sessions only in this program. **Amends D-25**: the security-intercept rule engine and the extensions registry gain their first concrete client. **Amends D-15**: `security_intercept` is built (schema v10).
+
+**Consequences.** Migration v10 rebuilds `operator_requests` for the new kind and is the first migration that is not backward compatible (`min_reader_version` 10), **accepted by the owner 2026-11-08**; the T3a release notes and `docs/guide/upgrading.md` say that going back needs the pre-upgrade backup; migrations freeze their enum literals. Every shipped pack field is verified against a live signed-in session first. Terms clauses are data the operator uses to set a write policy; a pack's default follows its stance (prohibited or writes-restricted → confirm). What the chain cannot see (redirect hops, WebSocket frames) is documented.
+
+**Alternatives considered.** *Code plugins or remote scripts*: remote code execution with vault access. *Regular expressions in packs*: ReDoS surface. *Only guards, no strategies*: the owner's purpose includes behaving like a person on each site. *Per-page canvas and audio noise switches*: one device would behave two ways inside one host; packs set a template-level floor instead.
+
+## D-55 Site-pack registry: signed static files, check on, apply after approval, auto-update off
+
+**Status:** Accepted
+
+**Implementation:** publishing built in PR T4a (as built: D-80, D-81, D-82); the client built in PR T4b (as built: D-83–D-86).
+
+**Context.** Packs go stale faster than releases, so installs that do not upgrade need fresh site knowledge. D-08 says nothing leaves the host by default; D-33 says BrowserHive runs no server. The owner's decision of 2026-11-05: browserhive.ai or a CDN hosts a static, signed registry; BrowserHive downloads configuration from it and sends no instance data; the bundled snapshot and the update check are on by default; applying an update needs the operator's approval by default, with what changed shown; auto-update is off by default; the check can be turned off; packs can be downloaded by hand into a folder or imported from a file.
+
+**Decision.**
+- **Amends D-08**: by default BrowserHive makes exactly one kind of outbound request: an anonymous `GET` of BrowserHive's public, signed site-pack **index** (`keys.json`, `index.json` and their signatures) at `sitePacksUrl` (default `https://browserhive.ai/registry/v1/`), every 24 h ± 2 h, whether or not a template exists (owner decision 2026-11-08). It carries no cookie, query, body, version, install identifier or echoed tracking ETag (only the hash of the body it holds) and is the same for every install. Pack files are fetched only when the operator downloads one (which reveals that version to the registry; **Download all** avoids it) or auto-update does.
+- **D-33 stands**: the registry is static files on the project's website, not a server BrowserHive runs.
+- Trust: Ed25519 (TUF-lite): two offline root keys pinned in the binary sign `keys.json` (expiry ≤ 120 days), which names a short-lived CI key (`not_after` ≤ 90 days, checked against the clock) that signs `index.json` (monotonic `version`, `expires` ≤ 14 days, re-signed weekly); pack files are content-addressed and trusted through the index; rollback, freeze and fast-forward are refused; an expired index keeps the last good one and reports `SITE_PACKS_STALE`. Signing runs in an approval-gated GitHub environment limited to `main`, in a job that installs no dependencies and re-verifies the artefact, separate from the deploy token.
+- Policy (owner decision 2026-11-08): `sitePacksUpdateCheck=true`, `sitePacksAutoUpdate=false`. The index lists each version with its size, hash, date and signed notes; the operator chooses per pack **Download & review** (fetch, verify, classify, exact diff), **Apply** (the previous approved version is kept for **Revert**), **Reject** or **Pin**, in the dashboard, the CLI and from a notification. A per-pack **Follow updates** setting (automatic: followed while a template uses the pack) limits pending updates and notifications to the packs the operator cares about. With auto-update on, followed packs' tightening and neutral registry changes are downloaded and applied by themselves; loosening and restrictive changes, domain changes, bundled versions and local files still wait. `sitePacksUpdateCheck=false`, `browserhive sitepacks import|export` and a local packs folder (signed layouts verified like imports; unsigned files approved once per content hash, D-54) cover air-gapped and opted-out hosts.
+- Each npm release bundles a verified snapshot under `dist/site-packs/`, so an install never starts empty and works offline.
+
+**Consequences.** browserhive.ai's deploy gains the registry files and their cache headers. The owner holds the root keys and approves each signing run; a missed weekly re-sign makes installs report stale data after 14 days without breaking anything. `doctor`, the wizard and the security guide disclose the request. A compromised online key can withhold updates and, only with auto-update on, apply tightening changes to followed packs; it can never loosen a pack without approval.
+
+**Alternatives considered.** *Opt-in only*: installs that never upgrade would keep the shipped knowledge forever, which the owner rejected. *Release-only updates*: the same. *Auto-apply by default*: a bad limit could get accounts banned on every install at once. *Full TUF or Sigstore verification in the client*: heavier than one publisher needs; a build attestation is published in addition.
+
+## D-56 Capacity: a template host is one browser slot; virtual sessions count as sessions
+
+**Status:** Accepted
+
+**Implementation:** planned: PR T1a of spec 13 §17.
+
+**Context.** D-21 budgets 1.5 GiB of host RAM per session because each session is a browser. A virtual session costs one page (about 80–100 MB) in an existing browser, so counting it as a slot would refuse launches the host can afford, and not counting it at all would hide it from `server_status`.
+
+**Decision.**
+- `maxSessions` bounds **browsers**: each exclusive session and each starting or running host takes one slot, counted under the registry lock. **Amends D-21's admission rule** accordingly; the derived default is unchanged.
+- Operator surfaces count virtual sessions as sessions (`/system.capacity.live`, `browserhive.sessions.active` with `mode`) and add `/system.capacity.browsers`, which the limit bounds and the capacity bar and the D-44 `capacity` check use. The agent-visible `server_status.sessions.count` is defined as that browser count, so it never exceeds `limit` and never reveals template sessions (D-51). Maintenance sessions are counted nowhere but the `mode` metric attribute.
+- Per template, at most `max_concurrent` agent virtual sessions (default 5, 1–20), further bounded by the sites' packs; agent pages at most `templateMaxPagesPerHost` per host (default 40) and `max(2, floor(templateMaxPagesPerHost / cap))` per session; parked pages are not counted. Over a template limit: `TEMPLATE_BUSY`; no slot for a host start: `SESSION_LIMIT_REACHED`.
+- Template admission is its own asynchronous step within a 50 s launch budget (below common MCP client timeouts), not a decoration of the synchronous slot policy.
+
+**Consequences.** `server_status.sessions.count` means browser slots in use, which equals the session count on a server without templates. A host can grow to `templateRecycleRss` (3 GiB, two slots' worth of D-21's budget) before a memory recycle, which first trims the largest session; `doctor` counts recently used templates at that size.
+
+**Alternatives considered.** *Weighted admission (a virtual session = a fraction of a slot)*: harder to explain than "a host is a browser". *Counting virtual sessions as slots*: wastes the memory advantage that motivates live mode. *Page caps per host only*: one session could take every page from its siblings.
+
+## D-57 Agent-requested URLs are limited to web schemes
+
+**Status:** Accepted
+
+**Implementation:** implemented in 0.2.3 (PR T0d of spec 13 §17, #65) for every session: `domain/policies/url-scheme.ts` (`checkAgentUrl`, `allowData`), the `urlScheme` tool policy and the backstop in `app/sessions/scheme-guard.ts`. Every session is exclusive today, so `data:` is allowed everywhere until PR T1a passes `allowData: false` for virtual sessions (spec 13 §17, follow-ups).
+
+**Context.** `navigate` and `new_tab` pass any string to `page.goto`, and the blocklist ignores every scheme but `http(s)`, `ws(s)` and `ftp(s)` (11 §5). A `Page.navigate` from CDP is browser-initiated, so Chromium honours schemes a web page could never open: `file://` reads any file BrowserHive's user can read (the data directory, `admin/credentials.txt`, other profiles) and shows directory listings; `chrome://` pages expose history, saved passwords, downloads and settings that change the whole profile; `view-source:file://` does the same as `file://`; `javascript:` runs agent-written script in the page (measured: the cookie reaches the DOM though `goto` reports `ERR_ABORTED`), which defeats `disable_evaluate` and `allowEvaluate=false`; external protocol schemes (`mailto:`, app schemes) launch applications on the host.
+
+**Decision.**
+- `navigate` and `new_tab(url)` accept only `http:`, `https:` and exactly `about:blank`, plus `data:` in exclusive sessions (refused in virtual sessions); the URL is parsed with WHATWG `URL`, the scheme compared lowercased, and the browser is given the normalized `href`. Anything else, unparseable or scheme-less input included, answers the new `URL_SCHEME_NOT_ALLOWED` (`400`, `different_args`, details `{scheme}`) before the browser is touched; the check runs before the blocklist.
+- Backstop: a page whose main frame commits a URL outside `http:`, `https:`, `about:blank`/`about:srcdoc`, `blob:`, `chrome-error:` (and `data:` in exclusive sessions) is closed and its tab removed.
+- Site-initiated `blob:` and `data:` navigations and downloads are unaffected; history tools need no check.
+- **Why a new code rather than `URL_BLOCKED`**: `URL_BLOCKED`'s frozen public message and resolution attribute the refusal to the operator's blocklist pattern and say "do not retry, do not try another route", and its details would carry the raw `javascript:`/`data:` payload into the message. A scheme refusal is a fixed product rule no operator configures, and the right agent behaviour is to retry with an `http(s)` URL (`different_args`).
+- **Amends D-12**: refusing these inputs is a contract rule enforced regardless of history, like `allowEvaluate=false`; descriptions and the error list of both tools change additively. **Amends D-22**: the scheme check precedes the blocklist, whose fail-open handling of other schemes now only ever sees web schemes from agents.
+
+**Consequences.** Agents that navigated to `file://` or `chrome://` pages lose that ability; `data:` stays available in exclusive sessions (the existing integration tests use it). A `data:` page runs script in an opaque origin, which is no more than an agent-chosen `https:` page can do.
+
+**Alternatives considered.** *Applying the rule only when `disable_evaluate` is on*: `file://` and `chrome://` are dangerous in every session. *Refusing `data:` everywhere*: breaks agents and tests for no gain over `https:`. *Relying on the blocklist*: it is operator configuration, fail-open by design, and blind to non-network schemes.
+
+## D-58 A vault fill writes the password only into a password input
+
+**Status:** Accepted
+
+**Implementation:** implemented in 0.2.3 (PR T0e of spec 13 §17, #63) for every session: gates 4a and 4b of 02 §3.13 (`domain/vault/page-actions.ts`, `domain/vault/broker.ts`).
+
+**Context.** `vault_fill` takes agent-chosen selectors. The broker checks the page's origin and the form's `action` (D-14), not what the password selector names, so an agent can direct the password into a visible text field or a search box and read it back with `snapshot` or `screenshot`, defeating "the model never sees the credential".
+
+**Decision.**
+- Before fetching the credential and again immediately before entering each value, the broker requires the password selector to match exactly one visible, enabled, writable `<input>` whose `type` is `password`, and the username selector exactly one `<input>` whose type is not `password`, `hidden`, `file`, `checkbox`, `radio`, `submit`, `button`, `image` or `reset` (before the fetch a username selector that matches nothing passes, because whether the entry has a username is not yet known; before the username is typed it is refused). A page that cannot be inspected fails closed. Otherwise the fill returns `blocked` with `reason: 'password_target_invalid'` and its `vault_access` row records that reason with `phase`, `field` and `problem`; nothing is fetched before the fill gates pass, and a username already typed is cleared. The broker first waits up to the field timeout for the password field to become visible, so a form rendered after `load` still fills (02 §3.13, gate 4a).
+- **Amends D-14**: this check joins the fill's fixed gates after the origin gate. A template session refuses agent fills altogether (D-51), and vault auto-relogin into a template host runs every gate as the principal `template:<template_id>` (spec 13 §8.4).
+
+**Consequences.** Sites whose password field is not an `input[type=password]` cannot be filled. A site's own "show password" control can still reveal a filled password; `redact_username` and `require_no_evaluate` remain the per-entry hardening, and the vault guide says so.
+
+**Alternatives considered.** *Clearing the field after a short delay*: the agent can read it in between. *Checking only the first fill*: a page can swap the element between check and fill.
 
 ## D-59 The dashboard is an installable web app with an offline "daemon not running" page; no CLI command
 
@@ -1013,3 +1237,334 @@ OS defaults: `~/Library/Application Support/BrowserHive` (macOS), `%LOCALAPPDATA
 - *vite-plugin-pwa / Workbox*: a large generated worker for a job that fits in about 150 audited lines. Rejected; a small Vite plugin writes the precache list.
 - *A topbar install button or banner*: the browser already shows its own install icon in the address bar, and the owner chose the account area. Rejected as nagging.
 - *Navigation preload*: it saves the worker start-up on a navigation, but adds a header, an enable step and a second response path to reason about. Rejected for now; it can be added without changing anything else.
+
+## D-60 Agents wait while the operator signs in to a template's site
+
+**Status:** Accepted (owner decision 2026-11-16, deferred D19 option B)
+
+**Implementation:** PR T2 of spec 13 §17: `app/templates/template-pause.ts` (`TemplatePause`, owned by the host supervisor), the launch wait in `TemplateHostSupervisor.launch`, the tool-call hold in `interface/mcp/dispatcher.ts` (`holdWhilePaused`), `POST /templates/{id}/agents/continue` and `templates login --letAgentsContinue`.
+
+**Context.** A recording or re-login window shares the template's browser with the agents' windows (D-50). While the operator signs in, agents keep acting on the same cookie jar: their activity can set cookies the window's **I'm signed in** then learns as sign-in cookies (review #77 L-7), their windows' popups can take the focus for an instant, and an agent can fail on a half-signed-in site.
+
+**Decision.**
+- While a recording or a window re-login is open on a template (a maintenance session with a sign-in window), its agents are **paused**: a new launch waits before admission, and every tool call of the template's sessions waits after the ownership check, except the tools that end or only inspect a session (`close_session`, `list_sessions`, `server_status`, `session_info`, `list_tabs`, `list_templates`, `get_attention_result`, `request_attention`, `list_saved_auths`, `vault_list_available`). A wait is bounded at 15 s, so the wait plus a tool's own default timeout (30 s) stays below 55 s, under the 60 s timeout of common MCP clients (a launch counts the wait in its 50 s budget; review #81 M-3); then the call answers `TEMPLATE_UNAVAILABLE` with the new reason `paused` and `retry_after_ms: 15000` (retryable `backoff`). Agents see slower answers, then a retryable error, never a failure of the session.
+- The pause ends when the window closes, whatever closes it (Finish, the re-login succeeding, Cancel, a crash, the operator closing it), or when the operator presses **Let agents continue** (dashboard, `POST …/agents/continue`), or starts the re-login with `let_agents_continue` (`--letAgentsContinue`): the urgent override.
+- `HostView.agents_paused` shows it on operator surfaces. Vault auto-relogin (a background fill with no window) does not pause agents.
+- Agent-facing text names no mechanism: `paused` is a reason value; the message is the existing one of `TEMPLATE_UNAVAILABLE` (spec 13 §5).
+
+**Consequences.** Learned cookie names are taken from a jar agents did not touch meanwhile, unless the operator let them continue. An operator who leaves a window open stalls the template's agents (each call at most 15 s, then retryable); the dashboard shows the paused banner with the override.
+
+**Alternatives considered.** *Refusing launches only* (D19 option A): existing sessions keep writing the jar. *Draining the template's sessions*: loses agents' work for a sign-in that may take seconds. *Doing nothing* (D19 option C): leaves L-7 open.
+
+## D-61 A headed template browser may take the focus once when it starts
+
+**Status:** Superseded by D-78 (template browsers start with no window, 2026-11-19). Was: Accepted (owner decision 2026-11-16, deferred D1 option A)
+
+**Context.** Starting a headed template host shows Chromium's first window (the sentinel) as active before BrowserHive minimizes it (measured on Xvfb and desktops, spec 13 §3.3). No Chromium switch starts the first window inactive under Playwright's persistent launch; the remaining routes (a self-spawned browser over a debugging port, a helper extension) trade away the pipe's isolation or do not work in branded Chrome.
+
+**Decision.** The one-time focus grab at host start is accepted and documented (spec 13 §3.3, `docs/guide/templates.md`). No "keep the browser running" setting is added: hosts still stop after `templateHostIdleTimeout`, and a scheduled health check may start a stopped host briefly (spec 13 §8.3).
+
+**Alternatives considered.** *A per-template keep-warm switch* (option B): rejected by the owner; it trades memory for fewer starts without removing the grab.
+
+## D-62 Patchright is BrowserHive's only browser driver (owner decision; carried out by D-65)
+
+**Status:** Accepted (owner decision 2026-11-16, deferred D6); **implemented by D-65** (PR T2b)
+
+**Decision.** The owner chose Patchright as the only driver for all of BrowserHive, not only for templates. D-65 records how it is done. A provisional template-side rule of PR T2 (templates refusing `stealth: 'off'`) was dropped when T2b merged: under D-65 a template with `stealth: 'off'` still runs on Patchright, without BrowserHive's own stealth, so templates accept every stealth level again; the CORS-preflight behaviour that motivated the rule is now the same at every level and was tracked as deferred D41 (fixed by D-66: routed sessions send real preflights).
+
+## D-63 The internal testing seam needs `BHDEV_TESTING=1`
+
+**Status:** Accepted (owner decision 2026-11-16, deferred D20 option A)
+
+**Decision.** `browserhive/testing` throws at import unless `BHDEV_TESTING=1` is set in the process environment, and `createServer({ testing })` refuses the option otherwise (`CONFIG_INVALID`). BrowserHive's own suites and the e2e template daemon set it; the seam's Chromium switches cannot reach a production server by accident.
+
+## D-64 Session templates ship in 0.3.0
+
+**Status:** Accepted (owner decision 2026-11-16, deferred D14)
+
+**Decision.** `TEMPLATES_SINCE` is `0.3.0`: `list_templates`, `launch_session.template` and the template surfaces first appear in 0.3.0.
+
+## D-65 Patchright is the only browser driver
+
+**Status:** Accepted
+
+**Implementation:** PR T2b of spec 13 §17, into `feat/session-templates`; ships in 0.3.0 with session templates, and applies to every session.
+
+**Context.** Until 0.3.0, stealth sessions launched through Patchright when it resolved and fell back to stock Playwright when it did not (`stealthDriver=auto`), `stealthDriver=playwright` forced stock Playwright, and every non-stealth session used stock Playwright. Two drivers meant two behaviours behind every tool: `page.evaluate` worlds, closed shadow roots, console events, init-script injection and CORS preflights under routing all differed, and every real-browser suite ran twice. Template hosts on stock Playwright sent cross-origin writes whose preflight the site had refused (spec 13 §3.8, PR #76 F2), and spec 13 provisionally limited templates to Patchright (deferred item D6). The owner decided on 2026-11-16 to keep only Patchright, for stealth and for control over one code path.
+
+**Decision.**
+- Every browser BrowserHive starts runs on Patchright's `chromium` `BrowserType`: exclusive sessions at every stealth level, template hosts and their maintenance sessions, the `sandbox=on` boot check, the sandbox probes of `init`, `doctor` and `/system`, and the lookup of branded channels. Nothing launches through stock Playwright.
+- `patchright` (pinned) is a regular dependency of `@browserhive/core` and `browserhive`; `playwright` and `playwright-core` are removed from their runtime dependencies. Types come from `patchright` (Playwright's types plus the `isolatedContext` argument). The trace viewer is served from `patchright-core`. The dashboard's `@playwright/test` stays a devDependency for its end-to-end tests: it is never shipped and never launches a session.
+- `stealth=off` keeps its meaning: BrowserHive applies none of its own stealth (no identity override of UA and UA-CH, no init scripts for the display fingerprint or `deviceMemory`, no humanize, no launch flags of its own). The browser still runs on Patchright, so Patchright's own patches remain (measured on 1.63.0): `navigator.webdriver` is `false` (its default arguments add `--disable-blink-features=AutomationControlled` and drop `--enable-automation`, `--disable-popup-blocking`, `--disable-component-update`, `--disable-default-apps` and `--disable-extensions`), page scripts run without `Runtime.enable`, `page.evaluate` runs in an isolated world unless asked for the main world, the Console domain is never enabled (no `console` events), init scripts are delivered over CDP (`Page.addScriptToEvaluateOnNewDocument`; BrowserHive turns off the extra document route Patchright's client would add, D40), and closed shadow roots are reachable. A headless stealth-off session still reports `HeadlessChrome` in its user agent; fixing that is the identity override, a stealth feature.
+- The config key `stealthDriver` is removed and listed in `REMOVED_CONFIG_KEYS` (spec 08 §5.10). `playwright`, or any value other than `auto` and `patchright`, from a flag, the environment, the config file or `createServer` options, is a usage error (exit 64): the operator asked for behaviour that no longer exists, and running something else silently would break that intent. `auto` and `patchright` produce a deprecation warning and the value is ignored, because they asked for exactly what now always happens; failing an upgrade for a no-op would be churn. The grace lasts one release: from 0.4.0 the name is an ordinary unknown key. `BROWSERHIVE_DISABLE_PATCHRIGHT` now suggests `BROWSERHIVE_STEALTH` (the equivalent is `stealth=off`).
+- `init` installs Patchright's Chromium (required) and `--installChrome` runs `patchright install chrome`; `doctor` reports one row, `chromium (patchright)`, which fails when the package or its Chromium is missing; `version` prints the Patchright version only.
+- Contracts change compatibly. `/system` keeps `runtime.playwright` for `/api/v1` compatibility, marked deprecated, as a deprecated alias of `runtime.patchright` (the same string, `'unknown'` when that is `null`; Patchright's major.minor tracks Playwright's, its patch number is its own); `runtime.patchright` is the driver's version; `stealth.driver` and `server_status.driver` are always `patchright`; the JSON text of `SessionMetadata` carries `driver: 'patchright'` (`StealthDriverName` narrows to `['patchright']`, an output narrowing). `launch_session`'s description says the session owns "its own browser" instead of "its own Playwright driver"; agent-facing texts never name the driver.
+- Every Chromium host reports `closedShadowRoot: true` and `isolatedEvaluate: true`; the fields stay in the engine-neutral port.
+- Internal class names that name the Playwright API (`PlaywrightBrowserDriver`, `PlaywrightTemplateHost`, `PlaywrightTracingHandle`) are kept: Patchright implements that API.
+- **Amends D-13** (the driver line: no driver selection), **D-18** (what `init` installs and the dependency list) and **D-26** (the bundled build and the channel lookup come from `patchright-core`). **Supersedes** the provisional "templates use Patchright only" default (spec 13 deferred item D6, option A): there is no per-template driver check because there is no other driver.
+
+**Consequences.** One code path and one set of behaviours for every tool; real-browser suites that ran under both drivers now run once on Patchright, iterating the template stealth levels `off` and `standard` where they iterated drivers. CORS preflights were re-measured on Patchright 1.63 with page and target in the same IP address space (so Local Network Access cannot confound the result; an earlier measurement on loopback without that care mistook Local Network Access blocks for a preflight limit): without a BrowserHive route the site's preflight answer is honoured at every stealth level, and a write it refuses is not sent; with a BrowserHive route (a configured blocklist, the request guard's chain, every template host) the driver answers an intercepted preflight itself, so a refused write is sent, as it was on the Playwright driver (deferred D41: enforce preflights in the chain; done by D-66, which hands those preflights back to Chromium). Patchright's client-side document route is turned off on every context (`suppressInjectRoute`, deferred D40, fixed in T2b): it re-fulfilled every document, which dropped the document's IP address space (Local Network Access then blocked every loopback or private-address request from a stealth session), switched request interception on (driver-answered preflights, no HTTP cache) and buffered navigation downloads (a broken one was saved truncated); init scripts still arrive through Patchright's CDP delivery, in the main frame, popups and cross-site iframes. Console messages and uncaught errors of pages are never reported, at any stealth level. Patchright follows Playwright releases with a delay of days, so a Playwright upgrade waits for the matching Patchright release; its known deviations from the Playwright test suite (Patchright issue #30) now apply to every session. Operators who set `stealthDriver: playwright` must remove it before upgrading.
+
+**Alternatives considered.** *Keep both drivers with `auto` fail-open*: two behaviours behind every tool, doubled test time, and a silent downgrade of stealth on a partial install. *Make Patchright the default but keep `playwright` as an opt-out*: keeps the second code path and the known limits it brings, for a choice the owner does not want to offer. *A hard error for every value of `stealthDriver`*: breaks upgrades whose configuration already asks for Patchright, for no gain.
+
+## D-66 Routed sessions send real CORS preflights
+
+**Status:** Accepted
+
+**Implementation:** PR T2c of spec 13 §17, into `feat/session-templates`; ships in 0.3.0 and applies to every routed context (template hosts, exclusive sessions with a configured blocklist or the request guard's chain). Closes deferred item D41.
+
+**Context.** Patchright, like `playwright-core`, enables CDP `Fetch` with `{urlPattern: '*', requestStage: 'Request'}` on every page, so Chromium pauses the CORS preflight of every non-simple cross-origin request. When the page has a route, the driver answers that paused `OPTIONS` itself (`CRNetworkManager._onRequest`: `204` allowing the asking origin, method and headers, with credentials) and never shows it to the route (D-65 measurements, spec 13 §3.8). So in exactly the sessions that hold logins (templates are always routed) a page could send a cross-origin write the site refuses at preflight, with the site's `SameSite=None` cookies. A `Fetch` pattern cannot leave preflights out (the paused preflight carries the type of the request it precedes, `XHR` or `Fetch`, not `Preflight`), and narrowing BrowserHive's route does not help (any route turns the driver's answer on, and the request guard must see every write).
+
+**Decision.**
+- The driver's intercepted preflight is taken back from it. `infra/browsers/driver-preflights.ts` wraps `CRNetworkManager.prototype._onRequest` once per process; for a context whose interception chain registered a hook, an intercepted preflight is shown to the chain's preflight-aware handlers and then continued to the network. Chromium itself sends it (without credentials, through the context's proxy, with its own network stack, TLS and headers) and runs its own CORS check on the site's answer, exactly as in a context without a route: a refused write is never sent and the page sees a CORS failure; an allowed one is sent once. Every other request, and the preflights of contexts without a chain, go through the driver's code unchanged.
+- Handlers opt in with `InterceptionHandler.preflight`. Only the self-origin guard does: no request of any kind may reach BrowserHive, so a preflight to it is failed (`BlockedByClient`) before it leaves. The blocklist (documents only) and the request guard (writes) never see a preflight, only the request Chromium sends after an allowed one, as before; a guard rule without `methods` therefore still never matches a preflight. A `closed` handler that throws on a preflight fails it.
+- A routed context runs with Chromium's cache disabled, which also bypasses Chromium's preflight cache (measured: a routed context sent a new `OPTIONS` before every request despite `Access-Control-Max-Age: 600`). The chain keeps the site's own answers (`PreflightCache`, 256 per context) and replays one (`Fetch.fulfillRequest` with the site's status and `Access-Control-*` headers) for the same question while its max-age lasts, with Chromium's rules: 5 s without a readable max-age, at most 2 h, `0` not kept; only `2xx` answers whose `Access-Control-Allow-Origin` is `*` or the asking origin and that allow the asked method and headers are kept. Chromium still checks the replayed answer against the waiting request (pinned: a kept `*` answer still refuses a credentialed write). The question is the URL, the top frame's origin, `Origin` and every `Access-Control-Request-*` header, exactly, without the credentials mode Chromium also keys on.
+- **Fail closed** (review #82 F1). The hook is armed only for a `patchright-core` version listed in `VERIFIED_DRIVER_VERSIONS` (`1.63.0`) whose `_onRequest` source still contains the preflight branch it replaces. Otherwise, or when a paused preflight of a hooked context cannot be read (it is then failed, never handed back to the driver), enforcement is refused for the process: every routed context aborts each cross-origin request Chromium preflights (the driver answered its preflight), and the refusal is the `PREFLIGHTS_NOT_ENFORCED` degradation (checked at boot), `/system` `stealth.cors_preflights: 'refused'` and a `doctor` warning (`cors preflights`). A context without pages is `pending` until its first page wraps the driver and fails closed meanwhile (the server reports a page only after its first navigation commits). The hook registry lives on `globalThis` under a registered symbol, so two copies of the module in one process share it. A Patchright bump adds its version only after `cors-preflights.test.ts` passes on it.
+- The cache keeps only answers that pass Chromium's checks for the asked origin, method and headers, so a refusal is asked again every time, as Chromium does.
+- Monkey-patching a third-party prototype is the one sanctioned exception to spec 05's "no monkey-patching" rule: the published package cannot patch its dependency at install time (`patchedDependencies` applies to this repository only), the driver has no API for it, and the patch is verified, scoped to hooked contexts and fails closed.
+
+**Consequences.** Routed sessions and template hosts get the browser's same-origin protection back for preflighted requests, at every stealth level, with no audit row: refusing a preflight is the site's CORS answer, not a BrowserHive policy, and a browser records nothing either. The site now sees the `OPTIONS` that a browser sends (before, the driver answered it locally); under a held `confirm` guard decision the preflight reaches the site before the operator decides, which is what a browser does and has no effect on the site by definition. Each preflighted request costs one round trip to the site unless its answer is cached; timing is a browser's. The cache's notion of the same question differs from Chromium's (no credentials mode, exact headers), so a site can see a different number of preflights than Chrome would send (more or fewer), never a different outcome. A request-guard rule does not keep a guarded URL from being contacted: the preflight, with its full URL, reaches the host before the guard decides on the write. Local Network Access and its permission prompts apply to preflights as they do without a route. BrowserHive now reads more of the driver's internals (D40 already read `routeInjecting`); they are listed in the module and pinned by tests.
+
+**Alternatives considered.** *Send the preflight from Node* (the context's request API or `fetch`) and validate the answer with a reimplementation of the CORS algorithm: a different TLS fingerprint and HTTP stack than the browser's (observable by sites, and a stealth regression for templates), proxy and resolver rules to replicate, and a second CORS implementation to keep correct. *Narrow the route or the `Fetch` patterns*: not possible (above). *Keep the behaviour and document it*: weakens the browser's protection in the sessions that hold logins.
+## D-67 Site pack approvals keep a copy of the approved bytes, and first use carries the reviewed hash
+
+**Status:** Accepted (lead decision for PR T3a; the owner may veto before the final templates PR)
+
+**Implementation:** PR T3a of spec 13 §17.
+
+**Context.** Spec 13 §9.6 makes every pack version wait for an operator's approval and keeps the approved version in force until the operator applies another. The approved content must therefore outlive the source that offered it: a later BrowserHive release ships a different bundled version (or none), and a local file can be edited or deleted. The spec names a copy only for local files (`site-packs/cache/local/`). Approval on first use (adding a site in the wizard) must also approve exactly what the operator was shown, not whatever is on offer when the request arrives.
+
+**Decision.**
+- At every approval (first use, Apply, approve-local) BrowserHive copies the version's exact bytes to `<dataDir>/site-packs/cache/<source>/<pack id>/<sha256>.json`. On load, the approved content is the offering source's copy when its SHA-256 matches, else the cached copy; a missing or unreadable cached copy leaves the pack un-approved in effect (its sites are generic) and is reported as skipped (`not_found`) on the Site packs page and in `doctor`.
+- `POST /templates` site items and `PUT /templates/{id}/sites/{site_id}` take an optional `pack_sha256`: when given it must equal the approved version's SHA-256 (another template approved one before) or the offered one's, else 409 `CONFLICT`; without it (the CLI's `templates create --sites`) the current offer is approved. `PUT …/sites/{site_id}` with `pack_sha256` attaches and approves the pack for an existing generic site. `SitePackView.offer` carries what adding a site would approve (version, SHA-256, provenance).
+- An approved, enabled pack applies to every template host's pages on its domains (guards, element guards, challenges), whatever sites a template lists; a template site's `write_policy` override applies to its own site.
+- A `confirm` guard on a host-owned request (no owning session) is aborted like `block` rather than opening a request on a maintenance session that may not exist.
+
+**Consequences.** The approved version survives releases and file edits byte for byte; the cache is part of the data directory (backups that copy `site-packs/` keep approvals usable). The wizard cannot approve a version the operator did not see.
+
+**Alternatives considered.** *Keep only local copies (the spec's letter)*: a release that changed a bundled pack would silently change what applies, contradicting §9.6. *Store the approved JSON in `site_pack_state`*: duplicates up to 64 KiB per pack in the configuration table and loses the exact bytes the hash covers.
+
+## D-68 Pack selectors follow BrowserHive's own allow-list CSS grammar
+
+**Status:** Accepted (lead decision for PR T3a)
+
+**Context.** Spec 13 §9.10 requires pack selectors to be standard CSS of at most four selectors, one `:has(`, allow-listed pseudo-classes only, and no Playwright engine syntax, checked by "a CSS Selectors Level 4 parser". A general parser accepts far more than packs need (namespaces, pseudo-elements, nesting, every pseudo-class) and would be a new runtime dependency (D-18's list).
+
+**Decision.** `refinePack` checks selectors with a small recursive-descent validator in `domain/site-packs/css-selector.ts` that accepts only: type or `*`, `#id`, `.class`, `[attr]` and `[attr op value i|s]` (`=`, `~=`, `|=`, `^=`, `$=`, `*=`), the combinators (descendant, `>`, `+`, `~`), and the pseudo-classes of `CSS_PSEUDO_ALLOWLIST` (`:not`, `:is`, `:where`, `:has` with a nested list, at most three levels deep; `:nth-*` with `An+B`, `odd` or `even`; the rest without arguments). Everything else is refused, including pseudo-elements, Playwright's extensions, engine prefixes, `>>`, namespaces and nesting. Selectors are only ever passed to `locator('css=' + selector)` and counted.
+
+**Consequences.** No new dependency; the grammar is an allow-list, so a construct the validator does not know is refused rather than passed through. Pack authors cannot use `:nth-child(An+B of S)`.
+
+## D-69 Bundled site packs ship only what could be verified without signing in
+
+**Status:** Accepted (lead decision for PR T3a; the owner completes the signed-in checklist)
+
+**Context.** Spec 13 §9.8 requires every field of a bundled pack to be confirmed against a live signed-in session before it ships, and a field that cannot be confirmed to be left out. The builders of T3a cannot sign in to the owner's accounts.
+
+**Decision.** The first bundled packs (`registry/packs/*.json`: google.com, linkedin.com, reddit.com, facebook.com, instagram.com, x.com, github.com, indeed.com, glassdoor.com, microsoft.com) carry only fields verified on 2026-11-16 without credentials: sign-in URLs observed loading a sign-in page; signed-out redirects observed on the probe URL (so probes are `redirect`, or `either` for Reddit, whose redirect happens after `DOMContentLoaded`); logout, account, credential and destructive guards cited from official pages or observed signed out; terms clauses copied from the official terms pages; cookie names only where the site's official cookie page names a sign-in cookie; challenges only where observed; `browser.headed: 'preferred'` where headless Chrome met a bot wall and headed did not. Each pack's `verified` dates cover only these sections (`signed_in` meaning its signed-out half). Left out everywhere: landmarks, `sign_in.form`, write guards, pacing, concurrency, keeper and strategies (strategies are T3b's). `youtube.com` is held back: its only possible probe is a signed-out marker whose absence when signed in could not be checked. `DEFAULT_GUARDS` cover the consent screens and approval endpoints that could be cited or observed (Google's consent pages, GitHub's OAuth and device approvals by `POST`, Entra admin consent, Microsoft account consent); Entra user consent is not guarded. The owner checklist (signed-in checks per site) is in `scratchpad/session-templates/build-T3a.md` and the deferred list.
+
+**Deviations from spec 13 §9.8's first table** (the table now shows what ships): Indeed's probe is `myjobs.indeed.com/` and Glassdoor's `/member/profile` (the paths the old ones redirect to); Microsoft's stance is `restricted` → `warn` (its Services Agreement bans only inauthentic automation and impermissible scraping) and its signed-out redirect is `account.microsoft.com/account?silentSignInAttempt=1*`; LinkedIn drops `/authwall`; Reddit's probe is `either`; the X pack carries `twitter.com` copies of its guards; GitHub and Reddit carry the credential guards their official docs name (repository deploy keys and the GitHub and Reddit consent approval requests stay on the owner checklist); the consent globs of `DEFAULT_GUARDS` stop at the path so a query string cannot widen them.
+
+**Consequences.** Packs with no write guards make their default write policy inert (the dashboard and CLI say so: `write_guards: 0`); Reddit and Glassdoor ship without a logout guard (none could be verified); Reddit's probe is mostly inconclusive until a landmark is verified. Each signed-in check the owner completes becomes a new pack version, which reaches installs as a pending update to approve.
+
+## D-70 Pack strategies run in the services that own each hook, from one compiled-in table
+
+**Status:** Accepted (lead decision for PR T3b; the owner may veto before the final templates PR)
+
+**Implementation:** PR T3b of spec 13 §17.
+
+**Context.** Spec 13 §9.4 describes strategies as code in `infra/site-packs/strategies/` behind a `SiteStrategy` hook interface. The hooks sit in very different places (template admission, the tool dispatcher, the request guard, the host's response stream and command line, the keeper), each with state of its own (token buckets, FIFO queues, last-action times, the focused page), and the layering rules forbid `infra/` from calling `app/`.
+
+**Decision.**
+- One pure table in `domain/site-packs/strategy-specs.ts` (`STRATEGY_SPECS`, exhaustive over `StrategyId` at compile time) holds each strategy's title, kind, hooks and parameters with their defaults, bounds and safe direction; `strategyOf(pack, id)` returns typed parameters clamped to the binary's bounds, `strategyParamIssues` refuses unknown names and wrong types in `refinePack`, and `GET /site-packs/strategies` and `classifyPackChange` read the same table.
+- Each hook runs in the service that owns that point (admission, the dispatcher's before-action runner, the request guard's pacer, the host's response observer and launch flags, the keeper). Their state lives in memory per process and per template. **Amended by owner decision 2026-11-20 (deferred D53, "stealth and security are first class"):** the state a restart must not reset persists: the `pace-writes` buckets, the `launch-spacing` turn and the `human-dwell` last action are written through to `template_strategy_state` (migration `0012-strategy-state`, schema v12, compatible) and restored at boot before any strategy decides, so a restart never refills a write budget or resets a spacing (spec 13 §9.4 "As built"). `ramp-up` needs no state (its progress is the template's age); the `serialize-site` queues, the `single-focus` focused page and the keeper's record of agent loads stay in memory (they concern live sessions and pages, which a restart ends).
+- Template-scoped strategies (`launch-spacing`, `active-hours`, `ramp-up`, `stealth-profile`, `webrtc-policy`, `keep-alive`, `concurrency.max_sessions`) come from the template's enabled sites' approved packs; page-scoped ones from the approved pack owning the URL (packs are global, D-67). When several sites select one template-scoped strategy the strictest wins.
+
+**Consequences.** Adding a strategy is one table row plus its hook; the classifier and the REST listing cannot drift from the runtime's bounds. A restart forgets pacing budgets and launch spacing (documented).
+
+**Alternatives considered.** *A `SiteStrategy` object per id with every hook* (the spec's sketch): the stateful parts would need back-references into five services across layers, for no gain in exhaustiveness.
+
+## D-71 The stealth floor refuses below-floor templates; Apply of a version that raises it is refused
+
+**Status:** Accepted (lead decision for PR T3b)
+
+**Context.** Spec 13 §9.4 makes `stealth-profile` a floor checked at template creation, site add and pack approval, and says that approving a version that raises the floor above a template's settings "asks the operator to change the template or disable the site".
+
+**Decision.** Creating a template, adding or enabling a site, and an edit that lowers stealth or changes fingerprint below an enabled site's floor answer `VALIDATION_FAILED` (issue codes `stealth_below_floor`, `fingerprint_required`, `fingerprint_forbidden`). Applying a pack version whose floor is above a using template's settings answers `SITE_PACK_BELOW_FLOOR` (409, naming the templates and what each must change); such a candidate classifies `restrictive`. `stealth-profile.humanize: true` is not a refusal: it forces humanized input on the site's pages at run time, as `humanize-input` does.
+
+**Consequences.** A template can never run a site below its pack's floor. Stealth and fingerprint noise are fixed for a template's life, so the operator turns the site off on the template (or creates a new template with the settings the pack needs, or rejects the version) before applying.
+
+*As built (review #84 M1).* Revert is refused with `SITE_PACK_BELOW_FLOOR` like Apply. A change of the content in force that no operator action made, and that cannot be refused (an approved local file deleted, so another approved version applies; a revocation's fallback; a stored approval readable again), turns the site off on each template below the new floor (`enabled=false`, an audit row by `browserhive`) and records the degradation `TEMPLATE_SITE_BELOW_FLOOR` (error, so it notifies) naming the templates and the reason; it resolves once no turned-off site is below its pack's floor. *Review #84 N5:* only the sites this enforcement turned off count (the latest audit row that changed the site, since it was added, is the `browserhive` row with `reason: 'below_pack_floor'`); a site the operator turned off, or changed afterwards, never keeps the record open. A revocation's fallback above a using template's floor classifies `restrictive` and therefore never applies by itself.
+
+## D-72 Bundled packs select only strategies that need no signed-in data
+
+**Status:** Accepted (lead decision for PR T3b; follows D-69)
+
+**Decision.** The bundled packs (version 2) select the §9.8 strategies except `pace-writes`: no pack has a verified `write` guard to pace (D-69), so pacing waits for the owner's signed-in checks (D43). Strategy parameters are BrowserHive's behaviour choices, not facts about the site, so `verified.strategies` is not set. LinkedIn's `launch-spacing` uses `min_gap_s: 30` (no official source; vendor guidance only recommends spacing). Each bump reaches an install as a pending bundled update with its classification.
+
+## D-73 How the pack-change classifier reads the §9.7 table
+
+**Status:** Accepted (lead decision for PR T3b)
+
+**Decision.** Default deny: an unknown field, sub-path or strategy parameter is loosening; parameters are compared after defaults and clamping, so an unchanged effective value is neutral. A `warn` guard is never restrictive (it cannot stop anything). A guard covers the probe when the request guard itself would match a `GET` document of the probe URL; element guards use their `page` glob. Challenge coverage reads the match members with OR (stricter than the run-time AND). *As built (review #84 M2):* a challenge added with `action: 'stop'`, `attention → stop`, a challenge added (or made stricter) whose match has no `url` member (only `title_contains`, `landmark`, `text` or `frame`, which the classifier cannot bound: "LinkedIn" is in every LinkedIn title, `div` on every page), and a challenge whose `url` covers a whole host are restrictive; only an `attention` challenge anchored by a `url` away from the probe and sign-in pages tightens. A `block` or `confirm` guard whose methods include `POST` (or are absent) and that can stop the sign-in form's post is restrictive (LinkedIn's form on `/login` posts to `/checkpoint/lg/login-submit`). *Review #84 N4:* a pack declares those targets in `sign_in.post` (up to 4 scoped globs, never a whole host); a guard counts when its glob overlaps one (some address matches both under the guard grammar; host and path compared apart), so routine logout, settings and write guards on the sign-in host tighten. A pack without `sign_in.post` keeps the conservative reading (any such guard whose host covers the sign-in URL's host), so most blocking guards added on a site whose sign-in is on its main host still wait for the operator; any change of `sign_in.post` is loosening, so a decoy list cannot let a guard on the real target auto-apply. Bundled packs list it only where the target was observed signed out (GitHub; D-69). Spreading many narrow guards over a host is not caught (to revisit with a per-version limit before T4b's auto-update). A session cap or pace rule *added* at 1 is restrictive like lowering to 1. `device_binding` is compared as a set keyed by platform and mechanism. A strategy added with an explicit path parameter is loosening. `active-hours` is tightening only when the new window lies inside the old one and is at least 4 h (restrictive below). `stealth-profile` is restrictive when a template whose **enabled** site uses the pack is below the candidate's floor; the class is stored on the row and recomputed at load and after template changes. Revocation of content approved from a local file never replaces it (`keep_and_report`).
+
+## D-74 "Deny clipboard writes" blocks the permission and the page's copy paths
+
+**Status:** Accepted (owner decision D18 option C, carried out in PR T3b)
+
+**Decision.** A per-template switch `deny_clipboard_writes` (default off; migration `0011-template-clipboard`, v11, compatible). When on, the host's context gets `clipboard-write` (with and without sanitization) denied through `Browser.setPermission` on a browser DevTools session kept open for the browser's life (Chromium drops an override when its session detaches), and a main-world init script makes `execCommand('copy'|'cut')` return `false` and stops page `copy`/`cut` listeners (the permission does not cover `execCommand`, and a copy listener can rewrite what the operator copies). Applied at host start and live on PATCH; a failed live apply restarts a running browser. Sites can detect it (the permission reads `denied`, `execCommand` is not native, copy buttons stop working); it is opt-in for that reason. To reach sandboxed frames, a host started with the switch on (or with stealth on, for the identity script) keeps them in their embedder's process (`IsolateSandboxedIframes` disabled, verify #84 N1): weaker isolation of sandboxed frames, a small timing tell.
+
+## D-75 Host strategies follow what Chrome honours; `either` probes wait for a late redirect
+
+**Status:** Accepted (lead decision for PR T3b)
+
+**Decision.**
+- `webrtc-policy` is applied both as `--force-webrtc-ip-handling-policy` and as the profile preference `webrtc.ip_handling_policy` (set at each start, removed when no enabled site selects a policy): full Chrome ignores the switch and honours the preference; the headless shell does the reverse (measured, Chromium 153). A change restarts a running host through the operator restart path.
+- `single-focus` turns emulated focus off through a second DevTools session per page (again after each navigation) and minimizes such a page's window on headless hosts; `visibilityState` stays `visible`, which screenshots and the live view need.
+- `redirect` and `either` probes wait for `load` and then up to 4 s for a client-side signed-out redirect; an `either` probe that loaded and stayed on its path is `signed_in` (`no_redirect`). This resolves D48 for Reddit without a signed-in landmark.
+- The keeper starts a stopped browser like a scheduled pack check and skips signed-out and challenged sites.
+
+## D-76 Strategy waits re-check the gates; a site turned off below its floor is an error degradation
+
+**Status:** Accepted (lead decision for PR T3b review fixes; the severity confirmed by the owner 2026-11-20: `TEMPLATE_SITE_BELOW_FLOOR` stays `error`)
+
+**Decision.**
+- After a `human-dwell` or `serialize-site` wait (and after an `entry-warmup`, before the agent's own navigation), the dispatcher runs the sign-in pause, site-hold, stop and guard checks again; a call that did not wait skips the second check (its window is the pre-T3b one). Guard decisions already acted on (a warn row, a consumed one-time pass) are not repeated. A call that meets a sign-in pause at the re-check keeps its turn while it waits (at most the pause's bound).
+- `serialize-site` is FIFO across sessions: a session's concurrent calls share its turn only while nobody else is queued.
+- A site that BrowserHive turns off because a change no operator applied (a deleted local file, a revocation fallback) put its template below the pack's stealth floor is reported as the degradation `TEMPLATE_SITE_BELOW_FLOOR` at severity `error`, like `TEMPLATE_HOST_FAILED`: it notifies, and `/health` answers `degraded` until the operator removes the site or template or a lower floor applies (sites the operator turned off themselves do not count, review #84 N5). A deployment that restarts on an unhealthy check would restart in a loop until then. *Owner decision 2026-11-20 ("stealth and security are first class"):* it stays `error` (a notification and degraded health), not `warn`.
+
+## D-77 Headed windows start minimized by default (`headedWindows`)
+
+**Status:** Accepted (owner request 2026-11-17: "Everytime agents pop a browser open in headed mode, it disrupts what I am doing on the desktop … set this default and have a flag to disable start window in minimized mode")
+
+**Decision.**
+- A server setting `headedWindows: 'minimized' | 'normal'` (default `minimized`; `--headedWindows`, `BROWSERHIVE_HEADED_WINDOWS`, restart required) applies to every headed exclusive session, and is the default `agent_windows` of a template created without one (the dashboard wizard marks it "(default)"; existing templates keep their stored value; the migration's SQL default is not used, the value is written at creation). `/system` reports it as `browser.headed_windows`.
+- Exclusive sessions: the first window is created in the background by `Target.createTarget` (minimized at creation without an emulated viewport; created normal and minimized once adopted with one, because Playwright sizes a window to an emulated viewport with `Browser.setWindowBounds`, which restores a minimized window and gives it the focus). A persistent profile's first window, which Chromium shows itself, is minimized right after the launch (it can take the focus once; a template host's start no longer does, D-78). `new_tab` opens a new minimized window (review #89 F6: a background tab of a minimized window reports outer size = inner size). Every page the context adopts (popups, site tabs) has its window minimized.
+- Chrome on Linux and ChromeOS activates a browser window, restoring a minimized one and giving it the input focus, when a mouse button or a touch is pressed in its active tab, also over the DevTools protocol (`ContentsWebView::DidGetUserInteraction`, `_NET_ACTIVE_WINDOW`; every click), in normal and minimized windows alike (measured, Chromium 153 and Chrome 154, Xvfb + openbox; keys, wheel and hover do not). No CDP route or switch avoids it, so the keeper minimizes again: the tools that can press a pointer or size a window (`click`, `drag_and_drop`, `type_text`, `download_file`, `vault_fill`, `set_viewport`, `new_tab`; `interface/mcp/window-raising.ts`) and the dashboard live view's presses are wrapped (`SessionView.aroundAction`). While such a call runs, the windows it found minimized, or that BrowserHive itself restored a moment ago, are minimized again every 40 ms (review #89 F1), and after it at +0, +100 and +300 ms. Read-only tools and waits (`request_attention`) are not wrapped (F4).
+- A kept page's first committed document re-minimizes its window when Chromium restored it around that navigation (an emulated viewport, outside any tool call; seen on CI after a plain `goto`), unless the operator restored it: a window found normal when that navigation starts, while BrowserHive was not acting on it, is the operator's (`MinimizedWindows.navigationStarting`/`firstCommit`, verify #91 N2).
+- Ownership is per window (review #89 F2): a restore while a call on the window runs, or within 600 ms after BrowserHive acted on it or a page was created, is BrowserHive's; a window found normal otherwise (by a call starting on it, or the 2 s poll) was restored by the operator, or by the page (a JavaScript dialog activates its window, F3), and is left alone from then on.
+- Templates with `agent_windows: minimized` get the same keeper: site-opened pages minimized, interaction calls wrapped, `new_tab` opens a new minimized window (a `window.open` tab restores its window), and `set_viewport` never resizes a window that is not normal (Chromium restores a minimized window given a size).
+- Measured page-visible signals (Linux X11 with a window manager): none differ between a minimized window's front tab and a normal background window (`visibilityState`, `hasFocus()` under focus emulation, `screenX/Y`, outer and inner sizes, `screen.*`, animation-frame rate, timers, no events on minimize or restore). Not measured: Windows (a minimized window sits at -32000, -32000), macOS, Wayland compositors (the owner's KDE Plasma included: Chrome there is a Wayland client, activation goes through `xdg_activation_v1`, and a client cannot observe its minimized state). The click raise is Linux code; Windows and macOS are not expected to raise on a CDP click (from the source, not measured). The stealth guide says so and points to `normal`.
+
+**Consequences.** On Linux a press brings the window up for at most about 40 ms (measured: 2 or 3 samples at 13 ms during a 1.5 s call and during 2 s of humanized-pace typing; the typed text arrives in full), and a popup is visible for up to about 0.1 s, with the keyboard focus during that moment. Without a window manager (bare Xvfb) nothing can be minimized. With `normal`, a click on Linux still brings the window up and takes the focus (the earlier behaviour, now documented). The template sentinel is unchanged by this decision (a separate investigation covers it; D-78 removed it). Upstream, a Chromium change exempting DevTools input from `ContentsWebView::DidGetUserInteraction` (as Chrome already does for its own agent) would remove the raise at the source.
+
+## D-78 Template browsers start with no window (no sentinel); checkpoints keep the focus
+
+**Status:** Accepted (owner-approved change, built 2026-11-19 from a measured comparison of the alternatives, 2026-11-17); supersedes D-61
+
+**Context.** A persistent-context Chromium exits when its last window closes on Linux and Windows, and a template host must outlive moments with no session (session cookies, in-memory state, warm caches, no restart cost). Until now a **sentinel** kept it alive: Playwright's first page, parked and minimized, recreated when closed by hand. Every host start showed that window with the focus for about 0.3 s (D-61), a minimized white Chrome entry stayed in the taskbar or Dock for the host's life, and branded Chrome showed its "unsupported command-line flag" infobar on it. The owner found this hard to justify to users. Chromium's `--no-startup-window` with `--remote-debugging-pipe` holds a `REMOTE_DEBUGGING` keep-alive and a profile keep-alive until the browser is closed over the protocol (`chrome_devtools_manager_delegate.cc`), which is how Playwright's non-persistent `launch()` already runs with zero windows; T1a-3 had found it unusable only because Playwright waits for a first page unless the caller owns the whole argv (`ignoreDefaultArgs: true`).
+
+**Decision.**
+- Every template host (headed and headless) launches with `ignoreDefaultArgs: true` and an argv built from Patchright's own `chromium.defaultArgs()` for the same options (reached through the exported `patchright-core/lib/coreBundle`; `infra/browsers/host-argv.ts` is its only caller), minus what `ignoreDefaultArgs` removed before, with `about:blank` replaced by `--no-startup-window`. The host has no window until a session, a recording or a probe opens one, and survives having none.
+- Fail closed: before launching, the argv must carry the template proxy's `--proxy-server` (and no proxy switch without one), `--no-sandbox` exactly when the start is not sandboxed, `--no-startup-window`, the pipe, `--user-data-dir` and the three background switches of spec 13 §3.10; otherwise the start is refused (`ref: 'launch_args'`, `TEMPLATE_HOST_FAILED` `reason: 'launch_args'`). A missing builder (a Patchright bump) refuses too. Unit and integration tests compare the argv with the previous launch's for representative templates and pin the driver's first-page-wait guard.
+- No sentinel: no first page, no recreation, no minimizing it. The identity comes from `Browser.getVersion` on the browser session; `HostTargets` and the clipboard policy name the context from `Target.getBrowserContexts().defaultBrowserContextId`; a sign-in removal, which needs a page target's session for `Storage.clearDataForOrigin`, uses an open page or a parked background window it closes right after.
+- **Operator stop:** the host's last page target going away while the operator closed a window within the last 2 s and no page was adopted since (`OperatorCloseWatch`) means the operator quit the browser: its last window closed by hand, taskbar Close, the menu's Exit (which closes every window and leaves the process running). An operator close is a destroyed page that BrowserHive did not close (no `page.close()`, tracked by Playwright's `_closeWasCalled`; no `Target.closeTarget` of the host's session) and that no page opened: a popup or a site's tab may close itself with `window.close()`, so it never counts (review #91 M1; BrowserHive's own `new_tab` tabs included, which it opens with `window.open` so their page may close them, verify #91 N1: an operator closing a window that holds only such tabs leaves the browser idling until the idle stop). The 2 s window makes a `close_tab` or a checkpoint's storage page that closes just after the operator's last window still a stop (review #91 L1). The supervisor stops the host cleanly: sessions closed `operator`, a final checkpoint while the browser is still up, then the browser. Closes made only of recording or re-login windows are not a stop: the sign-in still needs the browser. Chrome refuses `window.close()` in BrowserHive's windows; a killed browser destroys no target and stays a crash. This replaces the 10 s operator-stop window and the macOS grace.
+- **Checkpoints keep the focus** (measured: the operator's focus moved to an agent window at 3 of 3 checkpoints): on a headed host, the page Playwright opens for storage of origins no page shows is created as a minimized background window instead of a foreground tab in an agent window (`storage-state-page.ts`, Patchright 1.63 only); its unawaited interception setup is kept from leaving an unhandled rejection. The clean-stop checkpoint now reads the stopping (`draining`) host; it was skipped before.
+- **Session cookies at zero windows:** Chrome drops every session-only cookie when its last window closes, even though the process lives on (measured: gone about 20 ms after the last window closed with `restore_on_startup: 5`, kept with `1`; the sentinel used to prevent this), BrowserHive's own `browserhive_template_host` marker included, which the daemon's redirect-hop refusal relies on (spec 13 §3.8, review #91 H1). So: (1) the marker is re-asserted whenever the host is left with no window and before every window BrowserHive creates navigates (it is BrowserHive's own: re-adding it never brings back a site's state); (2) every BrowserHive operation that can leave the host with no window reads the session cookies right before and puts back, raw (`Storage.getCookies`/`setCookies`: unset SameSite, source scheme and port, CHIPS partition as they were), those Chrome then drops: a session's close, `close_tab` of the last tab, a checkpoint's or restore's storage page (a restore puts back the applied state's own session cookies), a sign-in removal's window (the removed domain's cookies left out); readers of the jar wait for a put-back in flight; (3) while a sign-in window is open its session cookies are read every 250 ms and right after each response (a `Set-Cookie`), and put back if the operator closes it (review #91 M2, verify #91 N3; a cookie a script set in the last 250 ms before the close can still be lost). Not covered: the operator closing the last agent window (an operator stop; the cookies end with the browser session, as when the operator quit Chrome before D-78) and a site's popup closing itself as the last window (deferred D67).
+- **Headless hosts keep one invisible anchor page; headed hosts have none.** With no startup window, a session's background window was the browser's only one, and a lone never-activated background window stalls rendering on macOS (CI: 24 animation frames per second, a smooth scroll that never finished) and answered late on macOS and Windows. A headless host therefore opens one blank page as its active (foreground) window right after start (`PlaywrightTemplateHost.openAnchor`): a headless browser shows nothing, so it costs no screen and takes no focus. It belongs to no session, is never listed to agents or as a parked page, is not counted by the operator-stop rule (a headless host has no window an operator could close), does not keep a host from its idle stop (sessions and parked pages decide that), keeps the host from reaching zero windows (so Chrome keeps its session cookies there), and is opened again if it ever goes. Creating every headless window in the foreground was tried first and reverted: it changed real focus, which `single-focus` relies on. Headed hosts keep no anchor: activating a window there would take the operator's focus, the thing D-78 removes. `human-dwell` is also recorded after the whole action (its focus hand-back included) and its test measures the dwell in the page; the smooth-scroll test waits for the scroll's end.
+- **Session cookies across restarts: not changed.** "Continue where you left off" (`session.restore_on_startup: 1`) with `--no-startup-window` kept session-only cookies across a host restart and restored no window on Linux (headed and headless, after a clean close and after the menu's Exit), but the macOS and Windows CI runners lost the cookie, so the profile keeps `5` (deferred D67). The idle stop (`templateHostIdleTimeout`, 1 h) is unchanged.
+
+**Measured** (the 2026-11-17 research and this build; Xvfb with KWin X11 or openbox, nested KWin Wayland, Chromium 153 and Chrome 154): start in about 0.26–0.35 s against 0.56–0.72 s with the sentinel; no window mapped and no focus change at start; 0 pages and alive with none; closing every window by hand or Exit leaves the process up (BrowserHive closes it); `context.close()` exits in about 0.6 s; the proxy switch present and honoured with the derived argv, absent (requests direct) with a hand-written one; agent windows inactive as before; no infobar on branded Chrome.
+
+**Consequences.** Users see no window and no taskbar entry while a template's browser idles (on macOS Chrome's Dock icon remains, as for any Chrome without windows). Closing the browser's last window now stops it, as with any Chrome on Linux and Windows; before, the minimized sentinel kept it up. BrowserHive depends on Patchright internals in three places (the argv builder, `Page._closeWasCalled`, the storage-state page creation), each pinned by a test on the installed version and failing closed or warning on another. Not measured: macOS (app activation or Dock bounce at launch, the Dock's Quit or Cmd+Q with no window, which destroys no page so only the idle stop ends it), Windows (taskbar entry, foreground, Exit), a real desktop's tray; deferred D64–D66. Fallback if `--no-startup-window` stops working: `--keep-alive-for-test` with Playwright's first page closed right after start (no sentinel, but a 0.45 s focus flash at start and a tray icon on Windows and Linux).
+
+**Alternatives considered.** *`--keep-alive-for-test`* (above, the fallback). *An off-screen or 1×1 first window*: window managers clamp it on screen, it still takes the focus, and later windows inherit its position. *A useful first window* (the first agent window): still shown active at start. *Headless by default*: detectable (SwiftShader WebGL, no scrollbars, outer = inner) and needs a restart to show a window. *A self-spawned Chrome over a debugging port or a helper extension*: loses the pipe's isolation, or branded Chrome ignores `--load-extension`.
+
+## D-79 Stealth over isolation: sandboxed frames stay in their page's process
+
+**Status:** Accepted (owner decision 2026-11-20, option 1 "stealth over isolation"; verify #84 N1, deferred D58)
+
+**Context.** Chromium's `IsolateSandboxedIframes` runs a sandboxed frame without `allow-same-origin` (an opaque-origin `srcdoc` frame, for example) in a renderer process of its own. Measured on Patchright 1.63 with Chromium 153 and Chrome 154: such a frame's DevTools target is attached after its first script ran, so no init script (`Page.addScriptToEvaluateOnNewDocument`) and no per-target override reaches it first. In a stealth session the frame then presented the browser's own identity next to the page's: `HeadlessChrome` in the user agent, the browser's own brands without `Google Chrome`, and the browser's own screen size instead of the presented one (with `fingerprint` off and on); a nested sandboxed frame differed too. On a template host with "Deny clipboard writes" the same frame could write the operator's clipboard (N1). The alternative, attaching to each new out-of-process frame and running the script before it resumes, is not possible: the target is never paused.
+
+**Decision.**
+- Every browser whose init scripts must reach every frame launches with `IsolateSandboxedIframes` disabled: exclusive sessions with stealth on, and template hosts with stealth on or with "Deny clipboard writes" on at the start (`sandboxedFramesArgs`, `infra/browsers/sandboxed-frames.ts`). Stealth off (and, on a template, the clipboard switch off) keeps Chromium's default process model.
+- Chromium keeps only the last `--disable-features` switch, so a second one would silently turn Patchright's own list back on (measured: `ThirdPartyStoragePartitioning`). The launch path (`buildLaunchOptions`) therefore folds every `--disable-features` switch on the command line, in any spelling the deny-list reads (`--`, `-` or `/` prefix, any letter case; spec 11 §4) and from any source (the stealth switch, the testing seam, a caller's `launch_options.args`), into one switch placed after Patchright's: Patchright's list (unless `ignoreDefaultArgs` drops Patchright's switch), then each switch's features in order, without repeats. A caller's own list is merged, never dropped. `sandboxed-frames.test.ts` compares the repeated list with the installed Patchright on every run.
+
+**Consequences.** A sandboxed frame without `allow-same-origin` shares its embedding page's process in these browsers: a renderer exploit inside it reaches the page's process, and a site could in principle notice the shared process (for example by timing a busy frame). Frames from other sites keep their own processes (site isolation is unchanged), and the sandbox's other restrictions (opaque origin, no top navigation, no popups without `allow-popups`) still apply. In exchange the stealth identity and the clipboard block reach every frame, nested ones included. The regression gate is `test/integration/stealth-sandboxed-frames.test.ts` (exclusive sessions, fingerprint off and on, a caller's own switch, stealth off) and the template clipboard suite.
+
+## D-80 The registry-signing environment: the owner reviews, self-review allowed
+
+**Status:** Accepted (owner decision 2026-11-21, T4a)
+
+**Context.** Spec 13 §10.7 put the `registry-sign` job in the GitHub environment `registry-signing` with the owner as required reviewer and "self-review prevented". GitHub's *Prevent self-review* refuses an approval from the person who triggered the run; the owner is the only maintainer and triggers every run on `main` (by merging) and every weekly re-sign (the schedule runs as the last committer), so that setting would block every signing run.
+
+**Decision.** `registry-signing`: deployment branches `main` only, required reviewer the owner, **Prevent self-review off**, secret `REGISTRY_ONLINE_KEY` (separate from the Cloudflare token). Each signing run still waits for an explicit approval. When a second maintainer joins, self-review can be prevented again without any code change.
+
+**Consequences.** One person can merge and approve a signature; the protections that remain are the review of `registry/` (CODEOWNERS), the signing job's recomputation of every file from the commit, the offline root keys, and each operator's approval of every pack version (D-54).
+
+## D-81 Registry publishing as built: an archive of published versions, a verified counter, guarded deploys
+
+**Status:** Accepted (T4a; revised after review #97: H1, M1, M3, M4, R1, R2)
+
+**Context.** Spec 13 §10.1 lists up to ten versions per pack with notes, release dates and revocations, and §10.7 has the signing job recompute every pack hash from the commit. The index needs a strictly increasing version across merge signatures and weekly re-signs from stateless CI jobs; `main` takes squash merges only, so git history cannot carry earlier versions; the live site is not trusted (its deploy token is broader than the signing key); and a Cloudflare Workers assets deploy replaces every file, so a website deploy that left the registry out would delete it.
+
+**Decision.**
+- Every published version's bytes live in the repository, `registry/archive/<id>/<sha256>.json`, listed by `registry/versions/<id>.json` (`sha256`, `released`, `notes`, `revoked`). The build and the signing job read only the tree. A published version is never changed or removed (`registry-check` against the base; the signing job against the published index), and a new version is above every published one.
+- The index `version` is `floor + 1`. The *floor* is the highest of `registry/state.json` (updated by the owner from the signing summary) and GitHub's copy of the last signature (the newest `registry-signed` artefact of a successful push, schedule or dispatch run of this repository's `website.yml` or `registry-resign.yml` on `main` whose commit is on the `main` branch (D89), 90-day retention, refreshed weekly, unpacked as regular files only, verified under the pinned roots). A published version above the floor is followed (`published + 1`) only with the owner's `index_jump` input and at most 1 000 versions past the floor (D89); a revoked signer's version never. *Published* comes from the live layout only after it verifies under the pinned roots and an online key of the commit's `keys.json` (or of the live `keys.json` when the commit's is newer: a rotation or emergency revocation), is a safe integer not below the floor and at most 100 000 above it, and was issued within 15 days unless it is the last known signature. With nothing published the job refuses unless the run asks for `first_publish`; it never resets to 1 by itself.
+- A website deploy that does not sign ships the live registry when it is this commit's, keeps it as deployed when its signer is still listed, else re-deploys GitHub's last signature; it ships no registry only when none is published, and otherwise stops, so the site keeps what it serves. A guard refuses any deploy, in CI or by hand, that would remove a published registry.
+- Signing is gated by the repository variable `REGISTRY_PUBLISH`, set by the owner after the key ceremony, so no environment is auto-created and no run waits for a secret that does not exist yet.
+
+**Consequences.** Docs-only deploys need no approval and keep the registry, but never re-publish a layout the commit no longer stands behind. Every published version's bytes are reviewable in the diff that adds them. A compromised site can withhold the registry, or make the signing job refuse (fail closed), but cannot move the counter. The owner keeps `registry/state.json` roughly current.
+
+**Alternatives considered.** *Older versions from git history* (the first T4a build): a squash merge into `main` loses them and breaks every build (review #97 H1). *A clock-derived version*: a minute counter exceeds the 100 000 fast-forward bound for an install offline about 70 days, an hour counter collides. *Signing on every website deploy*: an approval for each docs change, and a deploy blocked until the owner answers.
+
+## D-82 Registry formats and trust root as built: JSON signature files, pinned roots from the repository, a release gate
+
+**Status:** Accepted (T4a)
+
+**Decision.**
+- A `.sig` file is canonical JSON with one to four `{key_id, sig}` Ed25519 signatures over the exact bytes of its file (so a rotation can carry the old and the new online key's signatures); a key id is the first 16 hex digits of the SHA-256 of the raw public key; all producer JSON is canonical (sorted keys, two spaces, final newline). The client also refuses lifetimes beyond the §10.2 bounds measured from its own clock.
+- The root keys live in `registry/keys/root-1.pub` and `root-2.pub` and are pinned in `packages/core/src/infra/site-packs/trust-root.ts`; one tool writes both, a test keeps them equal, and until the key ceremony both are placeholders and the build trusts no registry. `release:publish` refuses placeholder, test or mismatched roots (`scripts/registry-trust-check.ts`).
+- Root keys rest encrypted (scrypt N = 2^17 and AES-256-GCM, written once, mode 0600, outside any git working tree); the online key's secret value is written to a file the owner names and moves into the environment secret. `registry-keys.mjs` is standalone: it imports only Node built-ins (a test asserts it), runs with plain `node` and needs no `bun install`, so no third-party code runs where a root key is decrypted (review #97 M5); it has no network code and a `dry-run` with throwaway keys.
+- A client honours `keys.json`'s `index_floor` once, from a `keys.json` newer than the one it stored (review #97 M2).
+- Previews sign with a root and online key generated inside the job; `registry-preview-verify` proves the pinned root refuses them.
+
+**Consequences.** The first release that carries the registry client needs the ceremony first. A preview's or a test's key can never pass for the release's, and a test root reaches a server only through the testing seam (D-63).
+
+## D-83 Conditional registry requests carry only the hash of the body held; a 200 with the same bytes is "not modified"
+
+**Status:** Accepted (T4b; resolves deferred D69)
+
+**Context.** §10.4 allowed `If-None-Match` only with an ETag equal to `"<sha256 of the body held>"`, the form browserhive.ai was assumed to send. T4a measured Cloudflare Workers assets: the ETag is a 32-hex asset-manifest hash, never the body's SHA-256, so the rule would never send a conditional request there.
+
+**Decision.** The client never stores or echoes a server-given ETag. Whenever it holds a verified body for a path it sends `If-None-Match: "<sha256 hex of that body>"`, a value derived only from public content and identical on every install holding the same file. A `304` is answered with the held bytes (and a `304` for a file it does not hold is a failure); a `200` whose bytes equal the held ones is treated exactly like a `304`. Correctness never depends on ETag semantics: every byte is verified against the pinned keys and the stored floors, a held unchanged index is re-verified under the accepted `keys.json` (expiry included) without the rollback floor, and a fetched index with other bytes must pass every check.
+
+**Consequences.** On browserhive.ai each check is four unconditional `200`s of a few kilobytes; a mirror whose ETag is the body hash answers `304` and nothing is downloaded. Nothing in a request can identify an install.
+
+## D-84 The registry client as built: a held layout, candidates as rows, one download per available version
+
+**Status:** Accepted (T4b)
+
+**Decision.**
+- The last good `keys.json`, `index.json` and signatures live in `<dataDir>/site-packs/remote/`, trusted at start only when `index.json`'s SHA-256 equals the one recorded in `meta` (`site_packs.client`, beside the floors `site_packs.keys_version` and `site_packs.index_version`). Verified pack files go to the approved-copy cache (`cache/remote/…`, `cache/import/…`).
+- A verified index writes per pack the highest usable version newer than the approved one (or the bundled offer) as one `available` row of `site_pack_changes` (source `remote`, the signed notes); older registry rows become `superseded`; a version an operator approved, applied automatically or rejected is never offered again. A version BrowserHive already holds verified is recorded `downloaded`, classified. Following only decides what is pending for review, badges and notifications.
+- **Download & review** fetches exactly the version the index lists as available (`SITE_PACK_NOT_LISTED` otherwise), only with the update check on, a pinned root and a fresh index (`SITE_PACKS_REGISTRY_UNAVAILABLE` names which). **Download all** is its own route, `POST /site-packs/download-all` (the spec's `{all: true}` on a pack's route needed a pack id the CLI's `download --all` does not have), and fetches every listed non-revoked version BrowserHive lacks. `GET /site-packs/export` serves the held layout for `sitepacks export` (every CLI command goes through REST). Apply needs a `downloaded` row.
+- A pack only the registry lists has a catalog entry (title from the index); Apply of its downloaded version approves it (classification `new_pack`).
+- While the build pins no root keys (before the key ceremony) the client makes no request and reports `check_off: no_trust_root`; `sitePacksUpdateCheck=false` reports `update_check_off` and also refuses downloads; imports still work.
+- The automatic check runs 5 min after start, then every 24 h ± 2 h (uniform), after failures 1 h, 2 h, 4 h … capped by the schedule; 5 s to the response headers (Bun's `fetch` has no separate connect timeout), 30 s in all, keep-alive off, no redirect followed. Bun's `fetch` exposes no TLS session cache control, so "no TLS session resumption" is not enforced beyond a fresh connection.
+- Signed imports and signed layouts in `sitePacksDir` go through the same acceptance as a fetch (floors included, the held index again is `not_modified`) and become the held index; their files are cached under `import` with provenance "Imported file <name>". A local layout older than the held index is reported (`layout_refused`), never applied.
+
+## D-85 Auto-update applies only small tightening steps
+
+**Status:** Accepted (T4b; resolves deferred D74); narrowed by D-87
+
+**Decision.** With `sitePacksAutoUpdate=true`, a registry candidate of a followed, unpinned, approved pack without a local override is downloaded and applied by `browserhive` (decision `auto`) only when it is `tightening` or `neutral`, adds or removes no domain, adds no host-wide blocking guard (`host/*`), no blocking element guard with a bare type, universal or very short selector, and makes at most three guards newly blocking (new, or changed to `block`/`confirm`). Otherwise it stays downloaded for an operator. Bundled versions, imports and local files are never auto-applied; the stealth floor (D-71) and domain overlap are checked as on any Apply.
+
+**Consequences.** A stolen online key can still tighten a followed pack, but only by small steps that show up in History, never by blocking a whole host.
+
+## D-86 The release snapshot sits next to the bundled packs and seeds the floors
+
+**Status:** Accepted (T4b)
+
+**Decision.** `scripts/snapshot-registry.ts` writes the verified live layout to `packages/browserhive/dist/site-packs/registry/v1/` (a subfolder: `dist/site-packs/index.json` is the bundled index), runs in `release:publish` after the build, and refuses (nothing written, release stops) when anything does not verify under the pinned root, and before any request while the build pins no root keys. At start a fresh install (no index floor stored) verifies the snapshot as of its own `issued_at` (its integrity is the release's; freshness is the check's job) and stores its versions as the first floors. The snapshot is not used as the held index.
+
+## D-87 Auto-update applies only changes that cannot stop or block agents' work
+
+**Status:** Accepted (owner policy "stealth and security first class", review #100 M1 and L3)
+
+**Context.** Review #100 showed that a version the classifier calls tightening can still halt a site for agents: 28 `attention` challenges that avoid the probe and sign-in paths, element guards matching by a two-letter role name, `human_only` turned on, `max_sessions` lowered to 2, a one-hour launch gap. With auto-update on, a stolen online key could apply any of them by itself.
+
+**Decision.** Beyond D-85 (only `tightening` or `neutral`, no domain change), auto-update leaves a version for an operator when it adds or changes any network guard that can block or hold a request (`block`, `confirm`, `write_policy`, whatever its glob: a short prefix such as `api.host/v*` covers a whole API), makes the default write policy stricter, adds or changes more than three guards in all, adds, removes or changes any challenge or any element guard, turns `sign_in.human_only` on, lowers `concurrency.max_sessions`, adds a pace rule or changes one's period or guard, raises `pacing.min_launch_gap_s` above max(2 × the old gap, 30 s), lowers a pace limit below half, adds or removes a strategy, or moves a numeric strategy parameter by more than 2× either way (or changes a non-numeric one). Every "restrictive" change already waits. The bound is `AUTO_MAX_SLOWDOWN = 2` (`domain/site-packs/auto-update.ts`).
+
+Every bound is measured both against the version in force and against the last version an operator decided on (applied, or reverted to; recorded per pack in `site_packs.client`), so automatic steps cannot compound (review #100 N2). An operator's Revert, or Reject of a registry version, pauses auto-update for that pack (`auto_update_paused`) until the operator applies a version or turns Follow updates on (N3). The keep-alive interval may at most double.
+
+**Consequences.** Auto-update applies `warn` guards (within the cap), cosmetic and metadata changes and small, bounded throttling steps; anything that can stop, hold or materially slow agents waits in Updates available like a loosening change.

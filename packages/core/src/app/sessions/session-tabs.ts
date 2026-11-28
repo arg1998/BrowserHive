@@ -1,6 +1,6 @@
 /** @module app/sessions/session-tabs — tab operations over a live session (new/close/switch/list) with identity replay and audit-safe titles. */
 
-import type { Page } from 'playwright';
+import type { Page } from 'patchright';
 import type { Session } from '../../domain/session/session.ts';
 import { AppError } from '../../kernel/errors/app-error.ts';
 import { serializeError } from '../../kernel/errors/serialize-error.ts';
@@ -30,16 +30,16 @@ export class SessionTabs {
    * carries it), registers it and makes it active (the `new_tab` tool).
    */
   async newTab(session: Session): Promise<{ tabId: string; page: Page }> {
-    const handle = session.handle;
-    if (handle === null) {
+    const view = session.view;
+    if (view === null) {
       throw new AppError(
         'SESSION_NOT_LIVE',
         { session_id: session.id },
         { publicMessage: `Session '${session.id}' is not live.` },
       );
     }
-    const page = await handle.context.newPage();
-    await handle.ensureIdentityForPage(page);
+    const page = await view.newPage(session.tabs.activePage());
+    await view.host.ensureIdentityForPage(page);
     const tabId = session.tabs.add(page);
     session.tabs.setActive(tabId);
     session.setCurrentUrl(safeUrl(page), this.deps.clock.now());
@@ -51,7 +51,8 @@ export class SessionTabs {
     const page = session.tabs.resolve(tabId);
     session.tabs.remove(tabId);
     try {
-      await page.close();
+      const view = session.view;
+      await (view?.closePage !== undefined ? view.closePage(page) : page.close());
     } catch (err) {
       this.deps.logger.debug('tab close failed', {
         sessionId: session.id,

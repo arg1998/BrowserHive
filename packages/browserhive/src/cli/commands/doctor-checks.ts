@@ -21,6 +21,8 @@ import {
   findReservedSubjects,
   hasReservedSubjects,
   isInsecurePublicUrl,
+  isVerifiedDriverVersion,
+  VERIFIED_DRIVER_VERSIONS,
 } from '@browserhive/core/runtime';
 import type { CliDeps, ShorthandLookup } from '../deps.ts';
 import { databasePath, formatTimestamp, size } from './common.ts';
@@ -161,69 +163,53 @@ export function checkReferenceDefaults(
   return rows;
 }
 
-/** Chromium for Playwright and, unless `stealthDriver=playwright`, for Patchright. */
-export async function checkBrowsers(
-  deps: CliDeps,
-  stealthDriver: ServerConfig['stealthDriver'],
-): Promise<readonly CheckResult[]> {
-  const rows: CheckResult[] = [];
-  const playwright = await deps.probes.playwright();
-  if (playwright.packageVersion === null) {
-    rows.push(
-      result(
-        'chromium (playwright)',
-        'fail',
-        'playwright package not found; reinstall browserhive',
-      ),
-    );
-  } else if (playwright.installed) {
-    rows.push(
-      result(
-        'chromium (playwright)',
-        'ok',
-        `playwright ${playwright.packageVersion} · ${playwright.executablePath ?? 'installed'}`,
-      ),
-    );
-  } else {
-    rows.push(
-      result(
-        'chromium (playwright)',
-        'fail',
-        `not installed${playwright.executablePath === null ? '' : ` at ${playwright.executablePath}`}; run 'browserhive init'`,
-      ),
-    );
-  }
-  if (stealthDriver === 'playwright') return rows;
+/** Patchright, the only browser driver (D-65), and its Chromium: required. */
+export async function checkBrowsers(deps: CliDeps): Promise<readonly CheckResult[]> {
   const patchright = await deps.probes.patchright();
-  const severity: CheckStatus = stealthDriver === 'patchright' ? 'fail' : 'warn';
   if (patchright.packageVersion === null) {
-    rows.push(
+    return [
       result(
         'chromium (patchright)',
-        severity,
-        stealthDriver === 'patchright'
-          ? 'stealthDriver=patchright but the patchright package is not installed'
-          : 'patchright not installed (optional); stealth sessions use Playwright',
+        'fail',
+        'patchright package not found; reinstall browserhive',
       ),
-    );
-  } else if (patchright.installed) {
-    rows.push(
+    ];
+  }
+  const preflights = checkCorsPreflights(patchright.packageVersion);
+  if (patchright.installed) {
+    return [
       result(
         'chromium (patchright)',
         'ok',
         `patchright ${patchright.packageVersion} · ${patchright.executablePath ?? 'installed'}`,
       ),
-    );
-  } else {
-    rows.push(
-      result(
-        'chromium (patchright)',
-        severity,
-        `patchright ${patchright.packageVersion}: Chromium not installed; run 'browserhive init'`,
-      ),
-    );
+      preflights,
+    ];
   }
-  return rows;
+  return [
+    result(
+      'chromium (patchright)',
+      'fail',
+      `patchright ${patchright.packageVersion}: Chromium not installed${patchright.executablePath === null ? '' : ` at ${patchright.executablePath}`}; run 'browserhive init'`,
+    ),
+    preflights,
+  ];
+}
+
+/**
+ * Whether routed browsers can send real CORS preflights (D-66): the driver must be a version the
+ * preflight hook was verified against. Otherwise they refuse cross-origin requests that need one
+ * (degradation `PREFLIGHTS_NOT_ENFORCED`).
+ */
+export function checkCorsPreflights(version: string): CheckResult {
+  if (isVerifiedDriverVersion(version)) {
+    return result('cors preflights', 'ok', `enforced in routed browsers (patchright ${version})`);
+  }
+  return result(
+    'cors preflights',
+    'warn',
+    `patchright ${version} is not a verified driver (${VERIFIED_DRIVER_VERSIONS.join(', ')}): routed browsers refuse cross-origin requests that need a preflight; reinstall browserhive to get its pinned driver`,
+  );
 }
 
 function octal(mode: number): string {
@@ -400,6 +386,54 @@ export async function checkReservedSubjects(
   return unread
     ? result('reserved subjects', 'ok', 'could not read the tokens; see the database row')
     : result('reserved subjects', 'ok', 'no agent token uses a reserved subject');
+}
+
+/**
+ * Templates still reachable only by the `auth=off` principal (spec 13 §6.1, D-52): a template created
+ * under `auth=off` without an explicit choice stores `["local"]`. After a switch to `auth=token` no
+ * token can be `local` (reserved, T0f), so such a template is reachable by operators only until its
+ * access is edited; this names them. No row without templates or under `auth=off`.
+ */
+export async function checkTemplateAccess(
+  deps: CliDeps,
+  dataDir: string,
+  auth: 'off' | 'token',
+): Promise<CheckResult | null> {
+  if (auth !== 'token' || (await deps.fs.stat(databasePath(dataDir))) === null) return null;
+  let templates: Awaited<ReturnType<Awaited<ReturnType<CliDeps['openStorage']>>['templateAccess']>>;
+  try {
+    const storage = await deps.openStorage({
+      dataDir,
+      readOnly: true,
+      migrate: false,
+      owner: 'doctor',
+    });
+    try {
+      templates = await storage.templateAccess();
+    } finally {
+      await storage.close();
+    }
+  } catch {
+    return null;
+  }
+  if (templates.length === 0) return null;
+  const localOnly = templates
+    .filter((t) => t.principals !== null && t.principals.length > 0)
+    .filter((t) => t.principals?.every((p) => p === 'local') === true)
+    .map((t) => t.name)
+    .sort();
+  if (localOnly.length === 0) {
+    return result(
+      'template access',
+      'ok',
+      `${templates.length} template(s); none limited to local`,
+    );
+  }
+  return result(
+    'template access',
+    'warn',
+    `${localOnly.join(', ')}: access names only 'local', which no agent token can be under auth=token; agents cannot use them until their access is edited`,
+  );
 }
 
 /** OTLP endpoint answers a HEAD within 2 s (warning only). */

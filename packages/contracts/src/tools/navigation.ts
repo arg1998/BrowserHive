@@ -3,9 +3,11 @@ import { z } from 'zod';
 import {
   annotations,
   SavedDownload,
+  SEALED_TEXT_NOTE,
   SESSION_ERRORS,
   SINCE,
   TabId,
+  TEMPLATE_SITE_ERRORS,
   Timeout,
   WaitUntil,
 } from './shared.ts';
@@ -27,6 +29,7 @@ const HISTORY_ERRORS = [
   'TAB_NOT_FOUND',
   'NAVIGATION_TIMEOUT',
   'NAVIGATION_FAILED',
+  ...TEMPLATE_SITE_ERRORS,
 ] as const;
 
 /** `navigate`: `page.goto`; the URL scheme, then the blocklist, are checked before the browser is touched. */
@@ -42,7 +45,8 @@ export const NAVIGATE = defineTool({
     'answers with a download (Content-Disposition: attachment) saves the file into the managed ' +
     'downloads dir (<data-dir>/sessions/<id>/downloads/) within the same timeout: the tab keeps ' +
     'its page, status is null, and download holds saved_to, suggested_name and size, as ' +
-    'download_file returns them. A download that fails or runs out of time is DOWNLOAD_FAILED.',
+    'download_file returns them. A download that fails or runs out of time is DOWNLOAD_FAILED. ' +
+    SEALED_TEXT_NOTE,
   input: z.object({
     session_id: z.string(),
     url: z.string(),
@@ -67,6 +71,7 @@ export const NAVIGATE = defineTool({
     'NAVIGATION_TIMEOUT',
     'NAVIGATION_FAILED',
     'DOWNLOAD_FAILED',
+    ...TEMPLATE_SITE_ERRORS,
   ],
   since: SINCE,
 });
@@ -136,6 +141,6 @@ export const WAIT_FOR_URL = defineTool({
   annotations: annotations(true, false, true, false),
   pack: 'navigation',
   capability: 'read',
-  errors: [...SESSION_ERRORS, 'TAB_NOT_FOUND', 'WAIT_TIMEOUT'],
+  errors: [...SESSION_ERRORS, 'TAB_NOT_FOUND', 'WAIT_TIMEOUT', ...TEMPLATE_SITE_ERRORS],
   since: SINCE,
 });

@@ -3,8 +3,10 @@
 import type { Readable, Writable } from 'node:stream';
 import type { StartupNotificationChannel } from '@browserhive/contracts/notifications';
 import type { ResolvedConfigBundle } from '@browserhive/core/config';
+import type { SitePacksTrustRoot } from '@browserhive/core/ports/site-packs';
 import type { HostEnvironment, LogSink } from '@browserhive/core/runtime';
 import type { SandboxHost } from './sandbox.ts';
+import type { SitePackClientTesting } from './site-pack-client.ts';
 
 /**
  * Human output channels. Each call receives ONE line without its trailing newline; the sink
@@ -35,6 +37,15 @@ export interface BootInput {
   readonly startupChannels?: readonly StartupNotificationChannel[];
   /** Warnings of those flags (a literal ntfy.sh topic), logged at boot. */
   readonly startupChannelWarnings?: readonly string[];
+  /**
+   * Chromium switches of the internal testing seam (`createServer({testing})`, spec 13 §14): added
+   * to every template host and exclusive session this server launches. Never from the CLI.
+   */
+  readonly testingArgs?: readonly string[];
+  /** The registry trust root of the testing seam (spec 13 §10.2); absent: the pinned root. */
+  readonly sitePacksTrustRoot?: SitePacksTrustRoot;
+  /** The testing seam's loopback registry and check timing (spec 13 §10.2). */
+  readonly sitePacksTesting?: SitePackClientTesting;
 }
 
 /** A running server. */

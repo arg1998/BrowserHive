@@ -1,6 +1,6 @@
 /** @module infra/browsers/page-read — BrowserHive's own DOM reads (`get_text`, `get_content {selector}`): the page-side reader and where it runs (an isolated world when the driver allows, spec 02 §3.6). */
 
-import type { Page } from 'playwright';
+import type { Page } from 'patchright';
 import { AppError } from '../../kernel/errors/app-error.ts';
 import type { PageReadRequest, PageReadResult } from '../../ports/page-actions.ts';
 

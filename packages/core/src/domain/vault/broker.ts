@@ -149,6 +149,11 @@ export class VaultBroker {
           username_selector: request.usernameSelector,
           password_selector: request.passwordSelector,
           submit_selector: request.submitSelector ?? null,
+          ...(ctx.autoRelogin !== undefined && {
+            trigger: 'auto_relogin',
+            template_id: ctx.autoRelogin.templateId,
+            linked_by: ctx.autoRelogin.linkedBy,
+          }),
           ...details,
         },
         ts: this.deps.clock.now(),
@@ -164,6 +169,12 @@ export class VaultBroker {
         evaluate_enabled: evaluateEnabled,
       });
     };
+
+    // 0. A template session never fills (spec 13 §5.5): nothing is resolved or fetched.
+    if (session.template === true) {
+      await audit('blocked', 'skipped', { reason: 'template_session' });
+      return blocked('not_authorized');
+    }
 
     // 2. Resolve the handle (the allow-all path may find the backend locked).
     const policies = new PolicySet(await this.deps.policies.list());
@@ -200,6 +211,10 @@ export class VaultBroker {
       allowEvaluate: this.deps.allowEvaluate,
       pageUrl,
       entry,
+      ...(ctx.autoRelogin !== undefined && {
+        strictPrincipal: true,
+        templateMaintenance: session.maintenanceOf === ctx.autoRelogin.templateId,
+      }),
     });
     if (decision.kind === 'blocked') {
       if (decision.reason === 'not_authorized' || decision.reason === 'vault_disabled') {

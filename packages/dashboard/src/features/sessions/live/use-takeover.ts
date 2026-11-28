@@ -1,4 +1,4 @@
-/** @module features/sessions/live/use-takeover — takeover input: pointer (click, double/right/middle, hover @ rAF, drag), non-passive wheel, keyboard with explicit capture, touch, mobile text; sends `input` commands and toasts `INPUT_NOT_PERMITTED` rejections with the code (spec 04 §12.3.1) */
+/** @module features/sessions/live/use-takeover — takeover input: pointer (click, double/right/middle, hover @ rAF, drag), non-passive wheel, keyboard captured by a press on the page or the switch (Shift+Esc releases), touch, mobile text; sends `input` commands and toasts `INPUT_NOT_PERMITTED` rejections with the code (spec 04 §12.3.1) */
 import { SessionId } from '@browserhive/contracts/ids';
 import type { LiveInput } from '@browserhive/contracts/ws';
 import {
@@ -71,7 +71,8 @@ export function useTakeover({
           toast.error({
             id: INPUT_REJECTED_TOAST_ID,
             title: 'Input rejected',
-            description: 'Takeover needs an open attention request for this session.',
+            description:
+              'Input needs an open takeover request for this session, or an open re-login signed in through this live view.',
             code,
           });
         } else {
@@ -103,6 +104,12 @@ export function useTakeover({
     if (at === null) return;
     event.preventDefault();
     event.currentTarget.setPointerCapture?.(event.pointerId);
+    // A press on the page also takes the keyboard: an operator clicks a field and types. The
+    // default is prevented above, so the canvas is focused by hand.
+    if (event.pointerType !== 'touch') {
+      setCapture(true);
+      event.currentTarget.focus({ preventScroll: true });
+    }
     if (event.pointerType === 'touch') {
       send(touchInput('touchStart', [{ ...at, id: event.pointerId % 32 }]));
       return;

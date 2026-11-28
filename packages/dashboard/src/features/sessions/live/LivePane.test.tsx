@@ -1,4 +1,4 @@
-/** @module features/sessions/live/LivePane.test — screencast start over the socket, binary frames → Live pill, takeover input only through an open `takeover` request and mapped through the fitted frame, `INPUT_NOT_PERMITTED` toast with the code, failure with Retry, `?takeover=1` arms capture, the ended state is not a black box */
+/** @module features/sessions/live/LivePane.test — screencast start over the socket, binary frames → Live pill, takeover input only through an open `takeover` request and mapped through the fitted frame, `INPUT_NOT_PERMITTED` toast with the code, failure with Retry, `?takeover=1` arms capture, a press on the page captures the keyboard until Shift+Esc, the ended state is not a black box */
 
 import { describe, expect, it } from 'bun:test';
 import type { OperatorRequestRow, SessionSummary } from '@browserhive/contracts/http';
@@ -148,6 +148,49 @@ describe('LivePane', () => {
     await startStream(view);
     await waitFor(() => expect(armed).toBe(1));
     expect(screen.getByRole('switch').getAttribute('aria-checked')).toBe('true');
+  });
+
+  it('a press on the page during takeover captures the keyboard: keys go to the page until Shift+Esc', async () => {
+    const view = mount(attentionRequest());
+    const socket = await startStream(view);
+    const canvas = screen.getByRole('img', { name: /Live view of shop/ });
+    canvas.getBoundingClientRect = () => RECT;
+    const keys = () =>
+      socket
+        .sentOfType('input')
+        .filter((m) => (m['input'] as { type?: string } | undefined)?.type === 'key');
+    // Not captured yet: keys stay in the dashboard.
+    await act(async () => {
+      fireEvent.keyDown(canvas, { key: 'x', code: 'KeyX' });
+    });
+    expect(keys()).toHaveLength(0);
+    expect(screen.getByRole('switch').getAttribute('aria-checked')).toBe('false');
+    await act(async () => {
+      fireEvent.pointerDown(canvas, { clientX: 320, clientY: 180, button: 0, detail: 1 });
+    });
+    expect(screen.getByRole('switch').getAttribute('aria-checked')).toBe('true');
+    expect(document.activeElement).toBe(canvas);
+    expect(
+      screen.getByText('Keys and scrolling go to the page. Shift+Esc releases.'),
+    ).toBeDefined();
+    await act(async () => {
+      fireEvent.keyDown(canvas, { key: 'x', code: 'KeyX' });
+      fireEvent.keyDown(canvas, { key: 'Backspace', code: 'Backspace' });
+      fireEvent.keyDown(canvas, { key: 'Enter', code: 'Enter' });
+    });
+    expect(keys().map((m) => m['input'])).toEqual([
+      expect.objectContaining({ action: 'keyDown', key: 'x', code: 'KeyX', text: 'x' }),
+      expect.objectContaining({ action: 'keyDown', key: 'Backspace', code: 'Backspace' }),
+      expect.objectContaining({ action: 'keyDown', key: 'Enter', code: 'Enter', text: '\r' }),
+    ]);
+    await act(async () => {
+      fireEvent.keyDown(canvas, { key: 'Escape', code: 'Escape', shiftKey: true });
+    });
+    expect(screen.getByRole('switch').getAttribute('aria-checked')).toBe('false');
+    await act(async () => {
+      fireEvent.keyDown(canvas, { key: 'y', code: 'KeyY' });
+    });
+    expect(keys()).toHaveLength(3);
   });
 
   it('shows the failure code with Retry, which starts the stream again', async () => {

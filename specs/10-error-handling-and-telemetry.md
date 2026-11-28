@@ -71,6 +71,7 @@ Decisions: D-07 (error model), D-08 (telemetry), D-20 (privacy).
 | PAGE_CLOSED | 410 | domain | different_args | `{tab_id}` |
 | BROWSER_CRASHED | 500 | domain | after_operator | `{session_id}` |
 | URL_BLOCKED | 403 | domain | never | `{url, pattern}` |
+| URL_SCHEME_NOT_ALLOWED | 400 | domain | different_args | `{scheme}` (lowercased, no colon; `''` when the input is not an absolute URL; D-57) |
 | VAULT_NOT_CONFIGURED | 404 | domain | never | `{}` |
 | VAULT_LOCKED | 409 | domain | after_operator | `{backend}` |
 | VAULT_ENTRY_NOT_FOUND | 404 | domain | different_args | `{entry_name}` |
@@ -142,6 +143,23 @@ Decisions: D-07 (error model), D-08 (telemetry), D-20 (privacy).
 | **warnings (SessionWarning)** | | | | |
 | EXECUTABLE_PATH_OVERRIDE, TRACE_START_FAILED, TRACE_FINALIZE_FAILED, STEALTH_INIT_FAILED, BLOCKLIST_ROUTE_FAILED, BYO_PROXY_UNSEEDED, VIEWPORT_OVERRIDE_UNASSERTED, IDENTITY_SEED_SAVE_FAILED, REAP_DEAD_FAILED, CDP_SESSION_LEAKED, SCREENSHOT_ARCHIVE_FAILED | — | warning | — | `{session_id, message, details}` |
 
+**Planned codes (spec 13).** Session templates and site packs add these codes with the PRs of spec 13 §17; their public messages, details and hints are in spec 13 §12, and each joins the table above when it ships:
+
+| Code | HTTP | Category | Retryable | Details |
+|---|---|---|---|---|
+| TEMPLATE_NOT_FOUND | 404 | domain | different_args | `{template}` (public message identical for unknown, unauthorized and still-recording templates) |
+| TEMPLATE_BUSY | 429 | domain | backoff | `{template, limit_kind, limit_text, retry_after_ms, retry_after_s}` |
+| TEMPLATE_NEEDS_LOGIN | 409 | domain | after_operator | `{template, sites[], sites_text}` |
+| TEMPLATE_UNAVAILABLE | 503 | domain | backoff | `{template, reason:'starting'\|'restarting'\|'crashed', retry_after_ms}` |
+| TEMPLATE_DISABLED | 409 | domain | after_operator | `{template, reason:'disabled'\|'host_failed'\|'no_display'\|'proxy_unreachable'\|'sandbox_unavailable'}` |
+| SESSION_SEALED | 403 | domain | never | `{session_id, tool}` |
+| SITE_OPERATOR_PENDING | 409 | domain | after_operator | `{session_id, site, request_id\|null, reason:'challenge'\|'write_confirm'\|'stopped', wait_text}` |
+| SITE_ACTION_BLOCKED | 403 | domain | never | `{session_id, site, guard}` |
+| TEMPLATE_NAME_TAKEN, TEMPLATE_IN_USE, TEMPLATE_VERSION_NOT_FOUND, TEMPLATE_VERSION_UNREADABLE, SITE_PACK_NOT_FOUND, SITE_PACK_INVALID, SITE_PACK_UPDATE_NOT_PENDING | 409, 409, 404, 409, 404, 400, 409 | domain | different_args, different_args, never, after_operator, never, different_args, never | REST only (spec 13 §12) |
+| TEMPLATE_HOST_FAILED, TEMPLATE_KEY_MISSING, TEMPLATE_KEY_MISMATCH, TEMPLATE_CHECKPOINT_FAILED, TEMPLATE_CHECKPOINT_TOO_LARGE, SITE_PACKS_STALE, SITE_PACKS_FETCH_FAILED | — | boot | never, never, never, backoff, never, never, backoff | degradation records (§3) |
+| PREFLIGHTS_NOT_ENFORCED | — | boot | never | `{reason:'driver_version'\|'driver_shape'\|'driver_connection'\|'unexpected_preflight', driver_version:string\|null}` (degradation record, §3; D-66: routed browsers refuse cross-origin requests that need a preflight) |
+| TEMPLATE_SITE_SIGNED_OUT, SESSION_RESOURCE_LIMIT, TEMPLATE_STATE_COPY, SITE_GUARD_WARNED, SITE_PACED, SITE_WRITE_HELD | — | warning | — | `{session_id, message, details}` |
+
 There is one listener (D-02), so bind failures are reported by exactly two codes: `PORT_IN_USE` when the address is taken (a policy-style refusal the operator fixes with `--port`) and `BIND_FAILED` for every other errno.
 
 Waits, downloads, uploads and navigation failures use typed codes (`NAVIGATION_TIMEOUT`, `NAVIGATION_FAILED`, `WAIT_TIMEOUT`, `DOWNLOAD_FAILED`, `UPLOAD_FAILED`, …) rather than `INTERNAL_ERROR`, so an agent can tell a retryable page condition from a server fault; `INTERNAL_ERROR` is reserved for failures that no classification row explains (§1.5).
@@ -187,9 +205,9 @@ export function errorFrom(code, details, opts?): AppError;   // factory with typ
 
 Process level (installed by the CLI, not by core): `unhandledRejection`/`uncaughtException` → log at `error` with `serializeError`, record `system.degraded {code:'UNHANDLED', ...}`, and continue; if the error is `DB_CORRUPT` or the storage handle is gone, initiate `stop()` with exit code 1. `no-floating-promises` is enforced by Biome (`noFloatingPromises`).
 
-### 1.5 Playwright error classification
+### 1.5 Driver error classification (Patchright, Playwright's wording)
 
-`infra/browsers/classify-error.ts` maps driver errors to codes with an ordered regex table pinned by tests (each row has a fixture message). A row that names a driver method accepts both the bare prefix Playwright and Patchright 1.63 write (`evaluate: …`, `goto: …`, `saveAs: …`, `async setInputFiles: …`) and the older object-qualified one (`page.evaluate: …`). The unit fixtures carry the 1.63 text plus the old text as extra cases, and the integration contract test (`test/integration/driver-messages.test.ts`) provokes each failure on real Chromium through both drivers, so a driver upgrade that rewords a message fails CI instead of surfacing as `INTERNAL_ERROR`:
+`infra/browsers/classify-error.ts` maps driver errors to codes with an ordered regex table pinned by tests (each row has a fixture message). A row that names a driver method accepts both the bare prefix Patchright 1.63 writes (Playwright's wording, which Patchright keeps) (`evaluate: …`, `goto: …`, `saveAs: …`, `async setInputFiles: …`) and the older object-qualified one (`page.evaluate: …`). The unit fixtures carry the 1.63 text plus the old text as extra cases, and the integration contract test (`test/integration/driver-messages.test.ts`) provokes each failure on real Chromium through Patchright, the only driver (D-65), with stealth off and on, so a driver upgrade that rewords a message fails CI instead of surfacing as `INTERNAL_ERROR`:
 
 | Match | Code |
 |---|---|
@@ -256,7 +274,7 @@ Boot errors print `browserhive: [CODE] <public message>` followed by the hint on
 
 ## 3. Degradations: `system_events`
 
-Background failures and non-fatal boot findings become rows (`code`, `severity`, `message`, `details`, `first_seen_at`, `last_seen_at`, `count`, `resolved_at`) aggregated in-process by `code` + a details fingerprint (so a retention failure repeating every 6 h is one row with `count`). Producers: retention, the artifact outbox, WS overload, unhandled rejections, DB `dropped_writes`, browser install missing, blocklist reload failure, OTel export failure, stale Chromium processes found at startup. Rows appear on `/system.degradations`, on the `system` WS topic, in the dashboard System page, and as `system` notifications when severity is `error`. `resolved_at` is set when the producer reports recovery (e.g. next retention pass succeeds). A failing notification channel is **never** a degradation (D-34): it would be delivered through the failing channel again. Its breaker state shows on the channel and as an in-app-only `channel.broken` notification.
+Background failures and non-fatal boot findings become rows (`code`, `severity`, `message`, `details`, `first_seen_at`, `last_seen_at`, `count`, `resolved_at`) aggregated in-process by `code` + a details fingerprint (so a retention failure repeating every 6 h is one row with `count`). Producers: retention, the artifact outbox, WS overload, unhandled rejections, DB `dropped_writes`, browser install missing, blocklist reload failure, OTel export failure, stale Chromium processes found at startup; with spec 13, a template host that reached `failed`, a missing template key, template files unreadable with the current key, failed or oversized template checkpoints, and a stale or unreachable site-pack registry (stale template-host Chromium processes join the existing stale-process finding). Rows appear on `/system.degradations`, on the `system` WS topic, in the dashboard System page, and as `system` notifications when severity is `error`. `resolved_at` is set when the producer reports recovery (e.g. next retention pass succeeds). A failing notification channel is **never** a degradation (D-34): it would be delivered through the failing channel again. Its breaker state shows on the channel and as an in-app-only `channel.broken` notification.
 
 ---
 
@@ -320,7 +338,7 @@ All spans use `@opentelemetry/api`'s tracer `browserhive`; attributes use the `b
 | `mcp.tool_call` (root for a tool call) | `browserhive.tool`, `browserhive.session_id`, `browserhive.tab_id`, `browserhive.principal`, `browserhive.event_id`, `browserhive.ok`, `browserhive.error_code`, `browserhive.result_bytes`, `browserhive.harness`, `browserhive.harness_source`, `browserhive.model` (only when reported) |
 | `session.create` + children `session.validate`, `session.admit`, `session.reserve`, `session.prepare_profile`, `session.resolve_identity`, `session.launch`, `session.install_policies`, `session.start_tracing`, `session.apply_identity`, `session.register` | `browserhive.session_id`, `browserhive.channel`, `browserhive.stealth`, `browserhive.persistence_mode`, `browserhive.phase_ms`, `browserhive.harness`, `browserhive.harness_source`, `browserhive.model` (only when reported) |
 | `session.close` | `browserhive.reason` |
-| `browser.launch` | `browserhive.driver` (`playwright`/`patchright`), `browserhive.channel`, `browserhive.headless` |
+| `browser.launch` | `browserhive.driver` (always `patchright` since D-65), `browserhive.channel`, `browserhive.headless` |
 | `page.navigate` | `url.full` (sanitized), `http.response.status_code`, `browserhive.wait_until` |
 | `cdp.command` (debug sampling only) | `browserhive.cdp.method` |
 | `vault.fill` + `vault.resolve_entry`, `vault.check_origin`, `vault.confirm`, `vault.fetch`, `vault.type`, `vault.submit` | `browserhive.entry_name`, `browserhive.result`, `browserhive.reason` |
@@ -333,6 +351,8 @@ All spans use `@opentelemetry/api`'s tracer `browserhive`; attributes use the `b
 | `notification.deliver` (one per platform call of the notification outbox) | `browserhive.channel_kind`, `browserhive.channel_id`, `browserhive.notification_id`, `browserhive.revision`, `browserhive.op` (`send`/`edit`/`delete`), `browserhive.status`, `browserhive.attempt`, `browserhive.error_code` (the `ChannelSendError` code) |
 | `notification.act` (one per act-button press of a known token, 03 §9.6) | `browserhive.channel_kind`, `browserhive.channel_id`, `browserhive.notification_id`, `browserhive.op`, `browserhive.outcome` — never the token or the presser's id |
 | `screencast.frame` (never exported; metrics only) | — |
+
+Session templates and site packs add the spans of spec 13 §11.7: as built in 0.3.0, `template.probe`, `template.checkpoint`, `template.restore` and `site_pack.check` (the host start/stop, attach and guard-decision spans listed there are not recorded; spec 13 §11.7 "As built (wrap-up, D83)").
 
 `--otelSampleRatio` (default 1.0) applies a parent-based ratio sampler; `db.query` and `cdp.command` are additionally gated behind `--otelVerbose`.
 
@@ -355,11 +375,18 @@ This table is the single source of truth: `infra/telemetry/metrics.ts` defines e
 | `browserhive.db.write_queue.depth` | gauge (observable) | `{write}` | — | recorder writes waiting in the queue |
 | `browserhive.db.dropped_writes` | counter (observable) | `{write}` | `table` (the recorder table: `sessions`, `tool_calls`, `pages`, `screenshots`, `blocked_requests`, `vault_access`, `events`, `logs`) | the write queue's running totals: writes refused (queue full or closed) or failed inside their drain; every recorder table is reported from the start, at 0 until it loses a write |
 | `browserhive.db.size_bytes` | gauge (observable) | `By` | — | database file size, read in the background and reported at the next export |
-| `browserhive.browser.rss_bytes` | gauge (observable) | `By` | `session_id` | resident memory of each live session's browser process tree: the sum of the RSS of the browser process and every descendant (renderers, GPU, utilities; memory they share counts once per process), sampled every 10 s from `/proc` (Linux), `ps` (macOS) or `Win32_Process` through PowerShell (Windows, working set) with the browser pid read once over a browser-level DevTools session; no data points on other platforms |
+| `browserhive.browser.rss_bytes` | gauge (observable) | `By` | `session_id`, `template_id` | resident memory of each live browser's process tree, one series per exclusive session (`session_id`) and one per template host (`template_id`, spec 13 §11.7; its virtual sessions share it): the sum of the RSS of the browser process and every descendant (renderers, GPU, utilities; memory they share counts once per process), sampled every 10 s from `/proc` (Linux), `ps` (macOS) or `Win32_Process` through PowerShell (Windows, working set) with the browser pid read once over a browser-level DevTools session; no data points on other platforms |
 | `browserhive.attention.open` | up-down counter | `{request}` | `kind` (`attention`, `vault_confirm`) | +1 when an operator request opens, −1 when it settles |
 | `browserhive.attention.wait` | histogram | `ms` | `status` (`resolved`, `rejected`, `timeout`, `cancelled`) | once per settled attention request, its `waited_ms` |
 | `browserhive.vault.fills` | counter | `{fill}` | `result` | once per `vault.access` |
 | `browserhive.blocklist.hits` | counter | `{hit}` | `source` | once per `blocklist.hit` |
+| `browserhive.template.hosts` | gauge (observable) | `{host}` | `state` (`starting`, `running`, `draining`, `crashed`, `failed`) | template hosts per state at each export, every state reported (0 included); stopped hosts are not counted; no data points under `templates=false` (spec 13 §11.7) |
+| `browserhive.template.checkpoints` | counter | `{checkpoint}` | `reason` (`checkpoint`, `recording`, `relogin`, `restore`, `manual`, `import`, `signin_change`, `daily`) | once per checkpoint or version file written (spec 13 §11.7) |
+| `browserhive.template.probes` | counter | `{probe}` | `outcome` (`signed_in`, `signed_out`, `challenged`, `inconclusive`), `trigger` (`schedule`, `prelaunch`, `recording`, `relogin`, `manual`, `host_start`, `attention`, `restore`) | once per probe of a template site (`template.probe`, spec 13 §11.7) |
+| `browserhive.template.relogins` | counter | `{relogin}` | `method` (`window`, `vault`, `attention`), `outcome` (`signed_in`, `failed`, `timeout`) | once per finished re-login: the first `template.relogin` of a re-login (template, site, request time) in `signed_in`, `failed` or `timed_out` (counted as `timeout`); a cancelled re-login is not counted (spec 13 §11.7) |
+| `browserhive.site_pack.challenges` | counter | `{challenge}` | `kind` (`checkpoint`, `captcha`, `reauth`, `locked`, `rejected`), `action` (`attention`, `stop`, `notify`) | once per challenge detected on an agent's page of a template host (`site_pack.challenge`; once per rule and document, spec 13 §9.5, §11.7) |
+| `browserhive.site_pack.guard_hits` | counter | `{hit}` | `action` (`block`, `confirm`, `warn`, `paced`, `held`), `kind` (`logout`, `account`, `credential`, `destructive`, `write`, `stop`) | once per site-pack guard decision (`site_pack.guard_hit`, one `site_guard_hits` row); pack, guard and site ids are never attributes (spec 13 §11.7) |
+| `browserhive.site_pack.checks` | counter | `{check}` | `outcome` (`updated`, `not_modified`, `failed`, `stale`) | once per registry update check that made requests (`site_pack.checked`; spec 13 §11.7); a check with the update check off makes no request and records nothing |
 | `browserhive.retention.pruned_rows` | counter | `{row}` | `table` | once per retention pass and table that lost rows |
 | `browserhive.notifications.deliveries` | counter | `{delivery}` | `channel_kind`, `status` (`sent`, `retrying`, `dead`, `suppressed`, `superseded`) | one increment per finished or rescheduled outbox job (03 §9.4); `channel_kind` is `unknown` for a job of a channel removed meanwhile |
 | `browserhive.notifications.reports` | counter | `{report}` | `kind` (`digest.daily`, `digest.weekly`, `report.anomaly`), `outcome` (`sent` for a produced report, `late`, `empty`, `skipped` per skipped window, `manual` for an on-demand digest sent from the dashboard, `resolved` for an anomaly alert that cleared, `in_app` for a new in-app copy, D-45) | one increment per report decision of the scheduler (03 §9.7); a silent revision of an open anomaly alert is not a decision and is not counted |
@@ -368,9 +395,11 @@ This table is the single source of truth: `infra/telemetry/metrics.ts` defines e
 | `browserhive.process.heap_bytes` | gauge (observable) | `By` | — | JavaScript heap in use |
 | `browserhive.process.event_loop_lag` | gauge (observable) | `ms` | — | 99th percentile event-loop delay since the previous export |
 
+Session templates and site packs add the instruments of spec 13 §11.7 (`browserhive.template.hosts`, `browserhive.template.checkpoints`, `browserhive.template.probes`, `browserhive.template.relogins`, `browserhive.site_pack.guard_hits`, `browserhive.site_pack.challenges`, `browserhive.site_pack.checks`) and the `mode` attribute on `browserhive.sessions.active` and `browserhive.session.launch.duration`; each row joins the table above in the PR that records it, so the table always equals the catalogue.
+
 Instruments are only created and fed when `--otel` is on with the `metrics` signal: the consumers, the 10 s browser-memory sampler and the event-loop monitor are wired by the composition root in that case only, so with `--otel` off nothing is subscribed, sampled or timed. The sources themselves only keep plain running totals whether or not telemetry is on (the hub's dropped frames per channel, the write queue's dropped writes per table, next to the per-connection counters `/api/v1/system/realtime` already shows); the observable instruments read those at export time. `/api/v1/system` reads the same sources directly, never the meter.
 
-**Cardinality rule for client identity (D-30).** `harness` is a metric attribute only on `browserhive.tool_calls` and `browserhive.sessions.active`, and only as `metricHarness(slug)`: the known slug table of `contracts/harness` (including `unknown` and `other`), with every other value folded into `other`, so it adds at most that many series per existing combination. It is never an attribute of `browserhive.tool_call.duration` (a histogram already split by 45 tools). `model`, `workspace`, `harness_source`, client names, `User-Agent` and meta-bag keys or values are never metric attributes; spans carry `browserhive.harness`, `browserhive.harness_source` and `browserhive.model` because a span is one event. The `tool called` log line carries `harness` as a field.
+**Cardinality rule for client identity (D-30).** `harness` is a metric attribute only on `browserhive.tool_calls` and `browserhive.sessions.active`, and only as `metricHarness(slug)`: the known slug table of `contracts/harness` (including `unknown` and `other`), with every other value folded into `other`, so it adds at most that many series per existing combination. It is never an attribute of `browserhive.tool_call.duration` (a histogram already split by tool). `model`, `workspace`, `harness_source`, client names, `User-Agent` and meta-bag keys or values are never metric attributes; spans carry `browserhive.harness`, `browserhive.harness_source` and `browserhive.model` because a span is one event. The `tool called` log line carries `harness` as a field.
 
 ---
 

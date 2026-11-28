@@ -1,5 +1,11 @@
 /** @module interface/mcp/tools/interaction/pointer — click, type_text, fill, press_key, hover. */
 
+import { TEMPLATE_MIDDLE_CLICK_TEXT } from '@browserhive/contracts/tools';
+import {
+  CLIPBOARD_CHORD_MESSAGE,
+  isClipboardChord,
+} from '../../../../domain/templates/clipboard-chords.ts';
+import { AppError } from '../../../../kernel/errors/app-error.ts';
 import { requireSession } from '../../context.ts';
 import { defineTool, json } from '../../definition.ts';
 import { sessionOwnership } from '../../policies.ts';
@@ -14,6 +20,14 @@ export const click = defineTool('click', {
   policies: [sessionOwnership],
   async handler(ctx, args) {
     const session = requireSession(ctx);
+    // On Linux a middle click pastes the primary selection: on a headed template, the operator's.
+    if (session.template !== null && args.button === 'middle') {
+      throw new AppError(
+        'INVALID_ARGUMENTS',
+        { issues: [{ path: 'button', message: TEMPLATE_MIDDLE_CLICK_TEXT }] },
+        { publicMessage: `button: ${TEMPLATE_MIDDLE_CLICK_TEXT}` },
+      );
+    }
     const page = pageOf(ctx, session, args.tab_id);
     const native = async (): Promise<void> =>
       page.click(args.selector, {
@@ -24,7 +38,7 @@ export const click = defineTool('click', {
         timeout: args.timeout,
       });
     await act(ctx, session, args.selector, args.timeout, () =>
-      humanized(session)
+      humanized(ctx, session, page)
         ? ctx.services.pageActions.humanClick(session.id, {
             page,
             timeout: args.timeout,
@@ -50,7 +64,7 @@ export const typeText = defineTool('type_text', {
     const native = async (): Promise<void> =>
       page.type(args.selector, args.text, { delay: args.delay, timeout: args.timeout });
     const actions = ctx.services.pageActions;
-    if (!humanized(session)) {
+    if (!humanized(ctx, session, page)) {
       await act(ctx, session, args.selector, args.timeout, native);
     } else {
       // Human cadence can outlast the caller's timeout on a long string; a self-inflicted overrun
@@ -100,6 +114,14 @@ export const pressKey = defineTool('press_key', {
   policies: [sessionOwnership],
   async handler(ctx, args) {
     const session = requireSession(ctx);
+    // A template's browser may be on the operator's desktop: no paste of their clipboard (§3.3).
+    if (session.template !== null && isClipboardChord(args.key)) {
+      throw new AppError(
+        'INVALID_ARGUMENTS',
+        { issues: [{ path: 'key', message: CLIPBOARD_CHORD_MESSAGE }] },
+        { publicMessage: `key: ${CLIPBOARD_CHORD_MESSAGE}` },
+      );
+    }
     const page = pageOf(ctx, session, args.tab_id);
     const selector = args.selector;
     if (selector !== undefined) {
@@ -121,7 +143,7 @@ export const hover = defineTool('hover', {
     const page = pageOf(ctx, session, args.tab_id);
     const native = async (): Promise<void> => page.hover(args.selector, { timeout: args.timeout });
     await act(ctx, session, args.selector, args.timeout, () =>
-      humanized(session)
+      humanized(ctx, session, page)
         ? ctx.services.pageActions.humanHover(session.id, {
             page,
             timeout: args.timeout,

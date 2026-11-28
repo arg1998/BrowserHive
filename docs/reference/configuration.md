@@ -2,7 +2,7 @@
 
 # Configuration reference
 
-Every configuration key of BrowserHive (53 keys), generated from the zod schema in `@browserhive/contracts/config`. For a guided introduction see [the configuration guide](../guide/configuration.md).
+Every configuration key of BrowserHive (68 keys), generated from the zod schema in `@browserhive/contracts/config`. For a guided introduction see [the configuration guide](../guide/configuration.md).
 
 ## Precedence
 
@@ -313,6 +313,7 @@ Per-session close and trace-finalize cap.
 |---|---|---|---|
 | [`persistence`](#persistence) | `--persistence` | `BROWSERHIVE_PERSISTENCE` | `memory` |
 | [`defaultHeadless`](#defaultHeadless) | `--defaultHeadless` | `BROWSERHIVE_DEFAULT_HEADLESS` | `true` |
+| [`headedWindows`](#headedWindows) | `--headedWindows` | `BROWSERHIVE_HEADED_WINDOWS` | `minimized` |
 | [`defaultChannel`](#defaultChannel) | `--defaultChannel` | `BROWSERHIVE_DEFAULT_CHANNEL` | `chromium` |
 | [`sandbox`](#sandbox) | `--sandbox` | `BROWSERHIVE_SANDBOX` | `auto` |
 | [`maxSessions`](#maxSessions) | `--maxSessions` | `BROWSERHIVE_MAX_SESSIONS` | derived (hostMemory) |
@@ -323,6 +324,21 @@ Per-session close and trace-finalize cap.
 | [`blocklist`](#blocklist) | `--blocklist` | `BROWSERHIVE_BLOCKLIST` | unset |
 | [`blocklistWatch`](#blocklistWatch) | `--blocklistWatch` | `BROWSERHIVE_BLOCKLIST_WATCH` | `false` |
 | [`vault`](#vault) | `--vault` | `BROWSERHIVE_VAULT` | `off` |
+| [`templates`](#templates) | `--templates` | `BROWSERHIVE_TEMPLATES` | `true` |
+| [`templateKey`](#templateKey) | `--templateKey` | `BROWSERHIVE_TEMPLATE_KEY` | unset |
+| [`templateKeyPrevious`](#templateKeyPrevious) | `--templateKeyPrevious` | `BROWSERHIVE_TEMPLATE_KEY_PREVIOUS` | unset |
+| [`templateCheckpointInterval`](#templateCheckpointInterval) | `--templateCheckpointInterval` | `BROWSERHIVE_TEMPLATE_CHECKPOINT_INTERVAL` | `15m` |
+| [`templateVersionsKeep`](#templateVersionsKeep) | `--templateVersionsKeep` | `BROWSERHIVE_TEMPLATE_VERSIONS_KEEP` | `10` |
+| [`templateRecycleRss`](#templateRecycleRss) | `--templateRecycleRss` | `BROWSERHIVE_TEMPLATE_RECYCLE_RSS` | `3GiB` |
+| [`templateHostIdleTimeout`](#templateHostIdleTimeout) | `--templateHostIdleTimeout` | `BROWSERHIVE_TEMPLATE_HOST_IDLE_TIMEOUT` | `1h` |
+| [`templateMaxPagesPerHost`](#templateMaxPagesPerHost) | `--templateMaxPagesPerHost` | `BROWSERHIVE_TEMPLATE_MAX_PAGES_PER_HOST` | `40` |
+| [`templateRecycleAfter`](#templateRecycleAfter) | `--templateRecycleAfter` | `BROWSERHIVE_TEMPLATE_RECYCLE_AFTER` | `24h` |
+| [`templateDrainTimeout`](#templateDrainTimeout) | `--templateDrainTimeout` | `BROWSERHIVE_TEMPLATE_DRAIN_TIMEOUT` | `15m` |
+| [`sitePacks`](#sitePacks) | `--sitePacks` | `BROWSERHIVE_SITE_PACKS` | `true` |
+| [`sitePacksUpdateCheck`](#sitePacksUpdateCheck) | `--sitePacksUpdateCheck` | `BROWSERHIVE_SITE_PACKS_UPDATE_CHECK` | `true` |
+| [`sitePacksAutoUpdate`](#sitePacksAutoUpdate) | `--sitePacksAutoUpdate` | `BROWSERHIVE_SITE_PACKS_AUTO_UPDATE` | `false` |
+| [`sitePacksUrl`](#sitePacksUrl) | `--sitePacksUrl` | `BROWSERHIVE_SITE_PACKS_URL` | `https://browserhive.ai/registry/v1/` |
+| [`sitePacksDir`](#sitePacksDir) | `--sitePacksDir` | `BROWSERHIVE_SITE_PACKS_DIR` | unset |
 
 <a id="persistence"></a>
 ### `persistence`
@@ -350,6 +366,20 @@ Default headless mode; launch_session headless overrides per session.
 | Config file | `"defaultHeadless"` |
 | Type | a boolean: 'true', 'false', '1', '0', 'yes' or 'no' |
 | Default | `true` |
+| Notes | restart required |
+
+<a id="headedWindows"></a>
+### `headedWindows`
+
+How a headed browser's windows open on this machine's screen. minimized: every window of a headed session opens minimized in the background; on Linux, where Chrome brings a window to the front when an agent clicks in it, BrowserHive minimizes it again within about 40 ms for as long as the call lasts. A window you restore yourself stays open. normal: ordinary background windows (on Linux an agent's click brings one to the front). On Linux X11 a page sees no difference; Windows, macOS and Wayland were not measured, so choose normal if a site behaves differently (stealth guide). Also the default Agent windows of new templates.
+
+| Property | Value |
+|---|---|
+| CLI flag | `--headedWindows` |
+| Environment | `BROWSERHIVE_HEADED_WINDOWS` |
+| Config file | `"headedWindows"` |
+| Type | one of: minimized, normal |
+| Default | `minimized` |
 | Notes | restart required |
 
 <a id="defaultChannel"></a>
@@ -492,12 +522,221 @@ Credential vault backend.
 | Default | `off` |
 | Notes | restart required · reserved values `local`, `onepassword`, `http` fail fast |
 
+<a id="templates"></a>
+### `templates`
+
+Session templates. false: list_templates answers TOOL_NOT_AVAILABLE, launch_session template answers TEMPLATE_NOT_FOUND, and no template browser starts.
+
+| Property | Value |
+|---|---|
+| CLI flag | `--templates` |
+| Environment | `BROWSERHIVE_TEMPLATES` |
+| Config file | `"templates"` |
+| Type | a boolean: 'true', 'false', '1', '0', 'yes' or 'no' |
+| Default | `true` |
+| Notes | restart required |
+
+<a id="templateKey"></a>
+### `templateKey`
+
+Key that encrypts template checkpoints and versions (base64 of 32 bytes). Prefer BROWSERHIVE_TEMPLATE_KEY; absent = <dataDir>/admin/template.key, created on first use.
+
+| Property | Value |
+|---|---|
+| CLI flag | `--templateKey` |
+| Environment | `BROWSERHIVE_TEMPLATE_KEY` |
+| Config file | `"templateKey"` |
+| Type | base64 of exactly 32 bytes (openssl rand -base64 32) |
+| Default | unset |
+| Notes | restart required · secret (rendered `<redacted>`) |
+
+<a id="templateKeyPrevious"></a>
+### `templateKeyPrevious`
+
+The previous template key, read only: lets the server read files not yet re-encrypted by browserhive templates rekey.
+
+| Property | Value |
+|---|---|
+| CLI flag | `--templateKeyPrevious` |
+| Environment | `BROWSERHIVE_TEMPLATE_KEY_PREVIOUS` |
+| Config file | `"templateKeyPrevious"` |
+| Type | base64 of exactly 32 bytes (openssl rand -base64 32) |
+| Default | unset |
+| Notes | restart required · secret (rendered `<redacted>`) |
+
+<a id="templateCheckpointInterval"></a>
+### `templateCheckpointInterval`
+
+How often a running template browser's rolling checkpoint is rewritten; versions are written at milestones only.
+
+| Property | Value |
+|---|---|
+| CLI flag | `--templateCheckpointInterval` |
+| Environment | `BROWSERHIVE_TEMPLATE_CHECKPOINT_INTERVAL` |
+| Config file | `"templateCheckpointInterval"` |
+| Type | a duration of at least '1m' |
+| Default | `15m` |
+| Notes | restart required |
+
+<a id="templateVersionsKeep"></a>
+### `templateVersionsKeep`
+
+Versions kept per template, plus every pinned version and the newest one with every site signed in.
+
+| Property | Value |
+|---|---|
+| CLI flag | `--templateVersionsKeep` |
+| Environment | `BROWSERHIVE_TEMPLATE_VERSIONS_KEEP` |
+| Config file | `"templateVersionsKeep"` |
+| Type | an integer between 1 and 100 |
+| Default | `10` |
+| Notes | restart required |
+
+<a id="templateRecycleRss"></a>
+### `templateRecycleRss`
+
+A template browser's memory (PSS on Linux, RSS elsewhere) above which the heaviest session's largest background tab is closed, a minute later all its tabs, then the browser is drained and restarted.
+
+| Property | Value |
+|---|---|
+| CLI flag | `--templateRecycleRss` |
+| Environment | `BROWSERHIVE_TEMPLATE_RECYCLE_RSS` |
+| Config file | `"templateRecycleRss"` |
+| Type | a size of at least '512MiB' |
+| Default | `3GiB` |
+| Notes | restart required |
+
+<a id="templateHostIdleTimeout"></a>
+### `templateHostIdleTimeout`
+
+How long a template's browser stays open with no session before it is stopped; 0 = never.
+
+| Property | Value |
+|---|---|
+| CLI flag | `--templateHostIdleTimeout` |
+| Environment | `BROWSERHIVE_TEMPLATE_HOST_IDLE_TIMEOUT` |
+| Config file | `"templateHostIdleTimeout"` |
+| Type | a duration like '2h', '30m', '90s', '500ms', or an integer of milliseconds |
+| Default | `1h` |
+| Notes | restart required |
+
+<a id="templateMaxPagesPerHost"></a>
+### `templateMaxPagesPerHost`
+
+Agent pages per template browser (parked and maintenance pages excluded); each session may hold max(2, floor(value / cap)).
+
+| Property | Value |
+|---|---|
+| CLI flag | `--templateMaxPagesPerHost` |
+| Environment | `BROWSERHIVE_TEMPLATE_MAX_PAGES_PER_HOST` |
+| Config file | `"templateMaxPagesPerHost"` |
+| Type | an integer between 2 and 200 |
+| Default | `40` |
+| Notes | restart required |
+
+<a id="templateRecycleAfter"></a>
+### `templateRecycleAfter`
+
+Age after which a template's browser is drained and restarted.
+
+| Property | Value |
+|---|---|
+| CLI flag | `--templateRecycleAfter` |
+| Environment | `BROWSERHIVE_TEMPLATE_RECYCLE_AFTER` |
+| Config file | `"templateRecycleAfter"` |
+| Type | a duration of at least '1h' |
+| Default | `24h` |
+| Notes | restart required |
+
+<a id="templateDrainTimeout"></a>
+### `templateDrainTimeout`
+
+How long a draining template browser waits for its sessions before closing them.
+
+| Property | Value |
+|---|---|
+| CLI flag | `--templateDrainTimeout` |
+| Environment | `BROWSERHIVE_TEMPLATE_DRAIN_TIMEOUT` |
+| Config file | `"templateDrainTimeout"` |
+| Type | a duration between '1m' and '2h' |
+| Default | `15m` |
+| Notes | restart required |
+
+<a id="sitePacks"></a>
+### `sitePacks`
+
+Site packs for template sites (spec 13 §9). false: no pack data is used; template sites are generic (learned-cookie probes, no guards, no challenges).
+
+| Property | Value |
+|---|---|
+| CLI flag | `--sitePacks` |
+| Environment | `BROWSERHIVE_SITE_PACKS` |
+| Config file | `"sitePacks"` |
+| Type | a boolean: 'true', 'false', '1', '0', 'yes' or 'no' |
+| Default | `true` |
+| Notes | restart required |
+
+<a id="sitePacksUpdateCheck"></a>
+### `sitePacksUpdateCheck`
+
+The automatic site-pack update check (D-55): 5 minutes after start and then every 24 h ± 2 h, an anonymous GET of the registry's signed index only (keys.json, index.json and their signatures; no cookie, query, version or install identifier). Pack files are fetched only when an operator downloads one, or by auto-update. false: BrowserHive makes no request to the registry at all (air-gapped or opted-out hosts; import packs by hand).
+
+| Property | Value |
+|---|---|
+| CLI flag | `--sitePacksUpdateCheck` |
+| Environment | `BROWSERHIVE_SITE_PACKS_UPDATE_CHECK` |
+| Config file | `"sitePacksUpdateCheck"` |
+| Type | a boolean: 'true', 'false', '1', '0', 'yes' or 'no' |
+| Default | `true` |
+| Notes | restart required |
+
+<a id="sitePacksAutoUpdate"></a>
+### `sitePacksAutoUpdate`
+
+true: registry updates of followed packs that only tighten rules (or change nothing) are downloaded and applied without approval. Updates that relax rules or can stop a site, domain changes, bundled versions and local files always wait for an operator.
+
+| Property | Value |
+|---|---|
+| CLI flag | `--sitePacksAutoUpdate` |
+| Environment | `BROWSERHIVE_SITE_PACKS_AUTO_UPDATE` |
+| Config file | `"sitePacksAutoUpdate"` |
+| Type | a boolean: 'true', 'false', '1', '0', 'yes' or 'no' |
+| Default | `false` |
+| Notes | restart required |
+
+<a id="sitePacksUrl"></a>
+### `sitePacksUrl`
+
+The site-pack registry folder (https only). A mirror must serve the same signed files; they are verified against the keys pinned in BrowserHive whatever the URL.
+
+| Property | Value |
+|---|---|
+| CLI flag | `--sitePacksUrl` |
+| Environment | `BROWSERHIVE_SITE_PACKS_URL` |
+| Config file | `"sitePacksUrl"` |
+| Type | an absolute https: URL without credentials, query or fragment, like 'https://browserhive.ai/registry/v1/' |
+| Default | `https://browserhive.ai/registry/v1/` |
+| Notes | restart required |
+
+<a id="sitePacksDir"></a>
+### `sitePacksDir`
+
+Folder of local site packs (<pack id>.json). A local file applies only after an operator approves its content, once per SHA-256. Absent = <dataDir>/site-packs/local.
+
+| Property | Value |
+|---|---|
+| CLI flag | `--sitePacksDir` |
+| Environment | `BROWSERHIVE_SITE_PACKS_DIR` |
+| Config file | `"sitePacksDir"` |
+| Type | a non-empty file system path |
+| Default | unset |
+| Notes | restart required |
+
 ## Stealth
 
 | Key | CLI | Environment | Default |
 |---|---|---|---|
 | [`stealth`](#stealth) | `--stealth` | `BROWSERHIVE_STEALTH` | `standard` |
-| [`stealthDriver`](#stealthDriver) | `--stealthDriver` | `BROWSERHIVE_STEALTH_DRIVER` | `auto` |
 | [`fingerprint`](#fingerprint) | `--fingerprint` | `BROWSERHIVE_FINGERPRINT` | derived (stealth) |
 | [`humanize`](#humanize) | `--humanize` | `BROWSERHIVE_HUMANIZE` | `false` |
 | [`captcha`](#captcha) | `--captcha` | `BROWSERHIVE_CAPTCHA` | `attention` |
@@ -514,20 +753,6 @@ Stealth level. max also defaults fingerprint to true.
 | Config file | `"stealth"` |
 | Type | one of: off, standard, max |
 | Default | `standard` |
-| Notes | restart required |
-
-<a id="stealthDriver"></a>
-### `stealthDriver`
-
-Chromium driver for stealth sessions. auto uses Patchright when installed, else Playwright.
-
-| Property | Value |
-|---|---|
-| CLI flag | `--stealthDriver` |
-| Environment | `BROWSERHIVE_STEALTH_DRIVER` |
-| Config file | `"stealthDriver"` |
-| Type | one of: auto, patchright, playwright |
-| Default | `auto` |
 | Notes | restart required |
 
 <a id="fingerprint"></a>

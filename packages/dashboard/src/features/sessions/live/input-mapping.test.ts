@@ -1,4 +1,4 @@
-/** @module features/sessions/live/input-mapping.test — letterbox + DPR scaling math, modifier bitmask, VK codes, key text rules, mouse buttons */
+/** @module features/sessions/live/input-mapping.test — letterbox + DPR scaling math, modifier bitmask, VK codes, key text rules (Enter's \r), mouse buttons */
 import { describe, expect, it } from 'bun:test';
 import {
   cdpModifiers,
@@ -71,6 +71,33 @@ describe('keyboard mapping', () => {
     ).not.toHaveProperty('text');
     expect(shouldPreventKey({ ...none, metaKey: true })).toBe(false);
     expect(shouldPreventKey(none)).toBe(true);
+  });
+
+  it('Enter carries \\r on keyDown (form submit, new line); editing keys carry code and VK only', () => {
+    expect(keyInput('keyDown', { ...none, key: 'Enter', code: 'NumpadEnter' })).toEqual({
+      type: 'key',
+      action: 'keyDown',
+      key: 'Enter',
+      code: 'NumpadEnter',
+      text: '\r',
+      windowsVirtualKeyCode: 13,
+      modifiers: 0,
+    });
+    expect(
+      keyInput('keyDown', { ...none, shiftKey: true, key: 'Enter', code: 'Enter' }),
+    ).toMatchObject({ text: '\r', modifiers: 8 });
+    expect(
+      keyInput('keyDown', { ...none, metaKey: true, key: 'Enter', code: 'Enter' }),
+    ).not.toHaveProperty('text');
+    expect(keyInput('keyUp', { ...none, key: 'Enter', code: 'Enter' })).not.toHaveProperty('text');
+    expect(keyInput('keyDown', { ...none, key: 'Backspace', code: 'Backspace' })).toEqual({
+      type: 'key',
+      action: 'keyDown',
+      key: 'Backspace',
+      code: 'Backspace',
+      windowsVirtualKeyCode: 8,
+      modifiers: 0,
+    });
   });
 
   it('maps mouse buttons', () => {

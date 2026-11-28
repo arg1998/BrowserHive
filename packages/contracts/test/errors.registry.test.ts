@@ -6,6 +6,7 @@ import {
   ERROR_CODES,
   ERROR_REGISTRY,
   ErrorCategory,
+  type ErrorCode,
   ErrorCodeSchema,
   errorDocsUrl,
   errorSpec,
@@ -129,11 +130,57 @@ const SPEC_CODES = [
   'REAP_DEAD_FAILED',
   'CDP_SESSION_LEAKED',
   'SCREENSHOT_ARCHIVE_FAILED',
+  'SESSION_PAGE_LIMIT',
   'UNHANDLED',
   'RETENTION_FAILED',
   'STALE_BROWSER_PROCESSES',
   'DATA_DIR_LOCKED',
   'SANDBOX_UNAVAILABLE',
+  // Session templates (spec 13 §12, T1a).
+  'TEMPLATE_NOT_FOUND',
+  'TEMPLATE_BUSY',
+  'TEMPLATE_UNAVAILABLE',
+  'TEMPLATE_DISABLED',
+  'SESSION_SEALED',
+  'TEMPLATE_NAME_TAKEN',
+  'TEMPLATE_IN_USE',
+  'TEMPLATE_HOST_FAILED',
+  'TEMPLATE_ROW_UNREADABLE',
+  'TEMPLATE_VERSION_NOT_FOUND',
+  'TEMPLATE_VERSION_UNREADABLE',
+  'TEMPLATE_KEY_MISSING',
+  'TEMPLATE_KEY_MISMATCH',
+  'TEMPLATE_CHECKPOINT_FAILED',
+  'TEMPLATE_CHECKPOINT_TOO_LARGE',
+  'SESSION_RESOURCE_LIMIT',
+  'TEMPLATE_STATE_COPY',
+  'TEMPLATE_NEEDS_LOGIN',
+  'TEMPLATE_SITE_SIGNED_OUT',
+  'SITE_OPERATOR_PENDING',
+  'SITE_ACTION_BLOCKED',
+  'SITE_PACK_NOT_FOUND',
+  'SITE_PACK_INVALID',
+  'SITE_PACK_UPDATE_NOT_PENDING',
+  'SITE_PACK_DOMAIN_TAKEN',
+  'SITE_PACK_NO_PREVIOUS',
+  'SITE_PACK_NO_LOCAL_FILE',
+  'SITE_PACK_APPROVAL_REQUIRED',
+  'SITE_PACK_BELOW_FLOOR',
+  'TEMPLATE_SITE_BELOW_FLOOR',
+  'SITE_PACKS_STATE_CORRUPT',
+  'SITE_PACKS_LOAD_FAILED',
+  'SITE_GUARD_WARNED',
+  'SITE_WRITE_HELD',
+  // Site pack strategies (spec 13 §9.4, PR T3b).
+  'SITE_PACED',
+  // Real CORS preflights in routed browsers (spec 13 §3.8, D-66).
+  'PREFLIGHTS_NOT_ENFORCED',
+  // The site-pack registry client (spec 13 §10, §12, PR T4b).
+  'SITE_PACKS_STALE',
+  'SITE_PACKS_FETCH_FAILED',
+  'SITE_PACK_NOT_LISTED',
+  'SITE_PACK_DOWNLOAD_FAILED',
+  'SITE_PACKS_REGISTRY_UNAVAILABLE',
 ] as const;
 
 describe('ERROR_REGISTRY completeness', () => {
@@ -199,7 +246,7 @@ describe('ERROR_REGISTRY completeness', () => {
   it('categories partition the codes; audit and warning codes are never thrown', () => {
     const total = ErrorCategory.options.reduce((n: number, c) => n + codesInCategory(c).length, 0);
     expect(total).toBe(ERROR_CODES.length);
-    expect(codesInCategory('warning')).toHaveLength(11);
+    expect(codesInCategory('warning')).toHaveLength(18);
     expect(codesInCategory('audit')).toContain('ORIGIN_MISMATCH');
     expect(codesInCategory('boot')).toContain('PORT_IN_USE');
   });
@@ -285,6 +332,80 @@ describe('error message texts are stable', () => {
     );
     expect(ERROR_REGISTRY.URL_SCHEME_NOT_ALLOWED.httpStatus).toBe(400);
     expect(ERROR_REGISTRY.URL_SCHEME_NOT_ALLOWED.retryable).toBe('different_args');
+  });
+
+  it('the session-template codes carry the exact public texts of spec 13 §12', () => {
+    const cases: readonly [ErrorCode, Record<string, unknown>, string, number, string][] = [
+      [
+        'TEMPLATE_NOT_FOUND',
+        { template: 'job-hunt' },
+        "No session template named 'job-hunt'. Use list_templates to see the templates you can use.",
+        404,
+        'different_args',
+      ],
+      [
+        'TEMPLATE_BUSY',
+        {
+          template: 'job-hunt',
+          limit_kind: 'capacity',
+          limit_text: "Template 'job-hunt' is at capacity.",
+          retry_after_ms: 5000,
+          retry_after_s: 5,
+        },
+        "Template 'job-hunt' is at capacity. Retry in 5 s.",
+        429,
+        'backoff',
+      ],
+      [
+        'TEMPLATE_UNAVAILABLE',
+        { template: 'job-hunt', reason: 'starting', retry_after_ms: 5000 },
+        "Template 'job-hunt' is temporarily unavailable. Retry in a few seconds.",
+        503,
+        'backoff',
+      ],
+      [
+        'TEMPLATE_DISABLED',
+        { template: 'job-hunt', reason: 'disabled' },
+        "Template 'job-hunt' cannot be used until the operator fixes it.",
+        409,
+        'after_operator',
+      ],
+      [
+        'SESSION_SEALED',
+        { session_id: 's-1', tool: 'set_cookies' },
+        "set_cookies is not available in this session: its sign-ins belong to the operator's session template.",
+        403,
+        'never',
+      ],
+      [
+        'SITE_OPERATOR_PENDING',
+        {
+          session_id: 's-1',
+          site: 'linkedin.com',
+          request_id: 'r-1',
+          reason: 'challenge',
+          wait_text: "Wait with get_attention_result('r-1'), or close the session.",
+        },
+        "linkedin.com needs the operator before this session can continue (challenge). Wait with get_attention_result('r-1'), or close the session.",
+        409,
+        'after_operator',
+      ],
+      [
+        'SITE_ACTION_BLOCKED',
+        { session_id: 's-1', site: 'linkedin.com', guard: 'linkedin.com#logout' },
+        "This action on linkedin.com is blocked by the operator's site rules. Do not retry it.",
+        403,
+        'never',
+      ],
+    ];
+    for (const [code, details, text, status, retryable] of cases) {
+      const spec = ERROR_REGISTRY[code];
+      expect(spec.details.safeParse(details).success).toBe(true);
+      expect(renderMessage(spec.message, details)).toBe(text);
+      expect(spec.httpStatus).toBe(status);
+      expect<string>(spec.retryable).toBe(retryable);
+      expect(spec.category).toBe('domain');
+    }
   });
 
   it('AUTH_STATE_NOT_FOUND renders the kind label from extra vars', () => {

@@ -115,7 +115,7 @@ export const BLOCK_SOURCES = ['tool', 'request'] as const;
 export type BlockSource = (typeof BLOCK_SOURCES)[number];
 
 /** Operator request kinds (D-15). */
-export const OPERATOR_REQUEST_KINDS = ['attention', 'vault_confirm'] as const;
+export const OPERATOR_REQUEST_KINDS = ['attention', 'vault_confirm', 'security_intercept'] as const;
 /** Element of {@link OPERATOR_REQUEST_KINDS}. */
 export type OperatorRequestKind = (typeof OPERATOR_REQUEST_KINDS)[number];
 
@@ -206,3 +206,79 @@ export type SystemEventSeverity = (typeof SYSTEM_EVENT_SEVERITIES)[number];
 export const ARTIFACT_KINDS = ['trace', 'screenshot', 'session_dir', 'backup'] as const;
 /** Element of {@link ARTIFACT_KINDS}. */
 export type ArtifactKind = (typeof ARTIFACT_KINDS)[number];
+
+/** Lifecycle of a session template (spec 13 §2.1). */
+export const TEMPLATE_STATUSES = ['recording', 'ready', 'disabled'] as const;
+/** Element of {@link TEMPLATE_STATUSES}. */
+export type TemplateStatus = (typeof TEMPLATE_STATUSES)[number];
+
+/** Stealth level pinned on a template (spec 13 §2.1). */
+export const TEMPLATE_STEALTH_LEVELS = ['off', 'standard', 'max'] as const;
+/** Element of {@link TEMPLATE_STEALTH_LEVELS}. */
+export type TemplateStealthLevel = (typeof TEMPLATE_STEALTH_LEVELS)[number];
+
+/** Initial window state of a template's virtual sessions (spec 13 §3.3). */
+export const AGENT_WINDOW_STATES = ['normal', 'minimized'] as const;
+/** Element of {@link AGENT_WINDOW_STATES}. */
+export type AgentWindowState = (typeof AGENT_WINDOW_STATES)[number];
+
+/** A template site's sign-in state (spec 13 §2.3). */
+export const TEMPLATE_HEALTH_STATES = [
+  'unknown',
+  'signed_in',
+  'signed_out',
+  'challenged',
+  'inconclusive',
+] as const;
+/** Element of {@link TEMPLATE_HEALTH_STATES}. */
+export type TemplateHealthState = (typeof TEMPLATE_HEALTH_STATES)[number];
+
+/** What one probe found (spec 13 §8.1; `template_probes.outcome`). */
+export const TEMPLATE_PROBE_OUTCOMES = [
+  'signed_in',
+  'signed_out',
+  'challenged',
+  'inconclusive',
+] as const;
+/** Element of {@link TEMPLATE_PROBE_OUTCOMES}. */
+export type TemplateProbeOutcome = (typeof TEMPLATE_PROBE_OUTCOMES)[number];
+
+/** Why a probe ran (spec 13 §8.2, §8.3; `template_probes.trigger`). */
+export const TEMPLATE_PROBE_TRIGGERS = [
+  'schedule',
+  'prelaunch',
+  'recording',
+  'relogin',
+  'manual',
+  'host_start',
+  'attention',
+  'restore',
+] as const;
+/** Element of {@link TEMPLATE_PROBE_TRIGGERS}. */
+export type TemplateProbeTrigger = (typeof TEMPLATE_PROBE_TRIGGERS)[number];
+
+/** Why a template version was written (spec 13 §3.9; `template_versions.reason`). */
+export const TEMPLATE_VERSION_REASONS = [
+  'recording',
+  'relogin',
+  'restore',
+  'manual',
+  'import',
+  'signin_change',
+  'daily',
+] as const;
+/** Element of {@link TEMPLATE_VERSION_REASONS}. */
+export type TemplateVersionReason = (typeof TEMPLATE_VERSION_REASONS)[number];
+
+/** Per-site write policy; `null` in the column = the pack's default (spec 13 §9.3). */
+export const SITE_WRITE_POLICIES = ['allow', 'warn', 'confirm'] as const;
+/** Element of {@link SITE_WRITE_POLICIES}. */
+export type SiteWritePolicy = (typeof SITE_WRITE_POLICIES)[number];
+
+/**
+ * How a session uses its template. `sessions.template_mode` is an open set in SQL (`serial` is
+ * reserved, spec 13 §16); a value this binary does not know reads as `maintenance`, the refusing one.
+ */
+export const TEMPLATE_MODES = ['live', 'maintenance'] as const;
+/** Element of {@link TEMPLATE_MODES}. */
+export type TemplateMode = (typeof TEMPLATE_MODES)[number];

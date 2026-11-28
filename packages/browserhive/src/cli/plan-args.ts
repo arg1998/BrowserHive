@@ -108,20 +108,28 @@ export function unknownCommandMessage(word: string): string {
  * @returns The message without the `browserhive: ` prefix.
  */
 export function strayFlagMessage(name: string, invocationName: string): string {
-  const owners = COMMAND_FLAGS.has(name) ? commandsAccepting(name) : [];
+  // A server key that is also a command flag (`--stealth`) is accepted by more than its command.
+  const serverKey = lookupKey('cli', `--${name}`).kind !== 'unknown';
+  const owners = COMMAND_FLAGS.has(name) && !serverKey ? commandsAccepting(name) : [];
+  const quoted = owners.map((owner) => `'browserhive ${owner}'`);
   const where =
     owners.length === 1
-      ? `--${name} only applies to 'browserhive ${owners[0]}'.`
-      : `--${name} is not accepted by 'browserhive ${invocationName}'.`;
+      ? `--${name} only applies to ${quoted[0]}.`
+      : owners.length === 2
+        ? `--${name} only applies to ${quoted[0]} and ${quoted[1]}.`
+        : `--${name} is not accepted by 'browserhive ${invocationName}'.`;
   return `${where} Run ${helpCommand(invocationName)}.`;
 }
 
-/** Whether `name` is accepted by the invocation (command flag, config key, or reserved key where all keys are). */
+/** Whether `name` is accepted by the invocation (command flag, config key, reserved key where all keys are, removed key where any config key is). */
 export function isAccepted(name: string, accepted: AcceptedFlags): boolean {
   if (accepted.flags.has(name)) return true;
   const found = lookupKey('cli', `--${name}`);
   if (found.kind === 'key') return accepted.configKeys.has(found.key);
   if (found.kind === 'reserved') return accepted.configKeys.size === CONFIG_KEYS.length;
+  // A removed key reaches the resolver wherever configuration is read, for its warning or hint
+  // (spec 08 §5.10): `init --stealthDriver patchright` warns instead of failing as a stray flag.
+  if (found.kind === 'removed') return accepted.configKeys.size > 0;
   return false;
 }
 

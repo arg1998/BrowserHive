@@ -8,6 +8,11 @@ import { notificationOutbox } from './0005-notification-outbox.ts';
 import { notificationActions } from './0006-notification-actions.ts';
 import { vaultHarnesses } from './0007-vault-harnesses.ts';
 import { operatorTokenScopes } from './0008-operator-token-scopes.ts';
+import { templates } from './0009-templates.ts';
+import { sitePacks } from './0010-site-packs.ts';
+import { templateClipboard } from './0011-template-clipboard.ts';
+import { strategyState } from './0012-strategy-state.ts';
+import { templateRefusals } from './0013-template-refusals.ts';
 import type { Migration } from './migration.ts';
 
 export type { Migration } from './migration.ts';
@@ -22,6 +27,11 @@ export const MIGRATIONS: readonly Migration[] = [
   notificationActions,
   vaultHarnesses,
   operatorTokenScopes,
+  templates,
+  sitePacks,
+  templateClipboard,
+  strategyState,
+  templateRefusals,
 ];
 
 /** The schema version this binary writes. */
@@ -38,6 +48,9 @@ export const TABLES: readonly string[] = [
   'vault_access',
   'blocked_requests',
   'operator_requests',
+  'site_guard_hits',
+  'site_pack_changes',
+  'site_pack_state',
   'resource_samples',
   'events',
   'notification_action_tokens',
@@ -47,7 +60,14 @@ export const TABLES: readonly string[] = [
   'notifications',
   'notification_channels',
   'notification_cursors',
+  'template_strategy_state',
+  'template_probes',
+  'template_refusals',
+  'template_versions',
+  'template_sites',
   'sessions',
+  // After `sessions`: `sessions.template_id` references `templates` (spec 13 §2.5).
+  'templates',
   'grants',
   'auth_sessions',
   'credentials',

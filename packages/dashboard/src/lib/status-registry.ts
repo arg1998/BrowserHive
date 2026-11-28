@@ -11,6 +11,9 @@ import type {
   NotificationType,
   OperatorRequestStatus,
   SessionStatus,
+  TemplateHealthState,
+  TemplateHostState,
+  TemplateStatus,
   UrlCategory,
 } from '@browserhive/contracts/enums';
 import type {
@@ -50,6 +53,7 @@ export type SessionDisplayState =
   | 'lease_expired'
   | 'interrupted'
   | 'shutdown'
+  | 'not_started'
   | 'archived';
 
 /** Session state registry. */
@@ -66,6 +70,13 @@ export const SESSION_STATE: { readonly [K in SessionDisplayState]: StatusEntry }
   crashed: { label: 'crashed', tone: 'danger', icon: 'danger' },
   interrupted: { label: 'interrupted', tone: 'danger' },
   shutdown: { label: 'shutdown', tone: 'neutral' },
+  // A launch that was refused (a template signed out, busy or unavailable) or failed before the
+  // browser opened: nothing ran, so it is not a crash (release check 2026-11-28).
+  not_started: {
+    label: 'not started',
+    tone: 'neutral',
+    hint: 'The launch was refused or failed before the session opened; nothing ran in it.',
+  },
   archived: { label: 'archived', tone: 'neutral', icon: 'archive' },
 };
 
@@ -77,7 +88,7 @@ export const CLOSED_REASON_STATE: { readonly [K in ClosedReason]: SessionDisplay
   crash: 'crashed',
   shutdown: 'shutdown',
   interrupted: 'interrupted',
-  launch_failed: 'crashed',
+  launch_failed: 'not_started',
 };
 
 /** Derive the one state a session row shows (attention > live view > paused > live; closed by reason). */
@@ -172,14 +183,27 @@ export const REPORT_KIND: {
   'report.anomaly': { label: 'anomaly alert', tone: 'warn', icon: 'anomaly' },
 };
 
-/** The entry a notification row shows: its report kind's, else its type's. */
+/** Template kinds (spec 13 §8.6): their own icon in the inbox, the bell and the delivery log. */
+export const TEMPLATE_KIND: {
+  readonly 'template.signed_out': StatusEntry;
+  readonly 'template.challenged': StatusEntry;
+  readonly 'template.relogin_failed': StatusEntry;
+  readonly 'template.host_failed': StatusEntry;
+} = {
+  'template.signed_out': { label: 'signed out', tone: 'warn', icon: 'signIn' },
+  'template.challenged': { label: 'site check', tone: 'warn', icon: 'warn' },
+  'template.relogin_failed': { label: 're-login failed', tone: 'danger', icon: 'failure' },
+  'template.host_failed': { label: 'template browser failed', tone: 'danger', icon: 'templates' },
+};
+
+/** The entry a notification row shows: its report or template kind's, else its type's. */
 export function notificationEntry(n: {
   readonly type: NotificationType;
   readonly kind: string;
 }): StatusEntry {
-  return n.kind in REPORT_KIND
-    ? REPORT_KIND[n.kind as keyof typeof REPORT_KIND]
-    : NOTIFICATION_TYPE[n.type];
+  if (n.kind in REPORT_KIND) return REPORT_KIND[n.kind as keyof typeof REPORT_KIND];
+  if (n.kind in TEMPLATE_KIND) return TEMPLATE_KIND[n.kind as keyof typeof TEMPLATE_KIND];
+  return NOTIFICATION_TYPE[n.type];
 }
 
 /**
@@ -256,6 +280,36 @@ export const LOG_LEVEL: { readonly [K in LogLevel]: StatusEntry } = {
   trace: { label: 'trace', tone: 'muted' },
 };
 
+/** Session template status (spec 13 §11.4, spec 04 §8). */
+export const TEMPLATE_STATUS: { readonly [K in TemplateStatus]: StatusEntry } = {
+  recording: {
+    label: 'Setting up',
+    tone: 'warn',
+    hint: 'Not signed in yet: finish the sign-in so agents can use it',
+  },
+  ready: { label: 'Ready', tone: 'success' },
+  disabled: { label: 'Disabled', tone: 'neutral', hint: 'Agents cannot launch it' },
+};
+
+/** A template's browser (the host, spec 13 §3.2); the UI says "Browser". */
+export const TEMPLATE_HOST: { readonly [K in TemplateHostState]: StatusEntry } = {
+  stopped: { label: 'Stopped', tone: 'neutral', hint: 'Starts on the next launch or sign-in' },
+  starting: { label: 'Starting', tone: 'info', pulse: true },
+  running: { label: 'Running', tone: 'success' },
+  draining: { label: 'Restarting', tone: 'warn', pulse: true, hint: 'New launches wait' },
+  crashed: { label: 'Crashed', tone: 'danger', hint: 'Restarting with backoff' },
+  failed: { label: 'Failed', tone: 'danger', hint: 'Needs you: restart it from the template' },
+};
+
+/** A site's sign-in health (spec 13 §8.1). */
+export const SITE_HEALTH: { readonly [K in TemplateHealthState]: StatusEntry } = {
+  signed_in: { label: 'Signed in', tone: 'success' },
+  signed_out: { label: 'Signed out', tone: 'danger' },
+  challenged: { label: 'Check needed', tone: 'warn' },
+  inconclusive: { label: "Couldn't tell", tone: 'neutral' },
+  unknown: { label: 'Not checked', tone: 'muted' },
+};
+
 /** Socket state registry (health pill). */
 export const SOCKET_STATE = {
   connected: { label: 'daemon · /mcp', tone: 'success', icon: 'online', pulse: true },
@@ -304,6 +358,9 @@ export const REGISTRIES = {
   actionOutcome: ACTION_OUTCOME,
   listener: LISTENER_STATE,
   publicUrl: PUBLIC_URL_OUTCOME,
+  templateStatus: TEMPLATE_STATUS,
+  templateHost: TEMPLATE_HOST,
+  siteHealth: SITE_HEALTH,
 } as const;
 
 /** Registry domain name. */

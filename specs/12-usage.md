@@ -119,6 +119,8 @@ Log in, set a new password (minimum 12 characters), and the seed file is shredde
 | Logs | live tail of the server log with level/module/session filters and export |
 | System | version, bind, capacity, stealth posture, retention, database and schema version, telemetry, effective configuration with provenance |
 | Notifications | attention requested, tool errors, crashes, vault confirms; persisted |
+| Templates | session templates: record a signed-in browser once (a real window on the BrowserHive machine), see each site's sign-in health, re-login, versions, who may use it, sealing (spec 13) |
+| Site packs | the per-site knowledge templates use: catalog, pending updates with what changed, approve or reject, registry status (spec 13) |
 
 Keyboard: `⌘K` command palette (pages, sessions, actions), `⌘B` sidebar, `/` filter, `?` shortcuts. Theme: system, light or dark.
 
@@ -152,7 +154,7 @@ Full table with every key, type, validation and example: `docs/configuration.md`
 
 Data directory defaults: `~/Library/Application Support/BrowserHive` (macOS), `%LOCALAPPDATA%\BrowserHive` (Windows), `$XDG_DATA_HOME/browserhive` or `~/.local/share/browserhive` (Linux). Layout in D-24.
 
-## 8. Tool catalog (45 tools)
+## 8. Tool catalog (46 tools)
 
 | Group | Tools |
 |---|---|
@@ -169,6 +171,7 @@ Data directory defaults: `~/Library/Application Support/BrowserHive` (macOS), `%
 | Auth state | `save_storage_state` · `save_full_profile` · `list_saved_auths` · `delete_saved_auth` |
 | Vault | `vault_list_available` · `vault_fill` |
 | Attention (HTTP only) | `request_attention` · `get_attention_result` |
+| Templates | `list_templates` (and `launch_session({ template })`) |
 
 Every page-targeting tool accepts an optional `tab_id`. Contracts, parameters and error codes: `docs/tools.md` (generated; spec in `02-mcp-and-tools.md`).
 
@@ -196,6 +199,9 @@ BrowserHive treats **the agent as untrusted and the operator as trusted**.
 - **The blocklist stops navigation, not egress.** Document loads are aborted; subresources are not. An `evaluate`-enabled agent can still `fetch()` a blocked URL.
 - **Cookie values are never stored** in the database or sent over the dashboard feed (D-20). Saved auth states on disk (`0600`) are your responsibility.
 - **WebAuthn/passkeys cannot be replayed** from saved state.
+- **A session template is a signed-in identity.** Sealed by default, agents can use its sign-ins but cannot read cookie values, run `evaluate`, export it or fill vault credentials into it; they can still act as the account, so give template access only to agents you would trust with the account, and run BrowserHive as a separate OS user when agents have a shell. Sessions of one template share cookies, so one agent signing out signs all of them out. Template versions are encrypted with a key in `admin/template.key` or from `BROWSERHIVE_TEMPLATE_KEY`; the live browser profile is protected by file permissions only (spec 13 §2.4, §13).
+- **Only web pages can be opened.** `navigate` and `new_tab` refuse `file://`, `chrome://`, `javascript:` and every other non-web scheme (D-57).
+- **Site-pack updates.** BrowserHive downloads the small signed index of `browserhive.ai/registry/v1/` once a day, sending nothing about your install; a pack update is downloaded and applied only when you choose (Download & review, Apply, Revert), for the packs you follow. Bundled packs and your own local pack files also apply only after you approve them. `--sitePacksUpdateCheck false` turns the check off (D-55).
 
 Every error code, its cause and resolution: `docs/errors.md` (generated).
 
@@ -242,7 +248,11 @@ browserhive purge [--all] [--dryRun] [--yes]
                                      delete local state after an inventory and a typed YES
 browserhive db status | backup [--to <file>] | restore <file> [--yes] | migrate [--dryRun]
 browserhive admin reset-password | tokens list | tokens create <name> | tokens revoke <name>
-browserhive version | -v             print versions (app, schema, Playwright, Chromium)
+browserhive templates list | create <name> --sites <site,…> | login <name> --site <site> | probe <name> | …
+                                     session templates (spec 13 §11.5)
+browserhive sitepacks list | check | diff <id> | approve <id> | import <dir|file> | …
+                                     site packs and their updates (spec 13 §11.5)
+browserhive version | -v             print versions (app, Bun, SQLite, Patchright)
 browserhive help [command] | -h
 ```
 
@@ -269,7 +279,7 @@ Types ship with the package (`browserhive` exports `createServer`, `ServerOption
 ## 13. Troubleshooting
 
 - `browserhive doctor` first. It prints a table with ✓/✗ per check and the fix for each ✗.
-- **`BROWSER_NOT_INSTALLED`**: run `browserhive init` (or the exact `playwright install chromium@<ver>` it prints); for `chrome`, `browserhive init --installChrome`. `PLAYWRIGHT_BROWSERS_PATH` is honoured. BrowserHive never launches a different browser than the one configured.
+- **`BROWSER_NOT_INSTALLED`**: run `browserhive init` (or the exact `patchright install chromium@<ver>` it prints); for `chrome`, `browserhive init --installChrome`. `PLAYWRIGHT_BROWSERS_PATH` is honoured. BrowserHive never launches a different browser than the one configured.
 - **`SANDBOX_UNAVAILABLE`**: the sandbox was required (`--sandbox on`, or an agent's `launch_options.chromiumSandbox: true`) and the browser cannot run with it on this machine. The message lists what works here, easiest first: on Ubuntu 23.10+ use the installed Google Chrome (`--defaultChannel chrome`), or give the bundled browser an AppArmor profile (`browserhive doctor --printApparmorProfile | sudo tee /etc/apparmor.d/browserhive-chromium`, then `sudo apparmor_parser -r /etc/apparmor.d/browserhive-chromium`); as root, run as a normal user; or use `--sandbox auto` (the default: sandbox where possible) or `--sandbox off`. Retrying does not help.
 - `doctor` reports **"cannot run sandboxed here, falls back"**: under the default `sandbox=auto` that browser runs without Chromium's sandbox on this machine; the guidance under the table says how to change that.
 - **`PORT_IN_USE`**: another process holds the port; `--port` or `lsof -i :9876`. **`BIND_FAILED`**: the address cannot be bound for another reason (permissions, an address not on this host); the message carries the errno.
@@ -284,7 +294,7 @@ Types ship with the package (`browserhive` exports `createServer`, `ServerOption
 
 ## 14. Upgrading and downgrading
 
-- Upgrade: `bun install -g browserhive@latest` (or `npm`/`pnpm`), then `browserhive init` to refresh browsers if the Playwright pin moved. On first start the database is migrated automatically; a backup is written first to `<data-dir>/backups/browserhive-v<schema version>-<timestamp>.db` (the last `backupsKeep`, default 5, are retained). If a migration fails, startup stops with `MIGRATION_FAILED`, the database is left at its previous version, and the message names the backup. `browserhive db status` shows the schema version and migration history; the System page shows the same.
+- Upgrade: `bun install -g browserhive@latest` (or `npm`/`pnpm`), then `browserhive init` to refresh browsers if the Patchright pin moved. On first start the database is migrated automatically; a backup is written first to `<data-dir>/backups/browserhive-v<schema version>-<timestamp>.db` (the last `backupsKeep`, default 5, are retained). If a migration fails, startup stops with `MIGRATION_FAILED`, the database is left at its previous version, and the message names the backup. `browserhive db status` shows the schema version and migration history; the System page shows the same.
 - Downgrade (D-04): an older release opens a newer database as long as the newer schema is within its compatibility window (purely additive changes). Otherwise it refuses with `DB_NEWER_THAN_BINARY`, names the backup that matches the older release, and you restore it with `browserhive db restore <file>` (a copy of the current file is kept). Nothing is ever migrated downward in place.
 - Prereleases: `bun install -g browserhive@next`.
 - Release notes: `CHANGELOG.md` (Changesets) and GitHub Releases; versions follow semver from `0.1.0`.

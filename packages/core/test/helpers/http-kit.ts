@@ -20,15 +20,29 @@ import { sampleAnomalyFacts, sampleDigestFacts } from '../../src/app/notificatio
 import { sessionDirLayout } from '../../src/app/sessions/profile-dir.ts';
 import { SessionService } from '../../src/app/sessions/session-service.ts';
 import { FakeSessionDirFs, testConfig } from '../../src/app/sessions/test-support.ts';
+import { SitePackRegistryClient } from '../../src/app/site-packs/client/registry-client.ts';
+import { TemplateSiteStops } from '../../src/app/site-packs/site-stops.ts';
+import { TemplateActions } from '../../src/app/templates/template-actions.ts';
+import { TemplateEditService } from '../../src/app/templates/template-edit.ts';
+import { TemplateOperations } from '../../src/app/templates/template-operations.ts';
+import { TemplateRecordingService } from '../../src/app/templates/template-recording.ts';
+import { TemplateRefusals } from '../../src/app/templates/template-refusals.ts';
+import { TemplateService } from '../../src/app/templates/template-service.ts';
+import { TemplateStateService } from '../../src/app/templates/template-state.ts';
 import { VaultService } from '../../src/app/vault/vault-service.ts';
 import { OperatorRequestBroker } from '../../src/domain/operator-requests/broker.ts';
+import { sha256Hex } from '../../src/domain/site-packs/load.ts';
 import { CHANNEL_RENDERERS, channelFactories } from '../../src/infra/notifications/index.ts';
+import { createRegistryVerifier } from '../../src/infra/site-packs/registry-verifier.ts';
 import { createHttpApp, type HttpApp } from '../../src/interface/http/app.ts';
 import type { HttpServices } from '../../src/interface/http/services.ts';
 import type { StaticAssets } from '../../src/ports/static-assets.ts';
 import { CollectingLogger } from './collecting-logger.ts';
 import { createAuthTestKit, seedOperator } from './fake-auth.ts';
 import { FakeBrowserDriver } from './fake-browser-driver.ts';
+import { FakeTemplateHostOps } from './fake-host-ops.ts';
+import { FakeTemplateStateStore } from './fake-state-store.ts';
+import { FakeTemplateHealth } from './fake-template-health.ts';
 import { FakeVaultBackend } from './fake-vault-backend.ts';
 import {
   FakeAnalytics,
@@ -46,9 +60,18 @@ import {
   SYSTEM_FACTS,
 } from './http-fakes.ts';
 import { SYSTEM_INFO, seedDataset } from './http-fixtures.ts';
-import { InMemoryRepositories, InMemoryUnitOfWork } from './in-memory-repos.ts';
+import { InMemoryRepositories, InMemoryUnitOfWork, InMemoryWriteQueue } from './in-memory-repos.ts';
+import { createMemorySitePacks } from './in-memory-site-packs.ts';
 import { createVaultRepos } from './in-memory-vault-repos.ts';
 import { RecordingEventBus } from './recording-event-bus.ts';
+import { MemoryFetcher, MemoryHeldStore, signRegistry } from './registry-client-kit.ts';
+import { sitePack } from './site-pack-kit.ts';
+import {
+  FAKE_TEMPLATE_GEO,
+  FakeTemplateFiles,
+  FakeTemplateRuntime,
+  RecordingDegradations,
+} from './template-kit.ts';
 
 /** Environment the channel service sees in the HTTP suites (names only matter). */
 export const CHANNEL_ENV: Readonly<Record<string, string>> = {
@@ -216,6 +239,125 @@ export async function createHttpKit(options: HttpKitOptions = {}) {
     probe: async () => ({ kind: 'error', detail: 'no network in tests' }),
     clock,
   });
+  const templateRepos = { ...repos, operatorActions: vaultRepos.actions };
+  const sitePacks = await createMemorySitePacks({
+    repos: templateRepos,
+    clock,
+    ids: auth.ids,
+    logger,
+    bus,
+  });
+  // The registry client over an in-memory signed registry listing pack-a.test v2 (spec 13 §10).
+  const testRegistry = signRegistry({
+    now: clock.now(),
+    versions: [{ pack: sitePack('pack-a.test', 2, { title: 'Site A v2' }), notes: 'Version 2.' }],
+  });
+  const registryFetcher = new MemoryFetcher(testRegistry.files);
+  const sitePackClient = new SitePackRegistryClient({
+    registry: sitePacks.registry,
+    packsEnabled: true,
+    updateCheck: true,
+    autoUpdate: false,
+    fetcher: registryFetcher,
+    verifier: createRegistryVerifier(testRegistry.trustRoot),
+    held: new MemoryHeldStore(),
+    meta: repos.sitePackMeta,
+    repos: templateRepos,
+    binaryVersion: '0.3.0',
+    sha256: sha256Hex,
+    ids: auth.ids,
+    clock,
+    logger,
+    bus,
+    schedule: () => () => undefined,
+  });
+  await sitePackClient.start();
+  const templateRuntime = new FakeTemplateRuntime();
+  const templateFiles = new FakeTemplateFiles();
+  const templateOps = new FakeTemplateHostOps();
+  const templateRecording = new TemplateRecordingService({
+    repos: templateRepos,
+    uow: new InMemoryUnitOfWork(templateRepos),
+    runtime: templateRuntime,
+    ops: templateOps,
+    ids: auth.ids,
+    clock,
+    logger,
+  });
+  const templateRefusals = new TemplateRefusals({
+    queue: new InMemoryWriteQueue(templateRepos),
+    repos: templateRepos,
+    logger,
+  });
+  const templates = new TemplateService({
+    refusals: templateRefusals,
+    repos: templateRepos,
+    uow: new InMemoryUnitOfWork(templateRepos),
+    runtime: templateRuntime,
+    ops: templateOps,
+    geo: FAKE_TEMPLATE_GEO,
+    files: templateFiles,
+    packs: sitePacks.registry,
+    degradations: new RecordingDegradations(),
+    ids: auth.ids,
+    clock,
+    logger,
+    config: {
+      enabled: true,
+      authMode: 'token',
+      maxPagesPerHost: 40,
+      defaults: {
+        channel: 'chromium',
+        stealth: 'standard',
+        fingerprint: false,
+        humanize: false,
+        agentWindows: 'normal',
+      },
+    },
+  });
+  let opSeq = 0;
+  const templateStore = new FakeTemplateStateStore();
+  const templateState = new TemplateStateService({
+    repos: templateRepos,
+    store: templateStore,
+    hostOf: () => templateOps.host,
+    clock,
+    logger,
+    degradations: new RecordingDegradations(),
+    bus: events,
+    config: { checkpointIntervalMs: 900_000, versionsKeep: 10 },
+  });
+  const templateCommon = { ids: auth.ids, clock, logger, changed: () => undefined };
+  const templateEdit = new TemplateEditService({
+    repos: templateRepos,
+    uow: new InMemoryUnitOfWork(templateRepos),
+    runtime: templateRuntime,
+    ops: templateOps,
+    sessions,
+    bus: events,
+    packs: sitePacks.registry,
+    ...templateCommon,
+  });
+  const templateActions = new TemplateActions({
+    repos: templateRepos,
+    runtime: templateRuntime,
+    ops: templateOps,
+    state: templateState,
+    files: templateFiles,
+    ...templateCommon,
+  });
+  const templateOperations = new TemplateOperations({
+    repos: templateRepos,
+    ops: templateOps,
+    state: templateState,
+    bus: events,
+    ids: {
+      eventId: () => auth.ids.eventId(),
+      opaque: (n: number) => String(++opSeq).padStart(n, '0'),
+    },
+    clock,
+    logger,
+  });
   const services: HttpServices = {
     sessions,
     repos: { ...repos, operatorActions: vaultRepos.actions },
@@ -251,6 +393,23 @@ export async function createHttpKit(options: HttpKitOptions = {}) {
     traceViewerAvailable: true,
     channels,
     publicUrl,
+    templates,
+    templateRecording,
+    templateEdit,
+    templateActions,
+    templateVersions: templateState,
+    templateOperations,
+    templateHealth: new FakeTemplateHealth(),
+    sitePacks: sitePacks.registry,
+    sitePackClient,
+    templateSiteStops: new TemplateSiteStops({
+      repos: templateRepos,
+      ids: auth.ids,
+      clock,
+      logger,
+      bus: events,
+    }),
+    templateRefusals,
     authStates,
   };
   if (options.seed !== false) await seedDataset(repos, vaultRepos, files, sessionDirs);
@@ -324,6 +483,16 @@ export async function createHttpKit(options: HttpKitOptions = {}) {
     idempotency,
     sessionDirs,
     services,
+    templates,
+    templateRuntime,
+    templateFiles,
+    templateOps,
+    templateStore,
+    templateState,
+    sitePacks,
+    sitePackClient,
+    testRegistry,
+    registryFetcher,
   };
 }
 

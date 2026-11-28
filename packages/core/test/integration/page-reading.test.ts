@@ -1,8 +1,9 @@
 /// <reference lib="dom" />
-/** @module test/integration/page-reading — get_text, the paging of get_content/snapshot, and get_cookies include_values against real Chromium (spec 02 §3.6, #60): the default cap and exact reassembly on a ~700 KB page, the text rules, selector scoping, disable_evaluate, and a page that rewrites DOM prototypes on both drivers. */
+/** @module test/integration/page-reading — get_text, the paging of get_content/snapshot, and get_cookies include_values against real Chromium (spec 02 §3.6, #60): the default cap and exact reassembly on a ~700 KB page, the text rules, selector scoping, disable_evaluate, and a page that rewrites DOM prototypes (plain and stealth sessions, both Patchright). */
 
 import { describe, expect, it } from 'bun:test';
-import type { Page } from 'playwright';
+import type { Page } from 'patchright';
+import { evaluateMainWorld } from '../../src/infra/browsers/evaluate.ts';
 import { createPlaywrightPageActions } from '../../src/infra/browsers/page-actions.ts';
 import { PlaywrightBrowserDriver } from '../../src/infra/browsers/playwright-browser-driver.ts';
 import { createSystemClock } from '../../src/infra/clock/system-clock.ts';
@@ -19,7 +20,7 @@ interface Paging {
   readonly next_offset: number | null;
 }
 
-/** The live Playwright page of a session's active tab. */
+/** The live page of a session's active tab. */
 function livePage(h: ToolHarness, sessionId: string): Page {
   const session = h.services.sessions.peek(sessionId);
   if (session === undefined) throw new Error(`no session ${sessionId}`);
@@ -208,17 +209,18 @@ describe('page reading (real Chromium)', () => {
   });
 });
 
-describe('get_text against a page that rewrites DOM prototypes (both drivers)', () => {
+describe('get_text against a page that rewrites DOM prototypes', () => {
   const { state } = useMcpStack();
 
-  it('stock Playwright reads through a CDP isolated world: untouched by the page', async () => {
+  it('a plain session reads in its isolated world: untouched by the page', async () => {
     const h = state.harness;
     const id = await h.launch({ slug: 'tamper' });
     await h.callJson('navigate', { session_id: id, url: state.fixture.url('/reading') });
     const clean = await h.callJson<{ text: string }>('get_text', { session_id: id });
     await h.callJson('navigate', { session_id: id, url: state.fixture.url('/reading-tamper') });
     // The page's own reads are broken: proof the override is live in the main world.
-    expect(await livePage(h, id).evaluate(() => document.body.textContent)).toBe('TAMPERED');
+    const page = livePage(h, id);
+    expect(await evaluateMainWorld(page, true, () => document.body.textContent)).toBe('TAMPERED');
     const tampered = await h.callJson<{ text: string }>('get_text', { session_id: id });
     expect(tampered.text).toBe(clean.text);
     const scoped = await h.callJson<{ text: string }>('get_text', {
@@ -233,20 +235,18 @@ describe('get_text against a page that rewrites DOM prototypes (both drivers)', 
     expect(html.html).toContain('Only this section');
   });
 
-  it('a stealth session (Patchright when installed) reads in its isolated world: untouched', async () => {
+  it('a stealth session reads in its isolated world: untouched', async () => {
     const clock = createSystemClock();
     const h = await createRealHarness({
       driver: new PlaywrightBrowserDriver({
         logger: createCollectingLogger(),
         clock,
         host: HOST,
-        stealthDriver: 'auto',
       }),
       pageActions: createPlaywrightPageActions({ clock }),
       clock,
       ids: createNanoidIdGenerator({ clock }),
       stealth: 'standard',
-      stealthDriver: 'auto',
     });
     try {
       const id = await h.launch({ slug: 'stealthy', stealth: true });
@@ -256,9 +256,8 @@ describe('get_text against a page that rewrites DOM prototypes (both drivers)', 
       const tampered = await h.callJson<{ text: string }>('get_text', { session_id: id });
       expect(tampered.text).toBe(clean.text);
       expect(tampered.text).toContain('const a = 1;\n  return a;');
-      // `auto` falls back to stock Playwright when Patchright is absent; both paths are isolated.
-      const handle = h.services.sessions.peek(id)?.handle;
-      expect(handle?.capabilities.isolatedEvaluate).toBe(handle?.driver === 'patchright');
+      // Patchright is the only driver (D-65): every host evaluates in an isolated world.
+      expect(h.services.sessions.peek(id)?.view?.host.capabilities.isolatedEvaluate).toBe(true);
     } finally {
       await h.close();
     }

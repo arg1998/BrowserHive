@@ -16,6 +16,7 @@ import { sessionDisplayState, statusEntry } from '@/lib/status-registry.ts';
 import { cn } from '@/lib/utils.ts';
 import { HarnessName } from '../../harness/HarnessName.tsx';
 import { browserLabel } from '../session-format.ts';
+import { TemplateBadge } from './TemplateBadge.tsx';
 
 /** The part of a session id that tells same-slug sessions apart (`shop-9f2k1x` → `9f2k1x`). */
 export function idSuffix(session: Pick<SessionSummary, 'session_id' | 'slug'>): string {
@@ -40,11 +41,13 @@ export function SessionTitleCell({
   const browser = browserLabel(session);
   return (
     <span className="flex min-w-0 flex-col">
-      <span className="flex min-w-0 items-center gap-2">
+      {/* The template badge wraps under the slug rather than squeezing it. */}
+      <span className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-0.5">
         <StateDot session={session} />
-        <span className="truncate text-base leading-5 font-medium text-foreground decoration-muted-foreground/60 underline-offset-4 group-hover/row:underline">
+        <span className="max-w-full min-w-0 truncate text-base leading-5 font-medium text-foreground decoration-muted-foreground/60 underline-offset-4 group-hover/row:underline">
           {session.slug}
         </span>
+        <TemplateBadge session={session} />
         <HarnessInline session={session} />
       </span>
       <span className="flex min-w-0 items-center gap-1.5 text-sm leading-5 text-muted-foreground">
@@ -52,7 +55,11 @@ export function SessionTitleCell({
           <span className="shrink-0 font-mono">{idSuffix(session)}</span>
         </Hint>
         <ActivityInline session={session} />
-        {browser !== null ? <span className="truncate">· {browser}</span> : null}
+        {browser !== null ? (
+          <span className="min-w-0 truncate" title={browser}>
+            · {browser}
+          </span>
+        ) : null}
         {showOwner ? <span className="truncate">· {session.owner}</span> : null}
         <CopyButton
           value={session.session_id}
@@ -185,7 +192,9 @@ export function sessionColumns(
       sortAliases: { channel: 'channel', owner: 'owner', persistence: 'persistence' },
       priority: 1,
       className:
-        'w-[14rem] min-w-[14rem] max-w-[18rem] py-1.5 @min-[44rem]:min-w-[14.5rem] @min-[56rem]:min-w-0 @min-[64rem]:w-[15rem]',
+        // From 70rem the table has room for the second line's id, browser and copy button in full
+        // (`t9s2gs2o · chrome · headed`, D33); narrower, the Last URL column needs the space.
+        'w-[14rem] min-w-[14rem] max-w-[18rem] py-1.5 @min-[44rem]:min-w-[14.5rem] @min-[56rem]:min-w-0 @min-[64rem]:w-[15rem] @min-[70rem]:w-[16.5rem] @min-[70rem]:min-w-[16.5rem] @min-[70rem]:max-w-[20rem]',
       cell: (s) => <SessionTitleCell session={s} showOwner={options.showOwner} />,
     },
     {

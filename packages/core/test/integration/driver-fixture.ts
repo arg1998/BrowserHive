@@ -6,15 +6,15 @@ import { existsSync } from 'node:fs';
 import { mkdtemp } from 'node:fs/promises';
 import { arch, platform, release, tmpdir } from 'node:os';
 import { join } from 'node:path';
-import type { Page } from 'playwright';
-import { chromium } from 'playwright';
+import type { Page } from 'patchright';
+import { driverChromium } from '../../src/infra/browsers/driver.ts';
 import { evaluateMainWorld } from '../../src/infra/browsers/evaluate.ts';
 import { resolveIdentity } from '../../src/infra/browsers/identity-resolver.ts';
 import { PlaywrightBrowserDriver } from '../../src/infra/browsers/playwright-browser-driver.ts';
 import { createSystemClock } from '../../src/infra/clock/system-clock.ts';
 import { createCollectingLogger } from '../../src/infra/logging/collecting-logger.ts';
 import { removeTree } from '../../src/kernel/remove.ts';
-import type { LaunchSpec, SessionHandle } from '../../src/ports/browser-driver.ts';
+import type { BrowserHost, LaunchSpec, SessionView } from '../../src/ports/browser-driver.ts';
 import { type FixtureServer, startFixtureServer } from '../helpers/fixture-server.ts';
 import { integrationChannel } from '../helpers/integration-channel.ts';
 
@@ -35,7 +35,13 @@ export interface SessionRequest {
 
 /** A launched session plus the geo the identity phase resolved (for timezone assertions). */
 export interface LaunchedSession {
-  readonly handle: SessionHandle;
+  /**
+   * The launched exclusive host (what `SessionHandle` was before spec 13 T0c): browser, context,
+   * identity, tracing, crash and close. Driver-level suites assert on it directly.
+   */
+  readonly handle: BrowserHost;
+  /** The session's one view over `handle`. */
+  readonly view: SessionView;
   readonly page: Page;
   readonly geo: { readonly timezoneId: string } | null;
 }
@@ -45,24 +51,23 @@ export interface IntegrationState {
   driver: PlaywrightBrowserDriver;
   fixture: FixtureServer;
   dataDir: string;
-  sessions: SessionHandle[];
+  sessions: SessionView[];
   launch(request: SessionRequest): Promise<LaunchedSession>;
 }
 
 /**
- * Evaluate in the MAIN world. The stealth driver (Patchright) isolates `page.evaluate` by default; to
- * read what a page's own scripts see, the driver-aware helper passes `isolatedContext: false` only
- * where the driver accepts it (stock Playwright 1.63 rejects the extra argument).
+ * Evaluate in the MAIN world. The driver (Patchright, D-65) isolates `page.evaluate` by default; to
+ * read what a page's own scripts see, the helper passes `isolatedContext: false`.
  */
 export function evalMain<T>(session: LaunchedSession, fn: () => T, page?: Page): Promise<T> {
   return evaluateMainWorld(page ?? session.page, session.handle.capabilities.isolatedEvaluate, fn);
 }
 
 function assertChromiumPresent(): void {
-  const path = chromium.executablePath();
+  const path = driverChromium().executablePath();
   if (!existsSync(path)) {
     throw new Error(
-      `integration suite cannot run: Chromium is not installed at ${path}. Run 'bunx playwright install chromium' (and 'bunx patchright install chromium').`,
+      `integration suite cannot run: Chromium is not installed at ${path}. Run 'bunx patchright install chromium'.`,
     );
   }
 }
@@ -86,7 +91,6 @@ export function useDriverFixtures(): { state: IntegrationState } {
       logger: createCollectingLogger(),
       clock: createSystemClock(),
       host: HOST,
-      stealthDriver: 'auto',
     });
     state.launch = async (request) => {
       const sessionId = `${request.slug}-${(counter++).toString(36).padStart(8, '0')}`;
@@ -118,7 +122,6 @@ export function useDriverFixtures(): { state: IntegrationState } {
           userDataDir: join(sessionDir, 'profile'),
         }),
         stealth,
-        stealthDriver: 'auto',
         proxy: null,
         downloadsDir: join(sessionDir, 'downloads'),
         ...(request.launchOptions !== undefined && { launchOptions: request.launchOptions }),
@@ -133,9 +136,9 @@ export function useDriverFixtures(): { state: IntegrationState } {
           },
         }),
       };
-      const handle = await state.driver.launch(spec);
-      state.sessions.push(handle);
-      return { handle, page: handle.page, geo: resolved?.identity.geo ?? null };
+      const { view, host } = await state.driver.launch(spec);
+      state.sessions.push(view);
+      return { handle: host, view, page: view.page, geo: resolved?.identity.geo ?? null };
     };
   });
 

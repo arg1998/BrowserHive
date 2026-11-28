@@ -1,5 +1,6 @@
 /** @module kernel — named exports of the leaf layer (L0): errors, result, context, deadlines, redaction, URL/glob/slug/path helpers. */
 
+export { type BoundedReadOptions, readBounded } from './bounded.ts';
 export { type FormatBytesOptions, formatBytes } from './bytes.ts';
 export {
   bindRequestContext,
@@ -42,7 +43,17 @@ export {
   type SerializeErrorOptions,
   serializeError,
 } from './errors/index.ts';
-export { globToRegExp, hasGlobWildcard, MAX_PATTERN_LENGTH, matchesGlob } from './glob.ts';
+export {
+  type CompiledGlob,
+  compileGlob,
+  compileGlobTokens,
+  type GlobToken,
+  globTokens,
+  hasGlobWildcard,
+  MAX_PATTERN_LENGTH,
+  matchesCompiledGlob,
+  matchesGlob,
+} from './glob.ts';
 export {
   isSafeZipEntry,
   isWithin,
@@ -76,6 +87,12 @@ export {
 export { type Err, err, type Ok, ok, type Result } from './result.ts';
 export { isSecret, SECRET_PLACEHOLDER, Secret, secret, unwrapSecret } from './secret.ts';
 export {
+  canonicalHost,
+  isCanonicalLoopback,
+  isLoopbackByMeaning,
+  TEMPLATE_HOST_COOKIE,
+} from './self-address.ts';
+export {
   assertValidSlug,
   FALLBACK_SLUG,
   ID_ALPHABET,
@@ -101,6 +118,7 @@ export {
   isPrivateNetworkHost,
   NETWORK_SCHEMES,
   normalizeHost,
+  registrableDomain,
   type SanitizeUrlOptions,
   sanitizeUrl,
   URL_CATEGORIES,

@@ -2,7 +2,7 @@
 
 # Error reference
 
-Every error code BrowserHive can produce (109 codes), generated from `ERROR_REGISTRY` in `@browserhive/contracts/errors`. Each code has a stable anchor: `errors.md#<CODE>`, which is also the `type` URL of HTTP problem responses (`https://browserhive.ai/docs/errors#<CODE>`).
+Every error code BrowserHive can produce (151 codes), generated from `ERROR_REGISTRY` in `@browserhive/contracts/errors`. Each code has a stable anchor: `errors.md#<CODE>`, which is also the `type` URL of HTTP problem responses (`https://browserhive.ai/docs/errors#<CODE>`).
 
 ## How errors reach you
 
@@ -43,6 +43,14 @@ Returned by tools and the REST API when a request cannot be served (unknown sess
 | [`PATH_NOT_ALLOWED`](#PATH_NOT_ALLOWED) | Path outside the sandbox | 400 | different_args |
 | [`AUTH_STATE_NOT_FOUND`](#AUTH_STATE_NOT_FOUND) | Saved auth state not found | 404 | different_args |
 | [`PROFILE_FILE_LOCKED`](#PROFILE_FILE_LOCKED) | Profile file locked by the running browser | 409 | never |
+| [`TEMPLATE_NOT_FOUND`](#TEMPLATE_NOT_FOUND) | Template not found | 404 | different_args |
+| [`TEMPLATE_BUSY`](#TEMPLATE_BUSY) | Template busy | 429 | backoff |
+| [`TEMPLATE_UNAVAILABLE`](#TEMPLATE_UNAVAILABLE) | Template temporarily unavailable | 503 | backoff |
+| [`TEMPLATE_NEEDS_LOGIN`](#TEMPLATE_NEEDS_LOGIN) | Template signed out | 409 | after_operator |
+| [`TEMPLATE_DISABLED`](#TEMPLATE_DISABLED) | Template disabled | 409 | after_operator |
+| [`SESSION_SEALED`](#SESSION_SEALED) | Not available in this session | 403 | never |
+| [`SITE_OPERATOR_PENDING`](#SITE_OPERATOR_PENDING) | Waiting for the operator | 409 | after_operator |
+| [`SITE_ACTION_BLOCKED`](#SITE_ACTION_BLOCKED) | Action blocked by site rules | 403 | never |
 | [`EVALUATE_DISABLED`](#EVALUATE_DISABLED) | evaluate is disabled | 403 | never |
 | [`ELEMENT_NOT_ACTIONABLE`](#ELEMENT_NOT_ACTIONABLE) | Element not actionable | 422 | backoff |
 | [`ELEMENT_NOT_FOUND`](#ELEMENT_NOT_FOUND) | Element not found | 404 | different_args |
@@ -84,6 +92,21 @@ Returned by tools and the REST API when a request cannot be served (unknown sess
 | [`DELIVERY_NOT_FOUND`](#DELIVERY_NOT_FOUND) | Delivery not found | 404 | never |
 | [`REPORT_NOT_FOUND`](#REPORT_NOT_FOUND) | Report not found | 404 | never |
 | [`INTERNAL_ERROR`](#INTERNAL_ERROR) | Internal error | 500 | backoff |
+| [`TEMPLATE_NAME_TAKEN`](#TEMPLATE_NAME_TAKEN) | Template name in use | 409 | different_args |
+| [`TEMPLATE_IN_USE`](#TEMPLATE_IN_USE) | Template has live sessions | 409 | different_args |
+| [`TEMPLATE_VERSION_NOT_FOUND`](#TEMPLATE_VERSION_NOT_FOUND) | Template version not found | 404 | never |
+| [`TEMPLATE_VERSION_UNREADABLE`](#TEMPLATE_VERSION_UNREADABLE) | Template version unreadable | 409 | after_operator |
+| [`SITE_PACK_NOT_FOUND`](#SITE_PACK_NOT_FOUND) | Site pack not found | 404 | never |
+| [`SITE_PACK_INVALID`](#SITE_PACK_INVALID) | Site pack invalid | 400 | different_args |
+| [`SITE_PACK_UPDATE_NOT_PENDING`](#SITE_PACK_UPDATE_NOT_PENDING) | No such pending version | 409 | never |
+| [`SITE_PACK_DOMAIN_TAKEN`](#SITE_PACK_DOMAIN_TAKEN) | Domain covered by another pack | 409 | never |
+| [`SITE_PACK_NO_PREVIOUS`](#SITE_PACK_NO_PREVIOUS) | No previous version | 409 | never |
+| [`SITE_PACK_NO_LOCAL_FILE`](#SITE_PACK_NO_LOCAL_FILE) | No local pack file | 404 | never |
+| [`SITE_PACK_APPROVAL_REQUIRED`](#SITE_PACK_APPROVAL_REQUIRED) | Site pack needs review | 409 | different_args |
+| [`SITE_PACK_BELOW_FLOOR`](#SITE_PACK_BELOW_FLOOR) | Templates below the pack's stealth floor | 409 | after_operator |
+| [`SITE_PACK_NOT_LISTED`](#SITE_PACK_NOT_LISTED) | Version not in the registry index | 409 | never |
+| [`SITE_PACK_DOWNLOAD_FAILED`](#SITE_PACK_DOWNLOAD_FAILED) | Pack download failed | 502 | backoff |
+| [`SITE_PACKS_REGISTRY_UNAVAILABLE`](#SITE_PACKS_REGISTRY_UNAVAILABLE) | Registry not available | 409 | after_operator |
 
 <a id="SESSION_NOT_FOUND"></a>
 ### `SESSION_NOT_FOUND`
@@ -475,6 +498,214 @@ Details:
 | Field | Type | Required | Constraints |
 |---|---|---|---|
 | `file` | `string` | yes | — |
+
+<a id="TEMPLATE_NOT_FOUND"></a>
+### `TEMPLATE_NOT_FOUND`
+
+| Property | Value |
+|---|---|
+| Title | Template not found |
+| HTTP status | 404 |
+| Category | `domain` |
+| Retryable | `different_args` (retry only with different arguments) |
+
+Message: `No session template named '{template}'. Use list_templates to see the templates you can use.`
+
+Hint: Call list_templates and use one of the returned names.
+
+Cause: No template has that name, the caller is not allowed to use it (its principal or harness is not in the template’s access rule), the template is still being set up (`recording`), or templates are turned off (`templates=false`). All four answer identically, so an agent cannot tell a template it may not use from one that does not exist (D-52).
+
+Resolution: The operator sees the real reason in the template’s access tester and in the `template launch refused` log line; grant the caller access, finish the recording, or enable templates.
+
+Details:
+
+| Field | Type | Required | Constraints |
+|---|---|---|---|
+| `template` | `string` | yes | — |
+
+<a id="TEMPLATE_BUSY"></a>
+### `TEMPLATE_BUSY`
+
+| Property | Value |
+|---|---|
+| Title | Template busy |
+| HTTP status | 429 |
+| Category | `domain` |
+| Retryable | `backoff` (retry later with backoff) |
+
+Message: `{limit_text} Retry in {retry_after_s} s.`
+
+Hint: Wait for the time given, then retry.
+
+Cause: The template is at its session cap (`max_concurrent`, further bounded by its sites’ packs), its browser holds `templateMaxPagesPerHost` agent pages, the session holds its share of them (`tabs`), or a site strategy paces actions (`pace`, spec 13 §6.3, §9.4).
+
+Resolution: Close sessions or tabs that are no longer needed, or raise the template’s cap or `templateMaxPagesPerHost`.
+
+Details:
+
+| Field | Type | Required | Constraints |
+|---|---|---|---|
+| `template` | `string` | yes | — |
+| `limit_kind` | one of `capacity`, `tabs`, `pace` | yes | — |
+| `limit_text` | `string` | yes | — |
+| `retry_after_ms` | `integer` | yes | ≥ 0 |
+| `retry_after_s` | `integer` | yes | ≥ 0 |
+
+<a id="TEMPLATE_UNAVAILABLE"></a>
+### `TEMPLATE_UNAVAILABLE`
+
+| Property | Value |
+|---|---|
+| Title | Template temporarily unavailable |
+| HTTP status | 503 |
+| Category | `domain` |
+| Retryable | `backoff` (retry later with backoff) |
+
+Message: `Template '{template}' is temporarily unavailable. Retry in a few seconds.`
+
+Hint: Wait a few seconds, then retry.
+
+Cause: The template’s browser is starting and did not finish within the launch budget (`starting`), is being drained for a recycle, restore or operator restart (`restarting`), is restarting after a crash (`recovering`, spec 13 §3.2), or the operator is signing in to one of its sites in a re-login or recording window and agents are paused until they finish (`paused`, D-60): launches and tool calls of the template’s sessions wait up to 15 s first (a launch counts the wait in its 50 s budget). Any tool of a template session can answer it with `paused`.
+
+Resolution: Retry after `retry_after_ms`. A template that stays unavailable shows its browser state and last error on the template page; while a sign-in window is open the operator can let agents continue (**Let agents continue**, `templates login --letAgentsContinue`).
+
+Details:
+
+| Field | Type | Required | Constraints |
+|---|---|---|---|
+| `template` | `string` | yes | — |
+| `reason` | one of `starting`, `restarting`, `recovering`, `paused` | yes | — |
+| `retry_after_ms` | `integer` | yes | ≥ 0 |
+
+<a id="TEMPLATE_NEEDS_LOGIN"></a>
+### `TEMPLATE_NEEDS_LOGIN`
+
+| Property | Value |
+|---|---|
+| Title | Template signed out |
+| HTTP status | 409 |
+| Category | `domain` |
+| Retryable | `after_operator` (retry after an operator acts (unlock the vault, resolve a request, change policy)) |
+
+Message: `Template '{template}' is signed out of {sites_text}. The operator has been asked to sign in again; retry after that.`
+
+Hint: Use another template, or retry after the operator has signed in again.
+
+Cause: The pre-launch check (spec 13 §8.2) found every enabled site of the template signed out or held by a security check. Launches are refused only when every site is out; with some sites signed in the launch goes ahead and the session carries a `TEMPLATE_SITE_SIGNED_OUT` warning.
+
+Resolution: Re-login on the template page (or `browserhive templates login <name> --site <site>`); the `template.signed_out` notification links there.
+
+Details:
+
+| Field | Type | Required | Constraints |
+|---|---|---|---|
+| `template` | `string` | yes | — |
+| `sites` | `string[]` | yes | — |
+| `sites_text` | `string` | yes | — |
+
+<a id="TEMPLATE_DISABLED"></a>
+### `TEMPLATE_DISABLED`
+
+| Property | Value |
+|---|---|
+| Title | Template disabled |
+| HTTP status | 409 |
+| Category | `domain` |
+| Retryable | `after_operator` (retry after an operator acts (unlock the vault, resolve a request, change policy)) |
+
+Message: `Template '{template}' cannot be used until the operator fixes it.`
+
+Hint: Use another template, or retry after the operator has fixed this one.
+
+Cause: The operator disabled the template (`disabled`), or its browser cannot start until the operator acts (`needs_operator`: five failed starts, no display, an unreachable proxy or no sandbox under `sandbox=on`; the cause is shown on operator surfaces only).
+
+Resolution: Enable the template, or fix the cause shown on the template page and restart its browser.
+
+Details:
+
+| Field | Type | Required | Constraints |
+|---|---|---|---|
+| `template` | `string` | yes | — |
+| `reason` | one of `disabled`, `needs_operator` | yes | — |
+
+<a id="SESSION_SEALED"></a>
+### `SESSION_SEALED`
+
+| Property | Value |
+|---|---|
+| Title | Not available in this session |
+| HTTP status | 403 |
+| Category | `domain` |
+| Retryable | `never` (do not retry; the request cannot succeed as sent) |
+
+Message: `{tool} is not available in this session: its sign-ins belong to the operator's session template.`
+
+Hint: Continue without it, or ask the operator to allow it for this template.
+
+Cause: The session was launched from a sealed template: `set_cookies` (cookie writes) and `save_storage_state` (state export) are refused unless the operator unseals that flag for the template and the caller (spec 13 §5.4, D-51).
+
+Resolution: Unseal the flag on the template’s Access tab, for every principal or only for the ones that need it.
+
+Details:
+
+| Field | Type | Required | Constraints |
+|---|---|---|---|
+| `session_id` | `string` | yes | — |
+| `tool` | `string` | yes | — |
+
+<a id="SITE_OPERATOR_PENDING"></a>
+### `SITE_OPERATOR_PENDING`
+
+| Property | Value |
+|---|---|
+| Title | Waiting for the operator |
+| HTTP status | 409 |
+| Category | `domain` |
+| Retryable | `after_operator` (retry after an operator acts (unlock the vault, resolve a request, change policy)) |
+
+Message: `{site} needs the operator before this session can continue ({reason}). {wait_text}`
+
+Hint: Wait with get_attention_result for the request id, or close the session. Do not retry a stopped site.
+
+Cause: The session's template has a site pack that handed something to a person (spec 13 §9.3, §9.5): a security check (a challenge page or CAPTCHA) the operator has to solve, a write the operator has to approve (`confirm` write policy or guard), or a site the operator stopped after a terminal check (`stop`). Every tool except the read-only ones answers this until the request settles.
+
+Resolution: Resolve or reject the request on the Attentions page (a "Site check" or "Write approval"); for a stopped site, press **Clear stop** on the template's Sites tab once the account is fine.
+
+Details:
+
+| Field | Type | Required | Constraints |
+|---|---|---|---|
+| `session_id` | `string` | yes | — |
+| `site` | `string` | yes | — |
+| `request_id` | `string` or `null` | yes | — |
+| `reason` | one of `challenge`, `write_confirm`, `stopped` | yes | — |
+| `wait_text` | `string` | yes | — |
+
+<a id="SITE_ACTION_BLOCKED"></a>
+### `SITE_ACTION_BLOCKED`
+
+| Property | Value |
+|---|---|
+| Title | Action blocked by site rules |
+| HTTP status | 403 |
+| Category | `domain` |
+| Retryable | `never` (do not retry; the request cannot succeed as sent) |
+
+Message: `This action on {site} is blocked by the operator's site rules. Do not retry it.`
+
+Hint: Choose another action; this control is protected.
+
+Cause: The element the tool would act on is, or is inside, a control a site pack's element guard blocks (a logout button, an account deletion link, a token creation form; spec 13 §9.3). The browser was not touched.
+
+Resolution: Nothing to fix for a protected control. If the guard is wrong, edit the local pack or disable the pack on the Site packs page.
+
+Details:
+
+| Field | Type | Required | Constraints |
+|---|---|---|---|
+| `session_id` | `string` | yes | — |
+| `site` | `string` | yes | — |
+| `guard` | `string` | yes | — |
 
 <a id="EVALUATE_DISABLED"></a>
 ### `EVALUATE_DISABLED`
@@ -1477,6 +1708,390 @@ Details:
 |---|---|---|---|
 | `ref` | `string` | yes | — |
 
+<a id="TEMPLATE_NAME_TAKEN"></a>
+### `TEMPLATE_NAME_TAKEN`
+
+| Property | Value |
+|---|---|
+| Title | Template name in use |
+| HTTP status | 409 |
+| Category | `domain` |
+| Retryable | `different_args` (retry only with different arguments) |
+
+Message: `A session template named '{name}' already exists.`
+
+Hint: Pick another name.
+
+Cause: Template names are unique: agents address a template by its name (spec 13 §2.1).
+
+Resolution: Choose a different name, or delete the existing template first.
+
+Details:
+
+| Field | Type | Required | Constraints |
+|---|---|---|---|
+| `name` | `string` | yes | — |
+
+<a id="TEMPLATE_IN_USE"></a>
+### `TEMPLATE_IN_USE`
+
+| Property | Value |
+|---|---|
+| Title | Template has live sessions |
+| HTTP status | 409 |
+| Category | `domain` |
+| Retryable | `different_args` (retry only with different arguments) |
+
+Message: `Template '{template_id}' has {live_sessions} live session(s). Close them, or delete with force=true.`
+
+Hint: Retry with ?force=true to close the sessions and delete the template.
+
+Cause: Deleting a template stops its browser, which would end the sessions launched from it.
+
+Resolution: Close the sessions first, or pass `force=true` (they close with `closed_reason: operator`).
+
+Details:
+
+| Field | Type | Required | Constraints |
+|---|---|---|---|
+| `template_id` | `string` | yes | — |
+| `live_sessions` | `integer` | yes | ≥ 0 |
+
+<a id="TEMPLATE_VERSION_NOT_FOUND"></a>
+### `TEMPLATE_VERSION_NOT_FOUND`
+
+| Property | Value |
+|---|---|
+| Title | Template version not found |
+| HTTP status | 404 |
+| Category | `domain` |
+| Retryable | `never` (do not retry; the request cannot succeed as sent) |
+
+Message: `Template '{template_id}' has no version {version}.`
+
+Hint: List the versions with GET /api/v1/templates/{template_id}/versions.
+
+Cause: The version was never written, was deleted by retention (`templateVersionsKeep`), or the rolling checkpoint (`latest`) has not been written yet (spec 13 §3.9).
+
+Resolution: Pick a version from the list; pin versions you want to keep past retention.
+
+Details:
+
+| Field | Type | Required | Constraints |
+|---|---|---|---|
+| `template_id` | `string` | yes | — |
+| `version` | `integer` or `"latest"` | yes | — |
+
+<a id="TEMPLATE_VERSION_UNREADABLE"></a>
+### `TEMPLATE_VERSION_UNREADABLE`
+
+| Property | Value |
+|---|---|
+| Title | Template version unreadable |
+| HTTP status | 409 |
+| Category | `domain` |
+| Retryable | `after_operator` (retry after an operator acts (unlock the vault, resolve a request, change policy)) |
+
+Message: `Version {version} of template '{template_id}' cannot be read with the current key (key id {key_id}).`
+
+Hint: Set the key that wrote it as templateKeyPrevious, or run browserhive templates rekey.
+
+Cause: The encrypted file was written with another key, no key resolves (`TEMPLATE_KEY_MISSING`), the file is missing, or it failed authentication (altered, truncated or moved from another template or slot; spec 13 §2.4).
+
+Resolution: Restore the key that wrote it (`templateKey`, or `templateKeyPrevious` until `browserhive templates rekey` has run); a file that fails authentication cannot be recovered.
+
+Details:
+
+| Field | Type | Required | Constraints |
+|---|---|---|---|
+| `template_id` | `string` | yes | — |
+| `version` | `integer` or `"latest"` | yes | — |
+| `key_id` | `string` | yes | — |
+
+<a id="SITE_PACK_NOT_FOUND"></a>
+### `SITE_PACK_NOT_FOUND`
+
+| Property | Value |
+|---|---|
+| Title | Site pack not found |
+| HTTP status | 404 |
+| Category | `domain` |
+| Retryable | `never` (do not retry; the request cannot succeed as sent) |
+
+Message: `No site pack '{pack_id}'.`
+
+Hint: List the packs with GET /api/v1/site-packs.
+
+Cause: No source (bundled, local file) offers a pack with that id, or site packs are off (`sitePacks=false`).
+
+Resolution: Use the id shown on the Site packs page (the pack's registrable domain).
+
+Details:
+
+| Field | Type | Required | Constraints |
+|---|---|---|---|
+| `pack_id` | `string` | yes | — |
+
+<a id="SITE_PACK_INVALID"></a>
+### `SITE_PACK_INVALID`
+
+| Property | Value |
+|---|---|
+| Title | Site pack invalid |
+| HTTP status | 400 |
+| Category | `domain` |
+| Retryable | `different_args` (retry only with different arguments) |
+
+Message: `The site pack from {source} is not valid: {issues_text}`
+
+Hint: Fix the listed fields; `browserhive sitepacks verify <file>` checks a file offline.
+
+Cause: The pack failed the schema (`SitePackV1`, unknown keys are refused) or a refinement of spec 13 §9.10: a URL or glob outside the pack's domains, a probe path its own guards match, a selector outside the allowed CSS grammar, a number outside the binary's bounds, or a file over 64 KiB.
+
+Resolution: Correct the fields named in `issues`; see docs/guide/site-packs.md for the format.
+
+Details:
+
+| Field | Type | Required | Constraints |
+|---|---|---|---|
+| `source` | `string` | yes | — |
+| `issues` | `object[]` | yes | each item: keys `path`, `message` |
+| `issues_text` | `string` | yes | — |
+
+<a id="SITE_PACK_UPDATE_NOT_PENDING"></a>
+### `SITE_PACK_UPDATE_NOT_PENDING`
+
+| Property | Value |
+|---|---|
+| Title | No such pending version |
+| HTTP status | 409 |
+| Category | `domain` |
+| Retryable | `never` (do not retry; the request cannot succeed as sent) |
+
+Message: `Version {version} of site pack '{pack_id}' is not pending.`
+
+Hint: Reload the Site packs page and pick a pending version.
+
+Cause: The version is already approved, was rejected or superseded, or was never offered (spec 13 §10.6).
+
+Resolution: Pick a version listed under Updates available.
+
+Details:
+
+| Field | Type | Required | Constraints |
+|---|---|---|---|
+| `pack_id` | `string` | yes | — |
+| `version` | `integer` | yes | — |
+
+<a id="SITE_PACK_DOMAIN_TAKEN"></a>
+### `SITE_PACK_DOMAIN_TAKEN`
+
+| Property | Value |
+|---|---|
+| Title | Domain covered by another pack |
+| HTTP status | 409 |
+| Category | `domain` |
+| Retryable | `never` (do not retry; the request cannot succeed as sent) |
+
+Message: `Site pack '{pack_id}' claims {domain}, which the site pack '{owner}' covers.`
+
+Hint: Remove the domain from this pack, or disable or change the pack that covers it first.
+
+Cause: A registrable domain belongs to at most one site pack (spec 13 §9.6, §9.10). Approving, applying or importing content that claims a domain another pack already covers is refused, so one pack can never switch off another pack's guards.
+
+Resolution: Edit the pack so its `domains` no longer name the other pack's domain, or remove the other pack's local file or approval first.
+
+Details:
+
+| Field | Type | Required | Constraints |
+|---|---|---|---|
+| `pack_id` | `string` | yes | — |
+| `domain` | `string` | yes | — |
+| `owner` | `string` | yes | — |
+
+<a id="SITE_PACK_NO_PREVIOUS"></a>
+### `SITE_PACK_NO_PREVIOUS`
+
+| Property | Value |
+|---|---|
+| Title | No previous version |
+| HTTP status | 409 |
+| Category | `domain` |
+| Retryable | `never` (do not retry; the request cannot succeed as sent) |
+
+Message: `Site pack '{pack_id}' has no previous approved version to revert to.`
+
+Hint: Revert is possible once after an Apply; the Site packs page shows when it is.
+
+Cause: Revert restores the version approved before the last Apply (spec 13 §10.6). The pack was never updated, was already reverted, or BrowserHive's copy of that version is missing.
+
+Resolution: Nothing to undo; apply or reject the pending versions instead.
+
+Details:
+
+| Field | Type | Required | Constraints |
+|---|---|---|---|
+| `pack_id` | `string` | yes | — |
+
+<a id="SITE_PACK_NO_LOCAL_FILE"></a>
+### `SITE_PACK_NO_LOCAL_FILE`
+
+| Property | Value |
+|---|---|
+| Title | No local pack file |
+| HTTP status | 404 |
+| Category | `domain` |
+| Retryable | `never` (do not retry; the request cannot succeed as sent) |
+
+Message: `Site pack '{pack_id}' has no local file to approve.`
+
+Hint: Put the file in sitePacksDir as <pack id>.json (or import it), reload, then approve it.
+
+Cause: approve-local approves the content of `<sitePacksDir>/<pack id>.json` (spec 13 §10.5); no such file was loaded.
+
+Resolution: Add the file and reload the local packs (`POST /site-packs/reload`).
+
+Details:
+
+| Field | Type | Required | Constraints |
+|---|---|---|---|
+| `pack_id` | `string` | yes | — |
+
+<a id="SITE_PACK_APPROVAL_REQUIRED"></a>
+### `SITE_PACK_APPROVAL_REQUIRED`
+
+| Property | Value |
+|---|---|
+| Title | Site pack needs review |
+| HTTP status | 409 |
+| Category | `domain` |
+| Retryable | `different_args` (retry only with different arguments) |
+
+Message: `Adding {site_id} approves the site pack '{pack_id}' v{version}; review it and send its SHA-256 as pack_sha256.`
+
+Hint: Read the offer in the error details (or GET /api/v1/site-packs/{pack_id}) and repeat the request with pack_sha256.
+
+Cause: No version of this pack is approved yet, and adding a site approves exactly the version the operator reviewed (spec 13 §9.6 "First use"). A request without `pack_sha256` would approve a version nobody was shown.
+
+Resolution: Show the offered version (provenance, version, SHA-256) to the operator and send its `sha256` as the site's `pack_sha256`.
+
+Details:
+
+| Field | Type | Required | Constraints |
+|---|---|---|---|
+| `site_id` | `string` | yes | — |
+| `pack_id` | `string` | yes | — |
+| `version` | `integer` | yes | — |
+| `sha256` | `string` | yes | — |
+| `source` | `string` | yes | — |
+| `release` | `string` or `null` | yes | — |
+
+<a id="SITE_PACK_BELOW_FLOOR"></a>
+### `SITE_PACK_BELOW_FLOOR`
+
+| Property | Value |
+|---|---|
+| Title | Templates below the pack's stealth floor |
+| HTTP status | 409 |
+| Category | `domain` |
+| Retryable | `after_operator` (retry after an operator acts (unlock the vault, resolve a request, change policy)) |
+
+Message: `Version {version} of site pack '{pack_id}' needs stronger stealth settings than templates using it have: {templates_text}. Turn the site off on those templates, or create new templates that meet the floor, then try again.`
+
+Hint: Stealth is fixed for a template's life: turn the site off on the named templates (their Sites tab), or create a new template with the stealth the pack needs; rejecting the version keeps the current one.
+
+Cause: The version selects the `stealth-profile` strategy (spec 13 §9.4) with a floor (minimum stealth level, required or forbidden fingerprint noise) that templates whose enabled sites use the pack do not meet. Applying it (or reverting to it, or approving such a local file) would leave those templates running the site below the pack's floor (D-71), so the action is refused and the version in force stays. A template's stealth level and fingerprint noise are fixed when it is created, so the template itself cannot be changed to meet the floor.
+
+Resolution: For each named template, turn the site off on it (the template's Sites tab, or `PUT /api/v1/templates/{id}/sites/{site}` with `enabled: false`), or create a new template with the stealth level and fingerprint noise the pack needs, sign in to the site there and remove it from the old template; then try again. Rejecting the version keeps the current one.
+
+Details:
+
+| Field | Type | Required | Constraints |
+|---|---|---|---|
+| `pack_id` | `string` | yes | — |
+| `version` | `integer` | yes | — |
+| `templates` | `object[]` | yes | each item: keys `template_id`, `name`, `issues` |
+| `templates_text` | `string` | yes | — |
+
+<a id="SITE_PACK_NOT_LISTED"></a>
+### `SITE_PACK_NOT_LISTED`
+
+| Property | Value |
+|---|---|
+| Title | Version not in the registry index |
+| HTTP status | 409 |
+| Category | `domain` |
+| Retryable | `never` (do not retry; the request cannot succeed as sent) |
+
+Message: `Version {version} of site pack '{pack_id}' is not listed for this BrowserHive in the registry's signed index.`
+
+Hint: Press Check now, then download a version the Site packs page lists as available.
+
+Cause: Download & review fetches only a version the last verified index lists with its size and SHA-256 (spec 13 §10.3): the version is not listed, is revoked, or needs another BrowserHive (`min_client`/`max_client`).
+
+Resolution: Check for updates and pick a listed version; a version for a newer BrowserHive needs an upgrade.
+
+Details:
+
+| Field | Type | Required | Constraints |
+|---|---|---|---|
+| `pack_id` | `string` | yes | — |
+| `version` | `integer` | yes | — |
+
+<a id="SITE_PACK_DOWNLOAD_FAILED"></a>
+### `SITE_PACK_DOWNLOAD_FAILED`
+
+| Property | Value |
+|---|---|
+| Title | Pack download failed |
+| HTTP status | 502 |
+| Category | `domain` |
+| Retryable | `backoff` (retry later with backoff) |
+
+Message: `Version {version} of site pack '{pack_id}' {failure_text} ({reason}: {detail}). Nothing changed.`
+
+Hint: A network failure (`failure: network`, retryable `backoff`) can be tried again later. A file that failed verification (`failure: verification`, retryable `never`) never changes, so trying again fails the same way and the file is never used.
+
+Cause: `failure: network`: the registry did not answer, answered with an error, or broke off the transfer; the instance's `retryable` is `backoff`. `failure: verification`: the file's size, SHA-256, schema, refinements or client range is not the one the signed index lists (a swapped, truncated or oversized file, or a compressed body; spec 13 §10.3 step 3); pack files are content-addressed, so the same file fails the same way, BrowserHive does not fetch it again and the instance's `retryable` is `never`.
+
+Resolution: For `network`, retry when the registry is reachable. For `verification`, the mirror serves wrong files: use the default `sitePacksUrl`, wait for a newer listed version, or import a verified export.
+
+Details:
+
+| Field | Type | Required | Constraints |
+|---|---|---|---|
+| `pack_id` | `string` | yes | — |
+| `version` | `integer` | yes | — |
+| `reason` | `string` | yes | — |
+| `detail` | `string` | yes | — |
+| `failure` | one of `network`, `verification` | yes | — |
+| `failure_text` | `string` | yes | — |
+
+<a id="SITE_PACKS_REGISTRY_UNAVAILABLE"></a>
+### `SITE_PACKS_REGISTRY_UNAVAILABLE`
+
+| Property | Value |
+|---|---|
+| Title | Registry not available |
+| HTTP status | 409 |
+| Category | `domain` |
+| Retryable | `after_operator` (retry after an operator acts (unlock the vault, resolve a request, change policy)) |
+
+Message: `The site-pack registry cannot be used here: {reason_text}`
+
+Hint: Import a signed export instead (browserhive sitepacks import <dir>), or turn the update check on.
+
+Cause: A download needs a fresh, verified index and permission to reach the registry: site packs are off (`sitePacks=false`), the update check is off (`sitePacksUpdateCheck=false`, so BrowserHive makes no request), this build pins no registry keys yet, no index has verified yet, or the held index expired (`SITE_PACKS_STALE`: an expired index is never used for new content).
+
+Resolution: Turn the update check on and check again, or on an air-gapped host import a signed export from a connected one.
+
+Details:
+
+| Field | Type | Required | Constraints |
+|---|---|---|---|
+| `reason` | one of `packs_off`, `update_check_off`, `no_trust_root`, `no_index`, `stale` | yes | — |
+| `reason_text` | `string` | yes | — |
+
 ## Boot errors
 
 Stop the process before it serves anything. The CLI prints `[CODE] message` and exits with the listed exit code.
@@ -1500,6 +2115,18 @@ Stop the process before it serves anything. The CLI prints `[CODE] message` and 
 | [`UNHANDLED`](#UNHANDLED) | Unhandled error | 500 | never |
 | [`RETENTION_FAILED`](#RETENTION_FAILED) | Retention sweep failed | 500 | backoff |
 | [`STALE_BROWSER_PROCESSES`](#STALE_BROWSER_PROCESSES) | Stale browser processes found | 500 | never |
+| [`TEMPLATE_HOST_FAILED`](#TEMPLATE_HOST_FAILED) | Template browser failed | 500 | never |
+| [`PREFLIGHTS_NOT_ENFORCED`](#PREFLIGHTS_NOT_ENFORCED) | CORS preflights not enforced | 500 | never |
+| [`TEMPLATE_ROW_UNREADABLE`](#TEMPLATE_ROW_UNREADABLE) | Template row unreadable | 500 | never |
+| [`TEMPLATE_KEY_MISSING`](#TEMPLATE_KEY_MISSING) | Template key missing | 500 | never |
+| [`TEMPLATE_KEY_MISMATCH`](#TEMPLATE_KEY_MISMATCH) | Template files on another key | 500 | never |
+| [`TEMPLATE_CHECKPOINT_FAILED`](#TEMPLATE_CHECKPOINT_FAILED) | Template checkpoint failed | 500 | backoff |
+| [`TEMPLATE_CHECKPOINT_TOO_LARGE`](#TEMPLATE_CHECKPOINT_TOO_LARGE) | Template state over the size cap | 500 | never |
+| [`TEMPLATE_SITE_BELOW_FLOOR`](#TEMPLATE_SITE_BELOW_FLOOR) | A site turned off below its pack's stealth floor | 500 | never |
+| [`SITE_PACKS_STATE_CORRUPT`](#SITE_PACKS_STATE_CORRUPT) | Site pack state unreadable | 500 | never |
+| [`SITE_PACKS_LOAD_FAILED`](#SITE_PACKS_LOAD_FAILED) | Site packs not loaded | 500 | never |
+| [`SITE_PACKS_STALE`](#SITE_PACKS_STALE) | Site-pack index out of date | 500 | never |
+| [`SITE_PACKS_FETCH_FAILED`](#SITE_PACKS_FETCH_FAILED) | Site-pack update check failing | 500 | backoff |
 
 <a id="ADMIN_REQUIRES_HTTP"></a>
 ### `ADMIN_REQUIRES_HTTP`
@@ -1947,6 +2574,327 @@ Details:
 | Field | Type | Required | Constraints |
 |---|---|---|---|
 | `count` | `integer` | yes | — |
+
+<a id="TEMPLATE_HOST_FAILED"></a>
+### `TEMPLATE_HOST_FAILED`
+
+| Property | Value |
+|---|---|
+| Title | Template browser failed |
+| HTTP status | 500 |
+| Category | `boot` |
+| Retryable | `never` (do not retry; the request cannot succeed as sent) |
+| Exit code | 1 |
+
+Message: `The browser of template '{template_id}' cannot start ({reason}).`
+
+Hint: Fix the cause on the template page, then restart its browser.
+
+Cause: A template host failed five consecutive starts within 30 minutes, found no display for a headed browser, could not reach its pinned proxy, or could not sandbox under `sandbox=on` (spec 13 §3.2). Recorded as a degradation; launches answer `TEMPLATE_DISABLED` until an operator restart clears it.
+
+Resolution: Read the reason on the template page or in `doctor`; for `no_display` run under `xvfb-run -a` or set the template headless.
+
+Details:
+
+| Field | Type | Required | Constraints |
+|---|---|---|---|
+| `template_id` | `string` | yes | — |
+| `reason` | one of `host_failed`, `no_display`, `proxy_unreachable`, `sandbox_unavailable`, `launch_args` | yes | — |
+| `attempts` | `integer` | yes | ≥ 0 |
+
+<a id="PREFLIGHTS_NOT_ENFORCED"></a>
+### `PREFLIGHTS_NOT_ENFORCED`
+
+| Property | Value |
+|---|---|
+| Title | CORS preflights not enforced |
+| HTTP status | 500 |
+| Category | `boot` |
+| Retryable | `never` (do not retry; the request cannot succeed as sent) |
+| Exit code | 1 |
+
+Message: `Routed browsers cannot send real CORS preflights ({reason}); they refuse cross-origin requests that need one.`
+
+Hint: Reinstall browserhive so its pinned browser driver is used; 'browserhive doctor' names the version.
+
+Cause: BrowserHive hands the CORS preflights of routed browsers (template browsers, sessions with a blocklist) back to Chromium by hooking its browser driver (D-66). The hook is verified against the pinned Patchright version; another version, or driver internals that differ, would let the driver answer preflights itself. Instead every routed browser refuses the cross-origin requests that need a preflight (fail closed). Recorded as a degradation; `/system` reports `stealth.cors_preflights: refused`.
+
+Resolution: Run 'browserhive doctor'; reinstall browserhive so the pinned driver version is installed (remove any override or resolution of `patchright`), then restart.
+
+Details:
+
+| Field | Type | Required | Constraints |
+|---|---|---|---|
+| `reason` | one of `driver_version`, `driver_shape`, `driver_connection`, `unexpected_preflight` | yes | — |
+| `driver_version` | `string` or `null` | yes | — |
+
+<a id="TEMPLATE_ROW_UNREADABLE"></a>
+### `TEMPLATE_ROW_UNREADABLE`
+
+| Property | Value |
+|---|---|
+| Title | Template row unreadable |
+| HTTP status | 500 |
+| Category | `boot` |
+| Retryable | `never` (do not retry; the request cannot succeed as sent) |
+| Exit code | 1 |
+
+Message: `A stored row of template '{template_id}' cannot be read; agents do not see the template.`
+
+Hint: Check the template on the dashboard or with GET /api/v1/templates/{template_id}.
+
+Cause: A `templates` or `template_sites` row holds a value this binary cannot read (a hand edit, a corrupt JSON column, an enum value from another build). `list_templates` leaves that template out instead of failing for every agent (spec 13 §5.1). Recorded as a degradation; it resolves on the next clean listing.
+
+Resolution: Delete and recreate the template, or restore the database from a backup taken before the change.
+
+Details:
+
+| Field | Type | Required | Constraints |
+|---|---|---|---|
+| `template_id` | `string` | yes | — |
+| `table` | one of `templates`, `template_sites` | yes | — |
+| `reason` | `string` | yes | — |
+
+<a id="TEMPLATE_KEY_MISSING"></a>
+### `TEMPLATE_KEY_MISSING`
+
+| Property | Value |
+|---|---|
+| Title | Template key missing |
+| HTTP status | 500 |
+| Category | `boot` |
+| Retryable | `never` (do not retry; the request cannot succeed as sent) |
+| Exit code | 1 |
+
+Message: `Encrypted template files exist but no template key resolves; checkpoints and versions are skipped.`
+
+Hint: Set templateKey (BROWSERHIVE_TEMPLATE_KEY) or restore <data-dir>/admin/template.key.
+
+Cause: Checkpoint or version files exist under `templates/<id>/versions/`, `templateKey` is not set and `admin/template.key` is missing (spec 13 §2.4). The key file is never re-created while encrypted files exist, so they cannot be silently orphaned. Template browsers keep running (their live profile needs no key); checkpoints and versions are skipped and restores refused. The same record, with `reason`, is written when `admin/template.key` exists but cannot be read, or cannot be created (a read-only `admin/`).
+
+Resolution: Restore the key file from the backup you copied with the template directories, or set `templateKey` to the key that wrote them, then restart.
+
+Details:
+
+| Field | Type | Required | Constraints |
+|---|---|---|---|
+| `template_ids` | `string[]` | yes | — |
+| `reason` | `string` | no | — |
+
+<a id="TEMPLATE_KEY_MISMATCH"></a>
+### `TEMPLATE_KEY_MISMATCH`
+
+| Property | Value |
+|---|---|
+| Title | Template files on another key |
+| HTTP status | 500 |
+| Category | `boot` |
+| Retryable | `never` (do not retry; the request cannot succeed as sent) |
+| Exit code | 1 |
+
+Message: `Versions of template '{template_id}' were written with another key.`
+
+Hint: Set the old key as templateKeyPrevious, then run browserhive templates rekey.
+
+Cause: The `key_id` in these files' headers matches neither `templateKey` (or `admin/template.key`) nor `templateKeyPrevious` (spec 13 §2.4). The version list marks them unreadable and restoring them answers `TEMPLATE_VERSION_UNREADABLE`.
+
+Resolution: Give the key that wrote them as `templateKeyPrevious` (read only) and run `browserhive templates rekey --oldKeyEnv <ENV>` with the server stopped.
+
+Details:
+
+| Field | Type | Required | Constraints |
+|---|---|---|---|
+| `template_id` | `string` | yes | — |
+| `versions` | array of `integer` or `"latest"` | yes | — |
+
+<a id="TEMPLATE_CHECKPOINT_FAILED"></a>
+### `TEMPLATE_CHECKPOINT_FAILED`
+
+| Property | Value |
+|---|---|
+| Title | Template checkpoint failed |
+| HTTP status | 500 |
+| Category | `boot` |
+| Retryable | `backoff` (retry later with backoff) |
+| Exit code | 1 |
+
+Message: `A checkpoint or version of template '{template_id}' could not be written: {error}.`
+
+Hint: Check free disk space and the permissions of the template directory.
+
+Cause: Reading the browser state or writing the encrypted file failed (disk full, an I/O error, a closed browser; spec 13 §3.2). The temporary file was deleted; the previous file and its row are unchanged.
+
+Resolution: Free disk space or fix the permissions; the next checkpoint retries on its own and clears the record.
+
+Details:
+
+| Field | Type | Required | Constraints |
+|---|---|---|---|
+| `template_id` | `string` | yes | — |
+| `error` | `string` | yes | — |
+
+<a id="TEMPLATE_CHECKPOINT_TOO_LARGE"></a>
+### `TEMPLATE_CHECKPOINT_TOO_LARGE`
+
+| Property | Value |
+|---|---|
+| Title | Template state over the size cap |
+| HTTP status | 500 |
+| Category | `boot` |
+| Retryable | `never` (do not retry; the request cannot succeed as sent) |
+| Exit code | 1 |
+
+Message: `The state of template '{template_id}' ({size_bytes} bytes) is over the 64 MiB cap; IndexedDB data of the largest origins was left out.`
+
+Hint: Remove sign-ins or site data the template does not need.
+
+Cause: A checkpoint or version is capped at 64 MiB (`TEMPLATE_STATE_MAX_BYTES`, spec 13 §3.9): IndexedDB data is dropped from the largest origins until it fits. The live profile keeps the data; only the encrypted copy lacks it, so a restore of that copy does not bring it back.
+
+Resolution: Remove the sign-in of the named origins if the template does not need them (**Remove sign-in**), or accept that restores omit their IndexedDB data.
+
+Details:
+
+| Field | Type | Required | Constraints |
+|---|---|---|---|
+| `template_id` | `string` | yes | — |
+| `size_bytes` | `integer` | yes | ≥ 0 |
+| `dropped_origins` | `string[]` | yes | — |
+
+<a id="TEMPLATE_SITE_BELOW_FLOOR"></a>
+### `TEMPLATE_SITE_BELOW_FLOOR`
+
+| Property | Value |
+|---|---|
+| Title | A site turned off below its pack's stealth floor |
+| HTTP status | 500 |
+| Category | `boot` |
+| Retryable | `never` (do not retry; the request cannot succeed as sent) |
+| Exit code | 1 |
+
+Message: `Version {version} of site pack '{pack_id}' now applies without an Apply, and templates using it are below its stealth floor: {templates_text}. BrowserHive turned the site off on them.`
+
+Hint: Create a new template with the stealth settings the pack needs for this site, or remove the site from the named templates.
+
+Cause: The content in force of a site pack changed without an operator's Apply (the approved local file was deleted or came back, a revoked version fell back to the previous one, or a stored approval became readable again; spec 13 §9.6), and its `stealth-profile` floor is above templates whose enabled sites use the pack. A template never runs a site below its pack's floor (D-71), and a file deletion cannot be refused, so the site was turned off on those templates (`enabled=false`, an audit row by `browserhive`).
+
+Resolution: Stealth and fingerprint noise are fixed for a template's life: create a new template with the settings the pack names for this site and sign in there, or remove the site from the named templates. Turning the site on again is refused while the template is below the floor. The record resolves once no site BrowserHive turned off is still off below its pack's floor (removed, its template removed, or a version with a lower floor); a site you turned off yourself never keeps it open.
+
+Details:
+
+| Field | Type | Required | Constraints |
+|---|---|---|---|
+| `pack_id` | `string` | yes | — |
+| `version` | `integer` | yes | — |
+| `reason` | one of `local_override_ended`, `content_changed` | yes | — |
+| `template_ids` | `string[]` | yes | — |
+| `templates` | `object[]` | yes | each item: keys `template_id`, `name`, `site_ids`, `issues` |
+| `templates_text` | `string` | yes | — |
+
+<a id="SITE_PACKS_STATE_CORRUPT"></a>
+### `SITE_PACKS_STATE_CORRUPT`
+
+| Property | Value |
+|---|---|
+| Title | Site pack state unreadable |
+| HTTP status | 500 |
+| Category | `boot` |
+| Retryable | `never` (do not retry; the request cannot succeed as sent) |
+| Exit code | 1 |
+
+Message: `The stored approval of site pack '{pack_id}' cannot be read; the pack does not apply.`
+
+Hint: Run browserhive doctor; approve the pack again from the Site packs page.
+
+Cause: A `site_pack_state` or `site_pack_changes` row holds a value this binary cannot read (a hand edit, a corrupt JSON column). Only that pack is affected: it is treated as not approved (its guards do not apply) and every other pack keeps working. Recorded as a degradation; it resolves on the next clean load.
+
+Resolution: Approve the pack again (adding a site or approve-local rewrites the row), or restore the database from a backup.
+
+Details:
+
+| Field | Type | Required | Constraints |
+|---|---|---|---|
+| `pack_id` | `string` | yes | — |
+| `table` | `string` | yes | — |
+| `reason` | `string` | yes | — |
+
+<a id="SITE_PACKS_LOAD_FAILED"></a>
+### `SITE_PACKS_LOAD_FAILED`
+
+| Property | Value |
+|---|---|
+| Title | Site packs not loaded |
+| HTTP status | 500 |
+| Category | `boot` |
+| Retryable | `never` (do not retry; the request cannot succeed as sent) |
+| Exit code | 1 |
+
+Message: `Site packs could not be loaded ({reason}); no pack applies until a reload succeeds.`
+
+Hint: Check the log, then POST /api/v1/site-packs/reload or restart.
+
+Cause: The registry's load failed as a whole (the database could not be read). Template sites behave as generic sites and only BrowserHive's default guards apply.
+
+Resolution: Fix the cause named in the log and reload the site packs.
+
+Details:
+
+| Field | Type | Required | Constraints |
+|---|---|---|---|
+| `reason` | `string` | yes | — |
+
+<a id="SITE_PACKS_STALE"></a>
+### `SITE_PACKS_STALE`
+
+| Property | Value |
+|---|---|
+| Title | Site-pack index out of date |
+| HTTP status | 500 |
+| Category | `boot` |
+| Retryable | `never` (do not retry; the request cannot succeed as sent) |
+| Exit code | 1 |
+
+Message: `The site-pack registry index (version {index_version}) expired {expired_at} and no fresh one verified; the last good index stays in force and nothing new is downloaded from it.{clock_text}`
+
+Hint: Check the registry URL and the network, then press Check now on the Site packs page (or browserhive sitepacks check).
+
+Cause: The registry re-signs its index every week with a 14-day expiry (spec 13 §10.2). Every check since the held index expired either failed or was refused, so no newer signed index is known. A registry that withholds updates (a CDN serving old files) looks the same. When the registry's `Date` header is more than an hour from this machine's clock, the message says to check the system clock: a wrong clock makes a valid index look expired or not yet issued.
+
+Resolution: Make the registry reachable (`sitePacksUrl`, proxy, firewall) or fix the system clock, then check again; on an air-gapped host import a fresh export (`browserhive sitepacks import <dir>`). Approved packs keep applying meanwhile. The record resolves when a fresh index verifies.
+
+Details:
+
+| Field | Type | Required | Constraints |
+|---|---|---|---|
+| `index_version` | `integer` | yes | — |
+| `expired_at` | `string` | yes | — |
+| `clock_skew_ms` | `integer` | no | — |
+| `clock_text` | `string` | yes | — |
+
+<a id="SITE_PACKS_FETCH_FAILED"></a>
+### `SITE_PACKS_FETCH_FAILED`
+
+| Property | Value |
+|---|---|
+| Title | Site-pack update check failing |
+| HTTP status | 500 |
+| Category | `boot` |
+| Retryable | `backoff` (retry later with backoff) |
+| Exit code | 1 |
+
+Message: `The site-pack update check failed {failures} times in a row: {last_error}. Approved packs keep applying.`
+
+Hint: Check the registry URL (sitePacksUrl) and the network; browserhive sitepacks check retries now.
+
+Cause: Three or more consecutive update checks could not fetch the signed index, or fetched files that did not verify (a wrong or expired signature, a rolled-back or fast-forwarded version, an oversized file; spec 13 §10.3). Nothing changes on a failed check: the last good index and every approved pack stay as they were. Checks back off (1 h, 2 h, 4 h, … up to the 24 h schedule).
+
+Resolution: Fix the network or the URL; a refused file names the reason in the log and in the Site packs page's Registry card. Set `sitePacksUpdateCheck` to false on hosts that must not reach the registry. The record resolves after the next good check.
+
+Details:
+
+| Field | Type | Required | Constraints |
+|---|---|---|---|
+| `failures` | `integer` | yes | — |
+| `last_error` | `string` | yes | — |
 
 ## Authentication errors
 
@@ -2556,7 +3504,14 @@ Non-fatal degradations recorded on a session or in the system events list; the o
 | [`IDENTITY_SEED_SAVE_FAILED`](#IDENTITY_SEED_SAVE_FAILED) | Identity seed not saved | 500 | never |
 | [`REAP_DEAD_FAILED`](#REAP_DEAD_FAILED) | Dead session reap failed | 500 | never |
 | [`CDP_SESSION_LEAKED`](#CDP_SESSION_LEAKED) | CDP session leaked | 500 | never |
+| [`SESSION_PAGE_LIMIT`](#SESSION_PAGE_LIMIT) | Page limit: a site-opened page was closed | 500 | never |
 | [`SCREENSHOT_ARCHIVE_FAILED`](#SCREENSHOT_ARCHIVE_FAILED) | Screenshot archive failed | 500 | never |
+| [`SESSION_RESOURCE_LIMIT`](#SESSION_RESOURCE_LIMIT) | Memory limit: a page was closed | 500 | never |
+| [`TEMPLATE_SITE_SIGNED_OUT`](#TEMPLATE_SITE_SIGNED_OUT) | Some template sites are signed out | 500 | never |
+| [`TEMPLATE_STATE_COPY`](#TEMPLATE_STATE_COPY) | Session started from a copy of a template's sign-ins | 500 | never |
+| [`SITE_GUARD_WARNED`](#SITE_GUARD_WARNED) | A guarded request went out | 500 | never |
+| [`SITE_PACED`](#SITE_PACED) | A write was paced | 500 | never |
+| [`SITE_WRITE_HELD`](#SITE_WRITE_HELD) | A write is waiting for approval | 500 | never |
 
 <a id="EXECUTABLE_PATH_OVERRIDE"></a>
 ### `EXECUTABLE_PATH_OVERRIDE`
@@ -2652,7 +3607,7 @@ Hint: Session warning: logged and broadcast on session:<id>, never thrown.
 
 Cause: The CDP identity override could not be applied; the session runs with reduced stealth.
 
-Resolution: Check the driver (Patchright/Playwright) version compatibility.
+Resolution: Check the driver (Patchright) version compatibility.
 
 Details:
 
@@ -2818,6 +3773,32 @@ Details:
 | `message` | `string` | yes | — |
 | `details` | `object` | no | additional keys allowed |
 
+<a id="SESSION_PAGE_LIMIT"></a>
+### `SESSION_PAGE_LIMIT`
+
+| Property | Value |
+|---|---|
+| Title | Page limit: a site-opened page was closed |
+| HTTP status | 500 |
+| Category | `warning` |
+| Retryable | `never` (do not retry; the request cannot succeed as sent) |
+
+Message: `{message}`
+
+Hint: Session warning: logged and broadcast on session:<id>, never thrown.
+
+Cause: A site in a template session opened more pages than the session's page cap (spec 13 §6.3); the page over the cap was closed so the shared browser's other sessions keep theirs.
+
+Resolution: Close pages the session no longer needs; raise templateMaxPagesPerHost or lower the template cap if sessions need more pages.
+
+Details:
+
+| Field | Type | Required | Constraints |
+|---|---|---|---|
+| `session_id` | `string` | yes | — |
+| `message` | `string` | yes | — |
+| `details` | `object` | no | additional keys allowed |
+
 <a id="SCREENSHOT_ARCHIVE_FAILED"></a>
 ### `SCREENSHOT_ARCHIVE_FAILED`
 
@@ -2835,6 +3816,162 @@ Hint: Session warning: logged and broadcast on session:<id>, never thrown.
 Cause: A tool screenshot could not be written to the session directory.
 
 Resolution: Check disk space and permissions.
+
+Details:
+
+| Field | Type | Required | Constraints |
+|---|---|---|---|
+| `session_id` | `string` | yes | — |
+| `message` | `string` | yes | — |
+| `details` | `object` | no | additional keys allowed |
+
+<a id="SESSION_RESOURCE_LIMIT"></a>
+### `SESSION_RESOURCE_LIMIT`
+
+| Property | Value |
+|---|---|
+| Title | Memory limit: a page was closed |
+| HTTP status | 500 |
+| Category | `warning` |
+| Retryable | `never` (do not retry; the request cannot succeed as sent) |
+
+Message: `{message}`
+
+Hint: Session warning: logged and broadcast on session:<id>, never thrown.
+
+Cause: A template's browser used more memory than `templateRecycleRss` (spec 13 §3.2): the largest page of the session using the most JavaScript memory was closed. When the browser is still above the limit five minutes later it is drained and restarted.
+
+Resolution: Close pages the session no longer needs; raise templateRecycleRss on a machine with more memory.
+
+Details:
+
+| Field | Type | Required | Constraints |
+|---|---|---|---|
+| `session_id` | `string` | yes | — |
+| `message` | `string` | yes | — |
+| `details` | `object` | no | additional keys allowed |
+
+<a id="TEMPLATE_SITE_SIGNED_OUT"></a>
+### `TEMPLATE_SITE_SIGNED_OUT`
+
+| Property | Value |
+|---|---|
+| Title | Some template sites are signed out |
+| HTTP status | 500 |
+| Category | `warning` |
+| Retryable | `never` (do not retry; the request cannot succeed as sent) |
+
+Message: `{message}`
+
+Hint: Session warning: logged and broadcast on session:<id>, never thrown.
+
+Cause: The pre-launch check (spec 13 §8.2) found at least one enabled site of the template signed out or held by a security check while others were signed in, so the session started; its `template.sites` list each site’s status. The message names the sites.
+
+Resolution: Re-login the sites on the template page; the session sees the sign-in once it is restored.
+
+Details:
+
+| Field | Type | Required | Constraints |
+|---|---|---|---|
+| `session_id` | `string` | yes | — |
+| `message` | `string` | yes | — |
+| `details` | `object` | no | additional keys allowed |
+
+<a id="TEMPLATE_STATE_COPY"></a>
+### `TEMPLATE_STATE_COPY`
+
+| Property | Value |
+|---|---|
+| Title | Session started from a copy of a template's sign-ins |
+| HTTP status | 500 |
+| Category | `warning` |
+| Retryable | `never` (do not retry; the request cannot succeed as sent) |
+
+Message: `{message}`
+
+Hint: Session warning: logged and broadcast on session:<id>, never thrown.
+
+Cause: The saved login restored into this session was exported from a session template (`source_template_id`, spec 13 §5.4). Using the copy at the same time as the template can make sites sign the template out (token rotation, concurrent-session limits).
+
+Resolution: Prefer launching from the template itself; delete the exported state when it is no longer needed.
+
+Details:
+
+| Field | Type | Required | Constraints |
+|---|---|---|---|
+| `session_id` | `string` | yes | — |
+| `message` | `string` | yes | — |
+| `details` | `object` | no | additional keys allowed |
+
+<a id="SITE_GUARD_WARNED"></a>
+### `SITE_GUARD_WARNED`
+
+| Property | Value |
+|---|---|
+| Title | A guarded request went out |
+| HTTP status | 500 |
+| Category | `warning` |
+| Retryable | `never` (do not retry; the request cannot succeed as sent) |
+
+Message: `{message}`
+
+Hint: Session warning: logged and broadcast on session:<id>, never thrown.
+
+Cause: A request matched a site pack guard whose action is `warn` (or a write under a `warn` write policy) and was let through (spec 13 §9.3). The guard hit is listed on the template's Activity tab and the Site packs guard-hit log.
+
+Resolution: Nothing to do unless the request should not have gone out: then set the site's write policy to `confirm` on the template's Sites tab.
+
+Details:
+
+| Field | Type | Required | Constraints |
+|---|---|---|---|
+| `session_id` | `string` | yes | — |
+| `message` | `string` | yes | — |
+| `details` | `object` | no | additional keys allowed |
+
+<a id="SITE_PACED"></a>
+### `SITE_PACED`
+
+| Property | Value |
+|---|---|
+| Title | A write was paced |
+| HTTP status | 500 |
+| Category | `warning` |
+| Retryable | `never` (do not retry; the request cannot succeed as sent) |
+
+Message: `{message}`
+
+Hint: Session warning: logged and broadcast on session:<id>, never thrown.
+
+Cause: A write matched a site pack write guard whose pacing budget (strategy `pace-writes`, spec 13 §9.4) was spent: it waited for the next token, or was aborted when that was more than 60 s away. The budget belongs to the template's account and is shared by its sessions; `ramp-up` lowers it for a new template.
+
+Resolution: Nothing to do: the budget refills over time. If writes are paced too often, spread the agents' work or lower their write rate.
+
+Details:
+
+| Field | Type | Required | Constraints |
+|---|---|---|---|
+| `session_id` | `string` | yes | — |
+| `message` | `string` | yes | — |
+| `details` | `object` | no | additional keys allowed |
+
+<a id="SITE_WRITE_HELD"></a>
+### `SITE_WRITE_HELD`
+
+| Property | Value |
+|---|---|
+| Title | A write is waiting for approval |
+| HTTP status | 500 |
+| Category | `warning` |
+| Retryable | `never` (do not retry; the request cannot succeed as sent) |
+
+Message: `{message}`
+
+Hint: Session warning: logged and broadcast on session:<id>, never thrown.
+
+Cause: A request matched a site pack guard or write policy that needs confirmation (spec 13 §9.3); it is held until an operator approves or denies the "Write approval" on the Attentions page, or until its deadline.
+
+Resolution: Approve or deny it on the Attentions page.
 
 Details:
 

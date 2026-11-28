@@ -54,7 +54,7 @@ export function closedReasonText(reason: string | null): string {
     case 'interrupted':
       return 'Interrupted when the daemon stopped unexpectedly';
     case 'launch_failed':
-      return 'The browser failed to launch';
+      return 'Did not start: the launch was refused or failed before the session opened';
     default:
       return 'Closed';
   }
@@ -95,7 +95,7 @@ export function closedReasonNote(reason: string | null): string | null {
     case 'interrupted':
       return 'daemon stopped unexpectedly';
     case 'launch_failed':
-      return 'launch failed';
+      return 'not started';
     default:
       return null;
   }

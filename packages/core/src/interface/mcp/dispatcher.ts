@@ -19,6 +19,7 @@ import type { ResolvedIdentity } from './identity.ts';
 import { exceedsInputElements, MAX_TOOL_INPUT_ELEMENTS } from './input-limit.ts';
 import { publishObservation, type TerminalOutcome } from './observe.ts';
 import type { ToolRegistry } from './registry.ts';
+import { SealedRedaction } from './sealed-redaction.ts';
 import type { ToolServices } from './services.ts';
 import {
   firstText,
@@ -30,8 +31,10 @@ import {
   shapeSuccess,
   toAppError,
 } from './shape.ts';
+import { siteGate } from './site-gate.ts';
 import { classifyToolOutcome } from './tool-outcome.ts';
 import { parentContextFromMeta } from './trace-meta.ts';
+import { WINDOW_RAISING_TOOLS } from './window-raising.ts';
 
 /** Span name of one tool call (spec 10 §6). */
 export const TOOL_SPAN = 'mcp.tool_call';
@@ -107,9 +110,11 @@ export class ToolDispatcher {
   private readonly tracer: Tracer;
   private readonly log: Logger;
   private readonly seqs = new Map<string, number>();
+  private readonly sealed: SealedRedaction;
 
   constructor(deps: ToolDispatcherDeps) {
     this.deps = deps;
+    this.sealed = new SealedRedaction(deps.services.clock);
     this.tracer = deps.tracer ?? trace.getTracer('browserhive');
     this.log = deps.logger.child({ module: 'mcp.dispatcher' });
   }
@@ -187,7 +192,10 @@ export class ToolDispatcher {
     const registry = this.deps.registry;
     const definition = registry.get(name);
     const log = this.deps.logger.child({ module: 'mcp.tools', tool: name, eventId: ids.eventId });
-    const holder: { session: Session | null } = { session: null };
+    const holder: { session: Session | null; recheck: (() => Promise<void>) | null } = {
+      session: null,
+      recheck: null,
+    };
     let facts: ToolFacts | undefined;
     let shaped: ShapedResult;
     let ok = true;
@@ -195,6 +203,21 @@ export class ToolDispatcher {
     let errorMessage: string | null = null;
     let resultSessionId: string | null = null;
     const noProgress = async (): Promise<void> => undefined;
+    // One read of the sealed values (cookie jar and the sites' storage) per call: a reading tool's
+    // whole-text pass (`paged`) and the final pass below share it (review of PR #105, F2).
+    let sealedRead: {
+      readonly session: Session;
+      readonly scrubber: Promise<((text: string) => string) | null>;
+    } | null = null;
+    const sealedScrubberOf = (
+      session: Session | null,
+    ): Promise<((text: string) => string) | null> => {
+      if (session === null) return this.sealed.scrubberFor(null);
+      if (sealedRead === null || sealedRead.session !== session) {
+        sealedRead = { session, scrubber: this.sealed.scrubberFor(session) };
+      }
+      return sealedRead.scrubber;
+    };
     const ctx: PolicyContext = {
       principal: call.principal,
       connectionId: call.connectionId,
@@ -213,6 +236,10 @@ export class ToolDispatcher {
       attachSession(resolved) {
         holder.session = resolved;
       },
+      get siteRecheck() {
+        return holder.recheck;
+      },
+      sealedScrubber: () => sealedScrubberOf(holder.session),
     };
     try {
       if (definition === undefined || !registry.isAvailable(name)) {
@@ -237,6 +264,15 @@ export class ToolDispatcher {
       const argRecord =
         typeof args === 'object' && args !== null ? Object.fromEntries(Object.entries(args)) : {};
       for (const policy of definition.policies) await policy.apply(ctx, argRecord);
+      const site = holder.session;
+      const gate = siteGate(services, {
+        tool: name,
+        args: argRecord,
+        session: site,
+        signal: call.signal,
+      });
+      await gate();
+      if (site !== null) holder.recheck = gate;
       const handlerCtx: ToolCallContext = ctx;
       // The registry pairs each name with its own definition; the parsed args came from that
       // definition's schema, so the widened handler receives exactly its contract's input.
@@ -244,7 +280,23 @@ export class ToolDispatcher {
         c: ToolCallContext,
         a: unknown,
       ) => Promise<ToolResult<unknown>>;
-      const result = await handler(handlerCtx, args);
+      // Headed windows kept minimized (D-77): a tool that can restore a window keeps it minimized.
+      const around = WINDOW_RAISING_TOOLS.has(name)
+        ? site?.view?.aroundAction?.bind(site.view)
+        : undefined;
+      const invoke = () =>
+        around !== undefined ? around(() => handler(handlerCtx, args)) : handler(handlerCtx, args);
+      // Before-action strategies of site packs wrap the handler (a turn is released when it
+      // settles); a call that waited for one passes the gate again before it acts.
+      const actions = services.siteActions;
+      const result =
+        actions !== undefined && site !== null
+          ? await actions.around(
+              { tool: name, args: argRecord, session: site, signal: call.signal },
+              invoke,
+              gate,
+            )
+          : await invoke();
       facts = result.facts;
       const value = result.kind === 'json' ? result.value : result.structured;
       // Only ids of sessions that exist are recorded (tool_calls.session_id references sessions).
@@ -275,7 +327,19 @@ export class ToolDispatcher {
     }
     const resolved = holder.session;
     const sessionId = resolved?.id ?? resultSessionId;
-    const scrub = (text: string): string => services.redaction.scrubText(sessionId, text);
+    // A sealed template session's results never carry a cookie value of its template (spec 13 §5.4).
+    // A result about the caller's sessions without one attached (`list_sessions`, `launch_session`)
+    // is scrubbed with the values of every sealed session the caller owns.
+    const sealedScrub =
+      resolved !== null
+        ? await sealedScrubberOf(resolved)
+        : await this.sealed.scrubberForAll(
+            services.sessions.listAll().filter((s) => s.request.owner === call.principal.subject),
+          );
+    const scrub = (text: string): string => {
+      const scrubbed = services.redaction.scrubText(sessionId, text);
+      return sealedScrub === null ? scrubbed : sealedScrub(scrubbed);
+    };
     shaped = redactShaped(shaped, scrub);
     if (errorMessage !== null) errorMessage = scrub(errorMessage);
     const tabArg = stringField(rawArgs, 'tab_id');

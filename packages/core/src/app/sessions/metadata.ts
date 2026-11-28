@@ -15,17 +15,21 @@ import { redactKeys } from '../../kernel/redact.ts';
 import type { AppliedIdentity } from '../../ports/browser-driver.ts';
 import type { JsonObject, SessionPatch, SessionRecord } from '../../ports/persistence/records.ts';
 
-/** `SessionMetadata` plus the extra `driver` key (`patchright`/`playwright`, D-13). */
+/** `SessionMetadata` plus the extra `driver` key (always `patchright` since D-65; D-13). */
 export type SessionMetadataWithDriver = SessionMetadata & {
   readonly driver: StealthDriverName | null;
 };
 
 /**
  * `page.url()` can throw "Target closed" once the connection dropped. Defensive: `null` instead,
- * since metadata is read from listings where one dead session must not poison the whole list.
+ * since metadata is read from listings where one dead session must not poison the whole list. A
+ * running session whose last tab closed has no current URL (`null`, workload test B2), not the URL
+ * of the tab it lost.
  */
 export function safeCurrentUrl(session: Session): string | null {
   if (session.dead) return null;
+  const running = session.state.kind === 'live' || session.state.kind === 'paused';
+  if (running && session.view !== null && session.tabs.size() === 0) return null;
   try {
     return session.tabs.activePage()?.url() ?? session.currentUrl;
   } catch {
@@ -91,6 +95,25 @@ export function toSessionMetadata(session: Session): SessionMetadataWithDriver {
     identity: toWireIdentity(session.identity),
     proxy_label: session.proxyLabel,
     driver: session.driver,
+    // The additive key of template sessions only (spec 13 §5.2); exclusive sessions do not carry it.
+    ...(session.template !== null && {
+      template: {
+        name: session.template.name,
+        sites: session.template.sites.map((s) => ({ site: s.site, status: s.status })),
+      },
+    }),
+  };
+}
+
+/** The `sessions` template columns of a virtual session; `null` for an exclusive one. */
+function templateColumns(session: Session): SessionRecord['template'] {
+  const template = session.template;
+  if (template === null) return null;
+  return {
+    templateId: template.templateId,
+    name: template.name,
+    version: template.version,
+    mode: template.mode,
   };
 }
 
@@ -143,7 +166,7 @@ export function launchDeclaredHarnessOf(client: SessionClientInfo | null): strin
  * else what its launch recorded (kept after teardown); absent when nothing was recorded.
  */
 function browserOf(session: Session): Pick<SessionSummary, 'browser'> {
-  const info = session.handle?.browserInfo ?? session.browserInfo;
+  const info = session.view?.host.browserInfo ?? session.browserInfo;
   return info === undefined || info === null
     ? {}
     : { browser: { version: info.version, sandboxed: info.sandboxed } };
@@ -203,6 +226,15 @@ export function toSessionSummary(session: Session, now: number): SessionSummary 
     harness: launchHarnessOf(request.client) ?? UNKNOWN_HARNESS,
     ...declaredOf(launchDeclaredHarnessOf(request.client)),
     client: toWireClient(request.client),
+    ...(session.template !== null && {
+      template: {
+        template_id: session.template.templateId,
+        name: session.template.name,
+        version: session.template.version,
+        mode: session.template.mode,
+      },
+      sealed: session.template.sealed,
+    }),
   };
 }
 
@@ -265,6 +297,9 @@ export function toSessionRecord(session: Session): SessionRecord {
     harness: launchHarnessOf(request.client),
     harnessDeclared: launchDeclaredHarnessOf(request.client),
     ...launchColumns(session),
+    // Exclusive sessions have none (spec 13 §3.7 `reserve`).
+    template: templateColumns(session),
+    sealed: session.template?.sealed ?? null,
   };
 }
 

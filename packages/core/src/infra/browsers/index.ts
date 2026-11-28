@@ -1,9 +1,11 @@
-/** @module infra/browsers — named exports of the Playwright/Patchright browser adapter and the stealth pipeline. */
+/** @module infra/browsers — named exports of the browser adapter (Patchright, D-65) and the stealth pipeline. */
 
 export {
   type BlockedUrlHit,
   type BlockedUrlObserver,
   type BlocklistRouteDeps,
+  blocklistHandler,
+  blocklistRouteFailed,
   installBlocklistRoute,
 } from './blocklist-route.ts';
 export {
@@ -21,6 +23,7 @@ export {
   playwrightChannelExecutable,
   playwrightExecutable,
 } from './browser-detection.ts';
+export { type BrowserHostInput, PlaywrightBrowserHost } from './browser-host.ts';
 export {
   isChannel,
   type LaunchKwargs,
@@ -33,7 +36,6 @@ export {
   browserNotInstalledFromLaunchError,
   type ChromiumResolverDeps,
   installCommandFor,
-  pinnedPlaywrightVersion,
 } from './chromium-resolver.ts';
 export {
   type ClassifyContext,
@@ -42,13 +44,7 @@ export {
   isActionabilityError,
   isTargetClosedError,
 } from './classify-error.ts';
-export {
-  DriverResolver,
-  type DriverResolverDeps,
-  loadPatchrightChromium,
-  type PatchrightLoader,
-  type ResolvedDriver,
-} from './driver-resolver.ts';
+export { DRIVER_NAME, driverChromium, driverVersion, suppressInjectRoute } from './driver.ts';
 export { type Evaluable, evaluateMainWorld } from './evaluate.ts';
 export {
   contextOptionsFor,
@@ -81,6 +77,19 @@ export {
   resolveIdentity,
 } from './identity-resolver.ts';
 export {
+  fixedOwner,
+  HANDLER_ORDER,
+  InterceptionChain,
+  type InterceptionChainDeps,
+  type InterceptionContext,
+  type InterceptionDisposer,
+  type InterceptionHandler,
+  type InterceptionHandlerId,
+  type InterceptionVerdict,
+  type OwnerResolver,
+  PASS,
+} from './interception-chain.ts';
+export {
   AUTOMATION_ARG,
   type BuildLaunchOptionsInput,
   type BuiltLaunchOptions,
@@ -97,6 +106,24 @@ export {
   type ScreenMetrics,
   type WindowMetrics,
 } from './native-getter.ts';
+export {
+  type AttributionDecision,
+  type AttributionRule,
+  PARKED,
+  PageAttribution,
+  type PageAttributionOptions,
+  type PageOwner,
+  sameOwner,
+  sessionOwner,
+  type TargetFacts,
+  TOMBSTONE_LIMIT,
+} from './page-attribution.ts';
+export {
+  ATTRIBUTION_HOLD_MS,
+  HostPageDispatcher,
+  type HostPageDispatcherOptions,
+  type TargetFactsReader,
+} from './page-dispatcher.ts';
 export {
   assertLaunchOptionsAllowed,
   BrowserContextOptionsSchema,
@@ -119,6 +146,7 @@ export {
   type PlaywrightBrowserDriverDeps,
 } from './playwright-browser-driver.ts';
 export { FORCED_PROXY_BYPASS, mergeBypass, PassThroughProxyResolver } from './proxy.ts';
+export { type RequestGuardHandlerDeps, requestGuardHandler } from './request-guard-route.ts';
 export {
   APPARMOR_DIR,
   APPARMOR_PROFILE_NAME,
@@ -156,7 +184,7 @@ export {
   type SandboxUnavailableFactory,
   type SandboxVerdict,
 } from './sandbox-policy.ts';
-export { PlaywrightSessionHandle, type SessionHandleInput } from './session-handle.ts';
+export { ExclusiveSessionView, type ExclusiveViewHost } from './session-view.ts';
 export {
   archFor,
   type CoherentIdentity,
@@ -170,6 +198,8 @@ export {
   type UserAgentOverride,
   uaChPlatformFor,
 } from './stealth-identity.ts';
+export { PlaywrightTemplateHost } from './template-host.ts';
+export { TemplateSessionView } from './template-view.ts';
 export {
   mergeTraceParts,
   PlaywrightTracingHandle,

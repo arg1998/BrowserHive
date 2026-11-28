@@ -1,27 +1,24 @@
 /** @module composition/phases/wire-observers — phase 5: recorder projection, notification producers, system status publisher, maintenance schedulers, lease sweeper, OTel metrics consumers. */
 
-import { createRequire } from 'node:module';
 import { listBackups } from '@browserhive/core/persistence';
 import { createProcessTreeReader, type Logger, serializeError } from '@browserhive/core/runtime';
-import { pinnedPlaywrightVersion, SystemStatusService } from '@browserhive/core/server';
-import { startBrowserMemorySampler } from '../adapters/browser-memory.ts';
+import {
+  driverVersion,
+  onPreflightRefusal,
+  preflightEnforcement,
+  SystemStatusService,
+  verifyPreflightDriver,
+} from '@browserhive/core/server';
+import { hostKey, startBrowserMemorySampler } from '../adapters/browser-memory.ts';
 import { wireMetrics } from '../adapters/metrics.ts';
+import { wirePreflightDegradation } from '../adapters/preflight-degradation.ts';
 import { createTimers } from '../adapters/timers.ts';
 import { type BootContext, part } from '../context.ts';
 import type { PhaseHandle } from '../unwind.ts';
 
-/** Version of the optional `patchright` package, or `null` when it cannot be resolved. */
+/** Version of the `patchright` package (the browser driver, D-65), or `null` when it cannot be read. */
 export function patchrightVersion(): string | null {
-  try {
-    const require = createRequire(import.meta.url);
-    const manifest: unknown = require('patchright/package.json');
-    if (typeof manifest === 'object' && manifest !== null && 'version' in manifest) {
-      return typeof manifest.version === 'string' ? manifest.version : null;
-    }
-  } catch {
-    // Optional dependency absent.
-  }
-  return null;
+  return driverVersion();
 }
 
 /**
@@ -37,11 +34,12 @@ function wireMetricsFor(ctx: BootContext, logger: Logger): () => void {
   const sampler = startBrowserMemorySampler({
     sessions: () =>
       domain.sessions.listAll().map((session) => {
-        const handle = session.handle;
+        // Keyed by host (spec 13 §3.13, §11.7): a template host's sessions share one key.
+        const host = session.view?.host;
         return {
-          id: session.id,
-          ...(handle?.browserPid !== undefined && {
-            browserPid: () => handle.browserPid?.() ?? Promise.resolve(null),
+          id: host === undefined ? session.id : hostKey(host),
+          ...(host?.browserPid !== undefined && {
+            browserPid: () => host.browserPid?.() ?? Promise.resolve(null),
           }),
         };
       }),
@@ -49,11 +47,13 @@ function wireMetricsFor(ctx: BootContext, logger: Logger): () => void {
     repeat: createTimers(report).every,
     onError: report,
   });
+  const supervisor = domain.templateParts.supervisor;
   const unwire = wireMetrics(telemetry.instruments, domain.bus, {
     queue: storage.queue,
     analytics: storage.analytics,
     realtime: () => ctx.listeners?.realtime,
     browserMemory: () => sampler.latest(),
+    ...(supervisor !== null && { templateHosts: () => supervisor.states().values() }),
   });
   return () => {
     unwire();
@@ -79,7 +79,8 @@ export async function wireObserversPhase(ctx: BootContext): Promise<PhaseHandle>
       runtime: {
         bun: Bun.version,
         sqlite: storage.sqliteVersion,
-        playwright: pinnedPlaywrightVersion(),
+        // Deprecated alias of `patchright` (D-65); the field is not nullable, hence 'unknown'.
+        playwright: patchrightVersion() ?? 'unknown',
         patchright: patchrightVersion(),
         chromium: domain.chromiumVersion,
       },
@@ -105,6 +106,10 @@ export async function wireObserversPhase(ctx: BootContext): Promise<PhaseHandle>
       stealth: {
         profile: config.stealth,
         driver: domain.driverName(),
+        // Read on every `/system` (the spread in SystemStatusService calls the getter).
+        get cors_preflights() {
+          return preflightEnforcement().state;
+        },
         fingerprint: config.fingerprint,
         humanize: config.humanize,
         captcha: config.captcha,
@@ -148,6 +153,11 @@ export async function wireObserversPhase(ctx: BootContext): Promise<PhaseHandle>
     .catch((err: unknown) => logger.warn('report cursors failed', { err: serializeError(err) }))
     .finally(() => domain.reports.start());
   status.start();
+  // Before any routed browser starts: an unverified driver is reported at boot (D-66).
+  const unwirePreflights = wirePreflightDegradation(domain.degradations, {
+    verify: verifyPreflightDriver,
+    onRefusal: onPreflightRefusal,
+  });
   domain.retention.start();
   domain.outbox.start();
   domain.backups.start();
@@ -162,6 +172,7 @@ export async function wireObserversPhase(ctx: BootContext): Promise<PhaseHandle>
 
   return {
     async stop() {
+      unwirePreflights();
       unwireMetrics();
       domain.sweeper.stop();
       domain.backups.stop();

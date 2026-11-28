@@ -12,9 +12,13 @@ import {
   pageRecord,
   screenshotRecord,
   sessionRecord,
+  TEMPLATE_ID,
+  templateRecord,
+  templateSiteRecord,
   toolCallRecord,
   vaultAccessRecord,
 } from '../helpers.ts';
+import { seedSitePacks } from './seed-site-packs.ts';
 
 /** Seeds a representative dataset (one row per table family) into `repos`. */
 export async function seedFixture(uow: SqliteUnitOfWork): Promise<void> {
@@ -108,6 +112,70 @@ export async function seedFixture(uow: SqliteUnitOfWork): Promise<void> {
         browserVersion: '154.0.8037.57',
       }),
     );
+    // Schema v9: a session template with two sites, and a virtual session launched from it.
+    await r.templates.insert(
+      // v11: the clipboard switch is on in the fixture, so an upgrade from v11 keeps a `1`.
+      templateRecord({ createdAt: at, updatedAt: at, lastUsedAt: at, denyClipboardWrites: true }),
+    );
+    await r.templateSites.upsert(templateSiteRecord({ siteId: 'site-a.test', addedAt: at }));
+    await r.templateSites.upsert(
+      templateSiteRecord({
+        siteId: 'site-b.test',
+        writePolicy: 'confirm',
+        learnedCookieNames: ['sid'],
+        health: {
+          state: 'signed_in',
+          reason: 'cookies_present',
+          checkedAt: at,
+          changedAt: at,
+          consecutiveInconclusive: 0,
+        },
+        addedAt: at + 1,
+      }),
+    );
+    // v12: a `launch-spacing` turn survives the upgrade (D53).
+    await r.strategyState.put({
+      templateId: TEMPLATE_ID,
+      strategy: 'launch-spacing',
+      packId: '',
+      scopeKey: '',
+      stateJson: JSON.stringify({ next_at: at + 10_000 }),
+      updatedAt: at,
+    });
+    await r.templateProbes.insert({
+      seq: 0,
+      templateId: TEMPLATE_ID,
+      siteId: 'site-b.test',
+      outcome: 'signed_in',
+      reason: 'learned_cookies',
+      trigger: 'schedule',
+      finalUrl: null,
+      durationMs: 3,
+      at,
+    });
+    // Schema v13: one refused agent (deferred D60).
+    await r.templateRefusals.record(
+      {
+        templateId: TEMPLATE_ID,
+        principal: 'p-refused',
+        harness: 'other',
+        harnessDeclared: 'Nightly Scraper',
+        kind: 'launch',
+        reason: 'harness_not_allowed',
+        count: 3,
+        firstAt: at,
+        lastAt: at + 1_000,
+      },
+      100,
+    );
+    await r.sessions.insert(
+      sessionRecord({
+        sessionId: 'jobs-t1t2t3t4',
+        slug: 'jobs',
+        template: { templateId: TEMPLATE_ID, name: 'job-hunt', version: null, mode: 'live' },
+        sealed: true,
+      }),
+    );
     await r.sessions.insert(
       sessionRecord({
         sessionId: 'old-11111111',
@@ -160,6 +228,8 @@ export async function seedFixture(uow: SqliteUnitOfWork): Promise<void> {
       createdAt: at + 3_000,
       deadlineAt: at + 300_000,
     });
+    // Schema v10: a security intercept, one pack's state, one candidate and one guard hit.
+    await seedSitePacks(r, at);
     await r.operatorActions.append({
       eventId: 'e-op-1',
       principalId: 'local',

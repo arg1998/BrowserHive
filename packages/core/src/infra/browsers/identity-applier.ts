@@ -1,6 +1,6 @@
 /** @module infra/browsers/identity-applier — applies the CDP `Emulation.setUserAgentOverride` per page (WeakMap-tracked, replayed on `context.on('page')`, detached on close). */
 
-import type { BrowserContext, CDPSession, Page } from 'playwright';
+import type { BrowserContext, CDPSession, Page } from 'patchright';
 import { z } from 'zod';
 import { serializeError } from '../../kernel/errors/serialize-error.ts';
 import type { AppliedDisplay, AppliedIdentity, GeoSeed } from '../../ports/browser-driver.ts';
@@ -88,29 +88,41 @@ export class IdentityApplier {
   private readonly context: BrowserContext;
   private readonly host: HostFacts;
   private readonly logger: Logger;
+  private readonly openProbePage: () => Promise<Page>;
   private readonly pages = new WeakMap<Page, PageState>();
   /** Pages with a live CDP session, so `dispose()` can detach them (a WeakMap is not iterable). */
   private readonly live = new Set<Page>();
   private override: CoherentIdentity['override'] | undefined;
   private disposed = false;
 
+  /**
+   * @param context The host's context; its `page` subscription stays host-level (spec 13 §3.1).
+   * @param deps `openProbePage` opens the Edge UA-CH probe page; it defaults to `context.newPage()`
+   *   (an exclusive host), and a template host passes one that creates a parked host claim.
+   */
   constructor(
     context: BrowserContext,
-    deps: { readonly host: HostFacts; readonly logger: Logger },
+    deps: {
+      readonly host: HostFacts;
+      readonly logger: Logger;
+      readonly openProbePage?: () => Promise<Page>;
+    },
   ) {
     this.context = context;
     this.host = deps.host;
     this.logger = deps.logger.child({ module: 'browsers.identity' });
+    this.openProbePage = deps.openProbePage ?? (() => this.context.newPage());
   }
 
   /**
    * Derive the identity from the real browser (`Browser.getVersion` over CDP) and apply it to
    * `page` **before first navigation**; then hook `context.on('page')` so every later page is
-   * covered. Throws when the first application fails so the launcher can record `STEALTH_INIT_FAILED`.
+   * covered. `page` is `null` for a browser with no page yet (a template host starts with no
+   * window, D-78): the version is read on a browser-level session and only later pages get it.
+   * Throws when the first application fails so the launcher can record `STEALTH_INIT_FAILED`.
    */
-  async apply(page: Page, input: ApplyIdentityInput): Promise<AppliedIdentity> {
-    const cdp = await this.context.newCDPSession(page);
-    const version = BrowserVersion.parse(await cdp.send('Browser.getVersion'));
+  async apply(page: Page | null, input: ApplyIdentityInput): Promise<AppliedIdentity> {
+    const version = BrowserVersion.parse(await this.browserVersion(page));
     const product = version.product ?? '';
     const userAgent = version.userAgent ?? '';
     // Edge only: its `Chromium` brand version is not in `Browser.getVersion`, so read Edge's own
@@ -130,8 +142,11 @@ export class IdentityApplier {
       native,
     });
     this.override = derived.override;
-    await cdp.send('Emulation.setUserAgentOverride', cdpParamsFor(derived.override));
-    this.track(page, { cdp, ready: Promise.resolve() });
+    if (page !== null) {
+      const cdp = await this.context.newCDPSession(page);
+      await cdp.send('Emulation.setUserAgentOverride', cdpParamsFor(derived.override));
+      this.track(page, { cdp, ready: Promise.resolve() });
+    }
 
     // Cover every page opened from here on — agent tabs and site-opened popups alike.
     this.context.on('page', (opened) => {
@@ -163,6 +178,26 @@ export class IdentityApplier {
     return state.ready;
   }
 
+  /** `Browser.getVersion` on the page's session, or on a short browser-level session. */
+  private async browserVersion(page: Page | null): Promise<unknown> {
+    if (page !== null) {
+      const cdp = await this.context.newCDPSession(page);
+      try {
+        return await cdp.send('Browser.getVersion');
+      } finally {
+        await cdp.detach().catch(() => undefined);
+      }
+    }
+    const browser = this.context.browser();
+    if (browser === null) throw new Error('no browser to read the version from');
+    const cdp = await browser.newBrowserCDPSession();
+    try {
+      return await cdp.send('Browser.getVersion');
+    } finally {
+      await cdp.detach().catch(() => undefined);
+    }
+  }
+
   /** Detach every live CDP session (harmless if the context is already tearing down). */
   async dispose(): Promise<void> {
     this.disposed = true;
@@ -180,7 +215,7 @@ export class IdentityApplier {
   private async readNativeUaCh(): Promise<NativeUaCh | null> {
     let probe: Page | undefined;
     try {
-      probe = await this.context.newPage();
+      probe = await this.openProbePage();
       await probe.route(NATIVE_UA_CH_URL, (route) =>
         route.fulfill({ status: 200, contentType: 'text/html', body: '<!doctype html>' }),
       );

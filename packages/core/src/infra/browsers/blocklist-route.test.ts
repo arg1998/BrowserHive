@@ -1,7 +1,7 @@
 /** @module infra/browsers/blocklist-route.test — document-only blocking, hot reload, fail-closed handler, install failure warning. */
 
 import { describe, expect, it } from 'bun:test';
-import type { BrowserContext, Route } from 'playwright';
+import type { BrowserContext, Route } from 'patchright';
 import { FakeClock } from '../../../test/helpers/fake-clock.ts';
 import { Blocklist, parseBlocklist } from '../../domain/policies/blocklist.ts';
 import { createCollectingLogger } from '../logging/collecting-logger.ts';
@@ -28,6 +28,8 @@ function fakeRoute(url: string, resourceType: string | (() => string)) {
   const route: unknown = {
     request: () => ({
       url: () => url,
+      method: () => 'GET',
+      headers: () => ({}),
       resourceType: typeof resourceType === 'function' ? resourceType : () => resourceType,
     }),
     fallback: async () => {
@@ -120,5 +122,39 @@ describe('installBlocklistRoute', () => {
     const warning = await installBlocklistRoute(context, deps(new Blocklist(rules('x'))));
     expect(warning?.code).toBe('BLOCKLIST_ROUTE_FAILED');
     expect(warning?.message).toContain('navigation tools are still checked');
+  });
+});
+
+describe('installBlocklistRoute on the interception chain (spec 13 T0b)', () => {
+  const deps = (blocklist: Blocklist, hits: BlockedUrlHit[]) => ({
+    blocklist,
+    observer: { blocked: (hit: BlockedUrlHit) => void hits.push(hit) },
+    sessionId: 'sess-1',
+    clock: new FakeClock(1_000),
+    logger: createCollectingLogger(),
+  });
+
+  it('installs exactly one route', async () => {
+    let routes = 0;
+    const context: unknown = {
+      route: async () => {
+        routes += 1;
+      },
+    };
+    await installBlocklistRoute(context as BrowserContext, deps(new Blocklist(), []));
+    expect(routes).toBe(1);
+  });
+
+  it('never reads the method: a POST document load is blocked, a POST fetch passes', async () => {
+    const hits: BlockedUrlHit[] = [];
+    const { context, handler } = fakeContext();
+    await installBlocklistRoute(context, deps(new Blocklist(rules('site.test/logout')), hits));
+    const form = fakeRoute('https://site.test/logout', 'document');
+    const xhr = fakeRoute('https://site.test/logout', 'fetch');
+    await handler()?.(form.route);
+    await handler()?.(xhr.route);
+    expect(form.outcome).toEqual(['abort:blockedbyclient']);
+    expect(xhr.outcome).toEqual(['fallback']);
+    expect(hits.map((h) => h.url)).toEqual(['https://site.test/logout']);
   });
 });

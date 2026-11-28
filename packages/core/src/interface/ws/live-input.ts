@@ -1,7 +1,8 @@
-/** @module interface/ws/live-input — LiveInput → CDP `Input.dispatch*Event` parameters (defaults for omitted fields). */
+/** @module interface/ws/live-input — LiveInput → CDP `Input.dispatch*Event` parameters (defaults for omitted fields; Enter's `\r` text; macOS editing commands on a macOS browser host). */
 
 import type { KeyInput, MouseInput, TouchInput } from '@browserhive/contracts/ws';
 import type { z } from 'zod';
+import { macEditingCommands } from './mac-editing-commands.ts';
 
 /** `Input.dispatchMouseEvent` params. */
 export interface MouseEventParams {
@@ -22,8 +23,21 @@ export interface KeyEventParams {
   readonly code?: string;
   readonly text?: string;
   readonly windowsVirtualKeyCode?: number;
+  /** macOS editing commands (NSResponder selectors without the colon), on a macOS host only. */
+  readonly commands?: string[];
   readonly modifiers: number;
 }
+
+/** Where the browser runs: it is launched on the daemon's machine, so the daemon's platform. */
+export interface KeyHost {
+  readonly mac: boolean;
+}
+
+/** The daemon's host. */
+export const DAEMON_KEY_HOST: KeyHost = { mac: process.platform === 'darwin' };
+
+/** Ctrl, Meta or Alt held (CDP bits 2, 4, 1): a shortcut, not text. */
+const SHORTCUT_MODIFIERS = 1 | 2 | 4;
 
 /** `Input.dispatchTouchEvent` params. */
 export interface TouchEventParams {
@@ -54,17 +68,36 @@ export function mouseParams(input: z.output<typeof MouseInput>): MouseEventParam
   };
 }
 
-/** Keyboard. */
-export function keyParams(input: z.output<typeof KeyInput>): KeyEventParams {
+/**
+ * Keyboard. A keyDown of Enter without text gets `\r` (as Playwright's keyboard sends it), because
+ * Chromium submits a form and breaks a line on the key's character, not on the key. On a macOS host a
+ * keyDown also carries the editing commands for its `code` and modifiers: there Chromium edits text
+ * (Backspace, arrows, Cmd+A …) only through those commands.
+ */
+export function keyParams(
+  input: z.output<typeof KeyInput>,
+  host: KeyHost = DAEMON_KEY_HOST,
+): KeyEventParams {
+  const modifiers = input.modifiers ?? 0;
+  const down = input.action === 'keyDown' || input.action === 'rawKeyDown';
+  const enterText =
+    input.action === 'keyDown' &&
+    input.text === undefined &&
+    input.key === 'Enter' &&
+    (modifiers & SHORTCUT_MODIFIERS) === 0;
+  const text = enterText ? '\r' : input.text;
+  const commands =
+    host.mac && down && input.code !== undefined ? macEditingCommands(input.code, modifiers) : [];
   return {
     type: input.action,
     ...(input.key !== undefined && { key: input.key }),
     ...(input.code !== undefined && { code: input.code }),
-    ...(input.text !== undefined && { text: input.text }),
+    ...(text !== undefined && { text }),
     ...(input.windowsVirtualKeyCode !== undefined && {
       windowsVirtualKeyCode: input.windowsVirtualKeyCode,
     }),
-    modifiers: input.modifiers ?? 0,
+    ...(commands.length > 0 && { commands }),
+    modifiers,
   };
 }
 

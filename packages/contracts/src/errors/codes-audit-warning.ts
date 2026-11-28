@@ -153,7 +153,7 @@ export const WARNING_ERRORS = {
     'STEALTH_INIT_FAILED',
     'Stealth init failed',
     'The CDP identity override could not be applied; the session runs with reduced stealth.',
-    'Check the driver (Patchright/Playwright) version compatibility.',
+    'Check the driver (Patchright) version compatibility.',
   ),
   BLOCKLIST_ROUTE_FAILED: warning(
     'BLOCKLIST_ROUTE_FAILED',
@@ -191,10 +191,52 @@ export const WARNING_ERRORS = {
     'A CDP session was still attached when its page closed and had to be pruned late.',
     'No action; report if it repeats.',
   ),
+  SESSION_PAGE_LIMIT: warning(
+    'SESSION_PAGE_LIMIT',
+    'Page limit: a site-opened page was closed',
+    "A site in a template session opened more pages than the session's page cap (spec 13 §6.3); the page over the cap was closed so the shared browser's other sessions keep theirs.",
+    'Close pages the session no longer needs; raise templateMaxPagesPerHost or lower the template cap if sessions need more pages.',
+  ),
   SCREENSHOT_ARCHIVE_FAILED: warning(
     'SCREENSHOT_ARCHIVE_FAILED',
     'Screenshot archive failed',
     'A tool screenshot could not be written to the session directory.',
     'Check disk space and permissions.',
+  ),
+  SESSION_RESOURCE_LIMIT: warning(
+    'SESSION_RESOURCE_LIMIT',
+    'Memory limit: a page was closed',
+    "A template's browser used more memory than `templateRecycleRss` (spec 13 §3.2): the largest page of the session using the most JavaScript memory was closed. When the browser is still above the limit five minutes later it is drained and restarted.",
+    'Close pages the session no longer needs; raise templateRecycleRss on a machine with more memory.',
+  ),
+  TEMPLATE_SITE_SIGNED_OUT: warning(
+    'TEMPLATE_SITE_SIGNED_OUT',
+    'Some template sites are signed out',
+    'The pre-launch check (spec 13 §8.2) found at least one enabled site of the template signed out or held by a security check while others were signed in, so the session started; its `template.sites` list each site’s status. The message names the sites.',
+    'Re-login the sites on the template page; the session sees the sign-in once it is restored.',
+  ),
+  TEMPLATE_STATE_COPY: warning(
+    'TEMPLATE_STATE_COPY',
+    "Session started from a copy of a template's sign-ins",
+    'The saved login restored into this session was exported from a session template (`source_template_id`, spec 13 §5.4). Using the copy at the same time as the template can make sites sign the template out (token rotation, concurrent-session limits).',
+    'Prefer launching from the template itself; delete the exported state when it is no longer needed.',
+  ),
+  SITE_GUARD_WARNED: warning(
+    'SITE_GUARD_WARNED',
+    'A guarded request went out',
+    "A request matched a site pack guard whose action is `warn` (or a write under a `warn` write policy) and was let through (spec 13 §9.3). The guard hit is listed on the template's Activity tab and the Site packs guard-hit log.",
+    "Nothing to do unless the request should not have gone out: then set the site's write policy to `confirm` on the template's Sites tab.",
+  ),
+  SITE_PACED: warning(
+    'SITE_PACED',
+    'A write was paced',
+    "A write matched a site pack write guard whose pacing budget (strategy `pace-writes`, spec 13 §9.4) was spent: it waited for the next token, or was aborted when that was more than 60 s away. The budget belongs to the template's account and is shared by its sessions; `ramp-up` lowers it for a new template.",
+    "Nothing to do: the budget refills over time. If writes are paced too often, spread the agents' work or lower their write rate.",
+  ),
+  SITE_WRITE_HELD: warning(
+    'SITE_WRITE_HELD',
+    'A write is waiting for approval',
+    'A request matched a site pack guard or write policy that needs confirmation (spec 13 §9.3); it is held until an operator approves or denies the "Write approval" on the Attentions page, or until its deadline.',
+    'Approve or deny it on the Attentions page.',
   ),
 } as const;

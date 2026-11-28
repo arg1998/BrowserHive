@@ -136,6 +136,42 @@ export const keys = {
     deliveries: (params?: KeyParams) => ['channels', 'deliveries', stableParams(params)] as const,
     delivery: (seq: number) => ['channels', 'delivery', seq] as const,
   },
+  templates: {
+    all: ['templates'] as const,
+    lists: () => ['templates', 'list'] as const,
+    list: (params?: KeyParams) => ['templates', 'list', stableParams(params)] as const,
+    /** The sidebar badge and the `/system` browsers card (every template, unfiltered). */
+    overview: () => ['templates', 'overview'] as const,
+    details: () => ['templates', 'detail'] as const,
+    detail: (id: string) => ['templates', 'detail', id] as const,
+    versions: (id: string, params?: KeyParams) =>
+      ['templates', 'versions', id, stableParams(params)] as const,
+    operation: (operationId: string) => ['templates', 'operation', operationId] as const,
+    access: (id: string, params?: KeyParams) =>
+      ['templates', 'access', id, stableParams(params)] as const,
+    /** The probe history of one template (`GET /templates/{id}/probes`, spec 13 §8). */
+    probes: (id: string, params?: KeyParams) =>
+      ['templates', 'probes', id, stableParams(params)] as const,
+    /** Every probe query of one template (invalidation prefix). */
+    probesOf: (id: string) => ['templates', 'probes', id] as const,
+    /** The agents one template's access rules refused (`GET /templates/{id}/refusals`, D60). */
+    refusals: (id: string) => ['templates', 'refusals', id] as const,
+    /** The **Check now** mutation of one template (a mutation key: every button shares its pending state). */
+    probeRun: (id: string) => ['templates', 'probe-run', id] as const,
+  },
+  sitePacks: {
+    all: ['site-packs'] as const,
+    lists: () => ['site-packs', 'list'] as const,
+    list: (params?: KeyParams) => ['site-packs', 'list', stableParams(params)] as const,
+    /** The sidebar badge and the wizard catalog (every pack, unfiltered). */
+    catalog: () => ['site-packs', 'list', 'catalog'] as const,
+    detail: (id: string) => ['site-packs', 'detail', id] as const,
+    diff: (id: string, to: string) => ['site-packs', 'diff', id, to] as const,
+    changes: (params?: KeyParams) => ['site-packs', 'changes', stableParams(params)] as const,
+    guardHits: (params?: KeyParams) => ['site-packs', 'guard-hits', stableParams(params)] as const,
+    /** The binary's strategy table (`GET /site-packs/strategies`; fixed per build). */
+    strategies: () => ['site-packs', 'strategies'] as const,
+  },
   publicUrl: () => ['system', 'public-url'] as const,
   preferences: () => ['preferences'] as const,
   search: (q: string) => ['search', q] as const,

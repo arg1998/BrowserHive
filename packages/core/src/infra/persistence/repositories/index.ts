@@ -37,6 +37,17 @@ import {
 import { SqlitePageRepository } from './pages.ts';
 import { SqliteScreenshotRepository } from './screenshots.ts';
 import { SqliteSessionRepository } from './sessions.ts';
+import {
+  SqliteSiteGuardHitRepository,
+  SqliteSitePackChangeRepository,
+  SqliteSitePackMetaRepository,
+  SqliteSitePackStateRepository,
+} from './site-packs.ts';
+import { SqliteStrategyStateRepository } from './strategy-state.ts';
+import { SqliteTemplateProbeRepository } from './template-probes.ts';
+import { SqliteTemplateRefusalRepository } from './template-refusals.ts';
+import { SqliteTemplateVersionRepository } from './template-versions.ts';
+import { SqliteTemplateRepository, SqliteTemplateSiteRepository } from './templates.ts';
 import { SqliteToolCallRepository } from './tool-calls.ts';
 import { SqliteVaultAuditRepository } from './vault-audit.ts';
 import { SqliteVaultBindingRepository, SqliteVaultGroupPolicyRepository } from './vault-policy.ts';
@@ -74,5 +85,15 @@ export function createRepositories(db: Kysely<DB>): Repositories {
     artifactOutbox: new SqliteArtifactOutboxRepository(db),
     mcpConnections: new SqliteMcpConnectionRepository(db),
     schemaMigrations: new SqliteSchemaMigrationRepository(db),
+    templates: new SqliteTemplateRepository(db),
+    templateSites: new SqliteTemplateSiteRepository(db),
+    templateVersions: new SqliteTemplateVersionRepository(db),
+    templateProbes: new SqliteTemplateProbeRepository(db),
+    templateRefusals: new SqliteTemplateRefusalRepository(db),
+    sitePackState: new SqliteSitePackStateRepository(db),
+    sitePackChanges: new SqliteSitePackChangeRepository(db),
+    siteGuardHits: new SqliteSiteGuardHitRepository(db),
+    sitePackMeta: new SqliteSitePackMetaRepository(db),
+    strategyState: new SqliteStrategyStateRepository(db),
   };
 }

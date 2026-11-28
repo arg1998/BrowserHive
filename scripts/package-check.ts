@@ -4,6 +4,7 @@ import { existsSync, mkdtempSync, readFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { installableAppProblems } from './installable-app-check.ts';
+import { bannedEntries } from './package-contents.ts';
 
 const root = join(import.meta.dir, '..');
 const pkgDir = join(root, 'packages/browserhive');
@@ -25,7 +26,13 @@ function step(name: string, r: { status: number; out: string }): void {
   console.log(`package-check: ${name} ok`);
 }
 
-for (const f of ['dist/bin.js', 'dist/index.js', 'dist/index.d.ts', 'dist/dashboard/index.html']) {
+for (const f of [
+  'dist/bin.js',
+  'dist/index.js',
+  'dist/index.d.ts',
+  'dist/dashboard/index.html',
+  'dist/site-packs/index.json',
+]) {
   if (!existsSync(join(pkgDir, f))) {
     console.error(`package-check: missing ${f}; run \`bun run build\` first`);
     process.exit(1);
@@ -45,17 +52,17 @@ try {
   step('pack', run('bun', ['pm', 'pack', '--destination', packDir], pkgDir));
   const tgz = run('bash', ['-lc', `ls ${packDir}/*.tgz`]).out.trim();
   const listing = run('tar', ['-tzf', tgz]).out;
-  for (const banned of ['package/src/', 'package/test/', '.map', '.tsbuildinfo']) {
-    if (listing.includes(banned)) {
-      console.error(`package-check: tarball contains ${banned}`);
-      process.exit(1);
-    }
+  const banned = bannedEntries(listing);
+  if (banned.length > 0) {
+    console.error(`package-check: tarball contains ${banned.join(', ')}`);
+    process.exit(1);
   }
   for (const required of [
     'package/dist/bin.js',
     'package/dist/index.js',
     'package/dist/index.d.ts',
     'package/dist/dashboard/index.html',
+    'package/dist/site-packs/index.json',
     'package/README.md',
     'package/LICENSE',
   ]) {

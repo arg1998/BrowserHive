@@ -3,7 +3,7 @@
 import { mkdir, mkdtemp, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import type { StealthDriver, StealthLevel } from '@browserhive/contracts/enums';
+import type { StealthLevel } from '@browserhive/contracts/enums';
 import type { ToolPackId } from '@browserhive/contracts/tools';
 import { Client } from '@modelcontextprotocol/sdk/client/index.js';
 import { InMemoryTransport } from '@modelcontextprotocol/sdk/inMemory.js';
@@ -33,12 +33,14 @@ import { createRedactor, SecretRegistry } from '../../src/kernel/redact.ts';
 import { removeTree } from '../../src/kernel/remove.ts';
 import type { BrowserDriver } from '../../src/ports/browser-driver.ts';
 import type { PageActions } from '../../src/ports/page-actions.ts';
+import type { TemplateRuntime } from '../../src/ports/template-runtime.ts';
 import { FakeBrowserDriver } from './fake-browser-driver.ts';
 import { FakeClock } from './fake-clock.ts';
 import { FakeIdGenerator } from './fake-id-generator.ts';
 import { FakeVaultBackend } from './fake-vault-backend.ts';
 import { createVaultRepos } from './in-memory-vault-repos.ts';
 import { RecordingEventBus } from './recording-event-bus.ts';
+import { createTemplateKit, type TemplateKit } from './template-kit.ts';
 import { type CollectingLogger, createCollectingLogger } from './test-logger.ts';
 import { extendHandle, type ToolFakeScript, toolFakeScript } from './tool-fakes.ts';
 
@@ -58,8 +60,6 @@ export interface ToolHarnessOptions {
   readonly maxSessions?: number;
   /** Server `stealth` level (default `off`). */
   readonly stealth?: StealthLevel;
-  /** Driver a `stealth: true` session launches with (default `playwright`, the stock driver). */
-  readonly stealthDriver?: StealthDriver;
   /** Real driver for integration suites (default: `FakeBrowserDriver`). */
   readonly driver?: BrowserDriver;
   readonly pageActions?: PageActions;
@@ -71,6 +71,32 @@ export interface ToolHarnessOptions {
   readonly ids?: FakeIdGenerator | ToolServices['ids'];
   /** When set, every connection resolves its identity (spec 02 §1.4) as a stdio process with this environment. */
   readonly identityEnv?: Readonly<Record<string, string>>;
+  /** Agents' pause while the operator signs in (D-60); absent by default. */
+  readonly templatePause?: ToolServices['templatePause'];
+  /** `templates` (default `true`); `false` also disables the `templates` pack, as composition does. */
+  readonly templates?: boolean;
+  /**
+   * The template runtime (default: a {@link FakeTemplateRuntime} without hosts), or a factory over
+   * the harness's own session service (a real host supervisor in the integration suites).
+   */
+  readonly templateRuntime?:
+    | TemplateRuntime
+    | ((sessions: SessionService, dataDir: string) => TemplateRuntime);
+  /** BrowserHive's own origins (template sessions' `#browserhive` refusal, spec 13 §3.8). */
+  readonly selfOrigins?: readonly string[];
+  /** Site pack enforcement on the tool path (spec 13 §9.3, §9.5), over the harness's services. */
+  readonly siteGuards?: (parts: {
+    readonly sessions: SessionService;
+    readonly templates: TemplateKit;
+    readonly broker: OperatorRequestBroker;
+  }) => NonNullable<ToolServices['siteGuards']>;
+  /** The security intercepts holding template sessions (spec 13 §9.3); absent by default. */
+  readonly siteHolds?: ToolServices['siteHolds'];
+  /** Before-action strategies (spec 13 §9.4), over the harness's services; absent by default. */
+  readonly siteActions?: (parts: {
+    readonly sessions: SessionService;
+    readonly templates: TemplateKit;
+  }) => NonNullable<ToolServices['siteActions']>;
 }
 
 /** A connected in-process MCP client over the real server + dispatcher. */
@@ -86,6 +112,8 @@ export interface ToolHarness {
   readonly secrets: SecretRegistry;
   readonly vaultBackend: FakeVaultBackend | null;
   readonly attentionBroker: OperatorRequestBroker;
+  /** The template service, its in-memory repositories and runtime. */
+  readonly templates: TemplateKit;
   readonly client: Client;
   /** A second client authenticated as `principal`. */
   connect(principal: RequestPrincipal): Promise<Client>;
@@ -140,7 +168,6 @@ export async function createToolHarness(options: ToolHarnessOptions = {}): Promi
       persistence: 'memory',
       maxSessions: options.maxSessions ?? 8,
       stealth: options.stealth ?? 'off',
-      stealthDriver: options.stealthDriver ?? 'playwright',
       fingerprint: false,
       humanize: false,
       trace: options.trace ?? false,
@@ -211,11 +238,25 @@ export async function createToolHarness(options: ToolHarnessOptions = {}): Promi
     vault: { enabled: vaultBackend !== null, backend: vaultBackend === null ? null : 'bitwarden' },
     dataDir,
     persistenceMode: 'memory',
+    templates: options.templates ?? true,
+    ...(options.selfOrigins !== undefined && { selfOrigins: options.selfOrigins }),
     launchDefaults: {
       channel: options.defaultChannel ?? 'chromium',
       headless: options.defaultHeadless ?? true,
     },
   };
+  const templates = createTemplateKit({
+    clock,
+    ids,
+    logger,
+    ...(options.templateRuntime !== undefined && {
+      runtime:
+        typeof options.templateRuntime === 'function'
+          ? options.templateRuntime(sessions, dataDir)
+          : options.templateRuntime,
+    }),
+    config: { enabled: options.templates ?? true },
+  });
   const services: ToolServices = {
     sessions,
     attention:
@@ -230,6 +271,15 @@ export async function createToolHarness(options: ToolHarnessOptions = {}): Promi
     vault,
     authStates,
     blocklist,
+    templates: templates.service,
+    ...(options.templatePause !== undefined && { templatePause: options.templatePause }),
+    ...(options.siteGuards !== undefined && {
+      siteGuards: options.siteGuards({ sessions, templates, broker: attentionBroker }),
+    }),
+    ...(options.siteHolds !== undefined && { siteHolds: options.siteHolds }),
+    ...(options.siteActions !== undefined && {
+      siteActions: options.siteActions({ sessions, templates }),
+    }),
     pageActions: options.pageActions ?? createPlaywrightPageActions(),
     fs: createNodeToolFs(),
     redaction: {
@@ -242,9 +292,11 @@ export async function createToolHarness(options: ToolHarnessOptions = {}): Promi
     ids,
     runtime,
   };
-  const registry = createToolRegistry(runtime, {
-    ...(options.disabledPacks !== undefined && { disabledPacks: options.disabledPacks }),
-  });
+  const disabledPacks: ToolPackId[] = [
+    ...(options.disabledPacks ?? []),
+    ...(options.templates === false ? (['templates'] as const) : []),
+  ];
+  const registry = createToolRegistry(runtime, { disabledPacks });
   const dispatcher = new ToolDispatcher({
     services,
     registry,
@@ -322,6 +374,7 @@ export async function createToolHarness(options: ToolHarnessOptions = {}): Promi
     secrets,
     vaultBackend,
     attentionBroker,
+    templates,
     client,
     connect,
     call,

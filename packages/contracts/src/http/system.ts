@@ -5,6 +5,7 @@ import {
   AuthMode,
   Channel,
   DegradationSeverity,
+  HeadedWindows,
   ProvenanceSource,
   SandboxMode,
   Transport,
@@ -50,9 +51,14 @@ export const MigrationRow = z.object({
 /** One applied schema migration. */
 export type MigrationRow = z.infer<typeof MigrationRow>;
 
-/** Session capacity; `max` is `null` when unbounded. */
+/**
+ * Session capacity; `max` is `null` when unbounded. `live` counts sessions (a template's virtual
+ * sessions included); `browsers` counts what `max` bounds: exclusive sessions plus template
+ * browsers (spec 13 §6.3, D-56).
+ */
 export const SystemCapacity = z.object({
   live: Count,
+  browsers: Count,
   max: Count.nullable(),
   max_source: z.enum(['config', 'derived']),
 });
@@ -90,8 +96,19 @@ export type StorageStatus = z.infer<typeof StorageStatus>;
 export const RuntimeVersions = z.object({
   bun: z.string(),
   sqlite: z.string(),
-  playwright: z.string(),
+  /**
+   * Deprecated alias of `patchright` (D-65), kept for `/api/v1` clients: the same version string
+   * (Patchright's major.minor tracks Playwright's; its patch number is its own), or `'unknown'`
+   * when `patchright` is `null`, because this field is not nullable.
+   */
+  playwright: z.string().meta({
+    deprecated: true,
+    description:
+      "Deprecated alias of `patchright`: the same version, or 'unknown' when `patchright` is null. Patchright's major.minor tracks Playwright's; its patch number is its own. Read `patchright`.",
+  }),
+  /** The browser driver's version (Patchright, the only driver, D-65); `null` when its package cannot be read. */
   patchright: z.string().nullable(),
+  /** The Chromium build `patchright-core` pins, when its executable is installed. */
   chromium: z.string().nullable(),
 });
 /** Runtime versions. */
@@ -118,6 +135,8 @@ export type SystemBrowserChannel = z.infer<typeof SystemBrowserChannel>;
 /** Browser choice and sandbox state (`GET /system`). */
 export const SystemBrowser = z.object({
   default_channel: Channel,
+  /** The `headedWindows` setting: how headed windows open, and new templates' Agent windows (D-77). */
+  headed_windows: HeadedWindows,
   /** The `sandbox` setting. */
   sandbox_mode: SandboxMode,
   /** Chrome refuses the sandbox as root; under `auto` it is not attempted. */
@@ -149,7 +168,15 @@ export const SystemInfo = z.object({
   persistence_mode: z.string(),
   stealth: z.object({
     profile: z.string(),
+    /** The browser driver; always `patchright` (D-65). */
     driver: z.string(),
+    /**
+     * Real CORS preflights in routed browsers (D-66): `enforced`, `pending` (no routed browser has
+     * started yet) or `refused` (the driver cannot be hooked; routed browsers refuse cross-origin
+     * requests that need a preflight, degradation `PREFLIGHTS_NOT_ENFORCED`). Absent from servers
+     * older than this field.
+     */
+    cors_preflights: z.enum(['enforced', 'pending', 'refused']).optional(),
     fingerprint: z.boolean(),
     humanize: z.boolean(),
     captcha: z.string(),

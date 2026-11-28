@@ -52,6 +52,7 @@ import {
   type SettledRequestFacts,
   type ThreadRevision,
 } from './producers.ts';
+import { writeConfirmCaughtUp } from './producers-site-packs.ts';
 
 /** Days a read or dismissed notification is kept (spec 03 §7.1). */
 export const NOTIFICATION_SEEN_DAYS = 30;
@@ -63,6 +64,8 @@ export const DEDUP_WINDOW = 2000;
 const BULK_EVENT_LIMIT = 500;
 /** Kinds whose notification follows an operator request (the startup catch-up). */
 const RECONCILED_KINDS = ['attention.requested', 'vault.confirm'] as const;
+/** Kinds whose open thread resolves at startup once its request is settled (D46). */
+const WRITE_CONFIRM_KINDS = ['site_pack.write_confirm'] as const;
 /** The in-app channel needs no absolute links. */
 const INBOX_LINKS: LinkBuilder = { local: true, url: (path) => path };
 
@@ -203,6 +206,9 @@ export class NotificationService {
         bus.subscribe('system.degraded', on),
         bus.subscribe('system.recovered', on),
         bus.subscribe('notification.channel.changed', on),
+        bus.subscribe('template.health', on),
+        bus.subscribe('template.relogin', on),
+        bus.subscribe('template.host', on),
       );
     }
     return () => this.stop();
@@ -235,6 +241,17 @@ export class NotificationService {
     const out: Notification[] = [];
     let primary = true;
     for (const principalId of (this.deps.recipients ?? (() => [null]))()) {
+      if (draft.once !== undefined) {
+        const open = await this.deps.repo.findLatestByThread(
+          principalId,
+          draft.thread,
+          draft.once.kinds,
+        );
+        if (open !== null && (open.state === 'open' || open.state === 'acted')) {
+          primary = false;
+          continue;
+        }
+      }
       const grown =
         draft.group === undefined
           ? null
@@ -344,6 +361,14 @@ export class NotificationService {
         waitedMs: request.waitedMs,
       });
       if (revision !== null) revised += (await this.revise(revision)).length;
+    }
+    // Write confirmations (D46): their thread resolves once its request is no longer pending.
+    for (const row of await this.deps.repo.listUnsettled(WRITE_CONFIRM_KINDS, BULK_EVENT_LIMIT)) {
+      if (row.sourceEventId === null) continue;
+      const request = await requests.get(row.sourceEventId);
+      if (request?.status === 'pending') continue;
+      const revision = writeConfirmCaughtUp(row.thread, row.sourceEventId);
+      revised += (await this.revise(revision)).length;
     }
     if (revised > 0) this.log.info('notifications caught up', { revised });
     return revised;
@@ -530,12 +555,17 @@ export class NotificationService {
   private async revise(revision: ThreadRevision): Promise<readonly Notification[]> {
     if (this.seen.has(revision.dedupKey)) return [];
     this.remember(revision.dedupKey);
+    if (revision.prefix !== undefined) return this.reviseUnder(revision, revision.prefix.except);
     const out: Notification[] = [];
     let primary = true;
     for (const principalId of (this.deps.recipients ?? (() => [null]))()) {
       const isPrimary = primary;
       primary = false;
-      const row = await this.deps.repo.findLatestByThread(principalId, revision.thread);
+      const row = await this.deps.repo.findLatestByThread(
+        principalId,
+        revision.thread,
+        revision.kinds,
+      );
       if (row === null || (row.state !== 'open' && row.state !== 'acted')) continue;
       if (row.state === revision.change.state) continue;
       const now = this.deps.clock.now();
@@ -564,6 +594,31 @@ export class NotificationService {
       await this.inbox('edit', dto, message ?? transientMessage(updated));
       this.kick(jobs);
       out.push(dto);
+    }
+    return out;
+  }
+
+  /**
+   * A prefix revision (D34): every thread under `revision.thread` with an open row of its kinds,
+   * except the kept ones, is revised on its own.
+   */
+  private async reviseUnder(
+    revision: ThreadRevision,
+    except: readonly string[],
+  ): Promise<readonly Notification[]> {
+    const keep = new Set(except);
+    const threads = new Set<string>();
+    // The oldest BULK_EVENT_LIMIT open rows of these kinds across every template: a backlog past it
+    // (hundreds of open sign-outs) leaves its newest threads to the next revision or a dismissal.
+    for (const row of await this.deps.repo.listUnsettled(revision.kinds ?? [], BULK_EVENT_LIMIT)) {
+      if (row.thread.startsWith(revision.thread) && !keep.has(row.thread)) threads.add(row.thread);
+    }
+    const { prefix: _prefix, ...exact } = revision;
+    const out: Notification[] = [];
+    for (const thread of threads) {
+      out.push(
+        ...(await this.revise({ ...exact, thread, dedupKey: `${revision.dedupKey}|${thread}` })),
+      );
     }
     return out;
   }

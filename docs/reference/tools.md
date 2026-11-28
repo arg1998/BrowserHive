@@ -2,7 +2,7 @@
 
 # MCP tool reference
 
-The 45 tools BrowserHive registers, in registration order, generated from `TOOL_CONTRACTS` in `@browserhive/contracts/tools`. Names, parameters, defaults and result shapes are a frozen contract. Every page-targeting tool accepts an optional `tab_id` (defaults to the active tab). Errors are returned as `[CODE] message` text; see the [error reference](errors.md).
+The 46 tools BrowserHive registers, in registration order, generated from `TOOL_CONTRACTS` in `@browserhive/contracts/tools`. Names, parameters, defaults and result shapes are a frozen contract. Every page-targeting tool accepts an optional `tab_id` (defaults to the active tab). Errors are returned as `[CODE] message` text; see the [error reference](errors.md).
 
 Defaults shown for `launch_session` `channel` and `headless` are the contract defaults; a server started with `--defaultChannel` / `--defaultHeadless` advertises its configured values in `tools/list`.
 
@@ -55,6 +55,7 @@ Defaults shown for `launch_session` `channel` and `headless` are the contract de
 | 43 | [`get_attention_result`](#get_attention_result) | Attention (HTTP transport only) | Get attention result | yes | no | yes | no |
 | 44 | [`vault_list_available`](#vault_list_available) | Vault | Vault: list available | yes | no | yes | no |
 | 45 | [`vault_fill`](#vault_fill) | Vault | Vault: fill | no | no | no | yes |
+| 46 | [`list_templates`](#list_templates) | Session templates | List templates | yes | no | yes | no |
 
 ## Lifecycle
 
@@ -63,7 +64,7 @@ Defaults shown for `launch_session` `channel` and `headless` are the contract de
 
 **Launch session** · capability `lifecycle` · since 0.1.0
 
-> Launch a new isolated browser session. Each session owns its own Playwright driver, browser, context, and page so cookies and storage never leak between sessions. The resolved session_id is '<slug>-<nanoid8>' and is returned as the 'session_id' field.
+> Launch a new browser session. Without `template`, the session is fully isolated: it owns its own browser, context and page, and its cookies and storage are its own. With `template`, the session starts signed in to the template's sites (see list_templates). The resolved session_id is '<slug>-<nanoid8>' and is returned as the 'session_id' field.
 
 Annotations: readOnly no · destructive no · idempotent no · openWorld yes
 
@@ -84,6 +85,7 @@ Parameters:
 | `stealth` | `boolean` | no | — | — |
 | `fingerprint` | `boolean` | no | — | — |
 | `humanize` | `boolean` | no | — | — |
+| `template` | `string` | no | — | Name of a session template from list_templates. The session starts signed in to the template's sites; sign-ins and site data it changes are kept in the template. The session reports persistence_mode 'memory' because it keeps no profile of its own: what it changes on the template's sites persists in the template, not in the session.; pattern `^[a-z][a-z0-9-]{1,31}$` |
 
 Result (JSON text block, mirrored in `structuredContent`):
 
@@ -107,8 +109,9 @@ Result (JSON text block, mirrored in `structuredContent`):
 | `humanize` | `boolean` | yes |
 | `identity` | `object` or `null` | yes |
 | `proxy_label` | `string` or `null` | yes |
+| `template` | `object` | no |
 
-Errors: [`INVALID_SLUG`](errors.md#INVALID_SLUG), [`UNKNOWN_CHANNEL`](errors.md#UNKNOWN_CHANNEL), [`SESSION_LIMIT_REACHED`](errors.md#SESSION_LIMIT_REACHED), [`SESSION_ALREADY_EXISTS`](errors.md#SESSION_ALREADY_EXISTS), [`UNSAFE_LAUNCH_ARG`](errors.md#UNSAFE_LAUNCH_ARG), [`INVALID_PERSISTENCE_CONFIG`](errors.md#INVALID_PERSISTENCE_CONFIG), [`AUTH_STATE_NOT_FOUND`](errors.md#AUTH_STATE_NOT_FOUND), [`BROWSER_NOT_INSTALLED`](errors.md#BROWSER_NOT_INSTALLED), [`SANDBOX_UNAVAILABLE`](errors.md#SANDBOX_UNAVAILABLE). Any tool may also return [`INVALID_ARGUMENTS`](errors.md#INVALID_ARGUMENTS) and [`INTERNAL_ERROR`](errors.md#INTERNAL_ERROR).
+Errors: [`INVALID_SLUG`](errors.md#INVALID_SLUG), [`UNKNOWN_CHANNEL`](errors.md#UNKNOWN_CHANNEL), [`SESSION_LIMIT_REACHED`](errors.md#SESSION_LIMIT_REACHED), [`SESSION_ALREADY_EXISTS`](errors.md#SESSION_ALREADY_EXISTS), [`UNSAFE_LAUNCH_ARG`](errors.md#UNSAFE_LAUNCH_ARG), [`INVALID_PERSISTENCE_CONFIG`](errors.md#INVALID_PERSISTENCE_CONFIG), [`AUTH_STATE_NOT_FOUND`](errors.md#AUTH_STATE_NOT_FOUND), [`BROWSER_NOT_INSTALLED`](errors.md#BROWSER_NOT_INSTALLED), [`SANDBOX_UNAVAILABLE`](errors.md#SANDBOX_UNAVAILABLE), [`TEMPLATE_NOT_FOUND`](errors.md#TEMPLATE_NOT_FOUND), [`TEMPLATE_BUSY`](errors.md#TEMPLATE_BUSY), [`TEMPLATE_UNAVAILABLE`](errors.md#TEMPLATE_UNAVAILABLE), [`TEMPLATE_DISABLED`](errors.md#TEMPLATE_DISABLED), [`TEMPLATE_NEEDS_LOGIN`](errors.md#TEMPLATE_NEEDS_LOGIN). Any tool may also return [`INVALID_ARGUMENTS`](errors.md#INVALID_ARGUMENTS) and [`INTERNAL_ERROR`](errors.md#INTERNAL_ERROR).
 
 <a id="close_session"></a>
 ### `close_session`
@@ -167,6 +170,7 @@ Result: a JSON array; each item has:
 | `humanize` | `boolean` | yes |
 | `identity` | `object` or `null` | yes |
 | `proxy_label` | `string` or `null` | yes |
+| `template` | `object` | no |
 
 Errors: none documented. Any tool may also return [`INVALID_ARGUMENTS`](errors.md#INVALID_ARGUMENTS) and [`INTERNAL_ERROR`](errors.md#INTERNAL_ERROR).
 
@@ -223,6 +227,7 @@ Result (JSON text block, mirrored in `structuredContent`):
 | `last_tool_at` | `number` | yes |
 | `lease_expires_at` | `number` | yes |
 | `navigation_count` | `number` | yes |
+| `template` | `object` | no |
 
 Errors: [`SESSION_NOT_FOUND`](errors.md#SESSION_NOT_FOUND), [`SESSION_DEAD`](errors.md#SESSION_DEAD), [`SESSION_ACCESS_DENIED`](errors.md#SESSION_ACCESS_DENIED). Any tool may also return [`INVALID_ARGUMENTS`](errors.md#INVALID_ARGUMENTS) and [`INTERNAL_ERROR`](errors.md#INTERNAL_ERROR).
 
@@ -233,7 +238,7 @@ Errors: [`SESSION_NOT_FOUND`](errors.md#SESSION_NOT_FOUND), [`SESSION_DEAD`](err
 
 **Navigate** · capability `navigate` · since 0.1.0
 
-> Navigate a tab to a URL (defaults to the active tab). Only web URLs can be opened: http://, https://, about:blank and data:. Other schemes (file:, chrome:, view-source:, javascript:, app links) and URLs without a scheme fail with URL_SCHEME_NOT_ALLOWED; pass a full https:// URL instead. The operator may maintain a URL blocklist; a blocked target fails with URL_BLOCKED and must not be retried. A URL that answers with a download (Content-Disposition: attachment) saves the file into the managed downloads dir (<data-dir>/sessions/<id>/downloads/) within the same timeout: the tab keeps its page, status is null, and download holds saved_to, suggested_name and size, as download_file returns them. A download that fails or runs out of time is DOWNLOAD_FAILED.
+> Navigate a tab to a URL (defaults to the active tab). Only web URLs can be opened: http://, https://, about:blank and data:. Other schemes (file:, chrome:, view-source:, javascript:, app links) and URLs without a scheme fail with URL_SCHEME_NOT_ALLOWED; pass a full https:// URL instead. The operator may maintain a URL blocklist; a blocked target fails with URL_BLOCKED and must not be retried. A URL that answers with a download (Content-Disposition: attachment) saves the file into the managed downloads dir (<data-dir>/sessions/<id>/downloads/) within the same timeout: the tab keeps its page, status is null, and download holds saved_to, suggested_name and size, as download_file returns them. A download that fails or runs out of time is DOWNLOAD_FAILED. In a template session, text equal to a stored sign-in value that could be a secret (a cookie or site-data value) reads [sealed]; only that text is replaced, and URLs, numbers, language and time-zone names are shown as they are.
 
 Annotations: readOnly no · destructive no · idempotent no · openWorld yes
 
@@ -256,7 +261,7 @@ Result (JSON text block, mirrored in `structuredContent`):
 | `status` | `number` or `null` | yes |
 | `download` | `object` | no |
 
-Errors: [`SESSION_NOT_FOUND`](errors.md#SESSION_NOT_FOUND), [`SESSION_DEAD`](errors.md#SESSION_DEAD), [`SESSION_ACCESS_DENIED`](errors.md#SESSION_ACCESS_DENIED), [`URL_SCHEME_NOT_ALLOWED`](errors.md#URL_SCHEME_NOT_ALLOWED), [`URL_BLOCKED`](errors.md#URL_BLOCKED), [`TAB_NOT_FOUND`](errors.md#TAB_NOT_FOUND), [`NAVIGATION_TIMEOUT`](errors.md#NAVIGATION_TIMEOUT), [`NAVIGATION_FAILED`](errors.md#NAVIGATION_FAILED), [`DOWNLOAD_FAILED`](errors.md#DOWNLOAD_FAILED). Any tool may also return [`INVALID_ARGUMENTS`](errors.md#INVALID_ARGUMENTS) and [`INTERNAL_ERROR`](errors.md#INTERNAL_ERROR).
+Errors: [`SESSION_NOT_FOUND`](errors.md#SESSION_NOT_FOUND), [`SESSION_DEAD`](errors.md#SESSION_DEAD), [`SESSION_ACCESS_DENIED`](errors.md#SESSION_ACCESS_DENIED), [`URL_SCHEME_NOT_ALLOWED`](errors.md#URL_SCHEME_NOT_ALLOWED), [`URL_BLOCKED`](errors.md#URL_BLOCKED), [`TAB_NOT_FOUND`](errors.md#TAB_NOT_FOUND), [`NAVIGATION_TIMEOUT`](errors.md#NAVIGATION_TIMEOUT), [`NAVIGATION_FAILED`](errors.md#NAVIGATION_FAILED), [`DOWNLOAD_FAILED`](errors.md#DOWNLOAD_FAILED), [`SITE_OPERATOR_PENDING`](errors.md#SITE_OPERATOR_PENDING), [`TEMPLATE_BUSY`](errors.md#TEMPLATE_BUSY), [`TEMPLATE_UNAVAILABLE`](errors.md#TEMPLATE_UNAVAILABLE). Any tool may also return [`INVALID_ARGUMENTS`](errors.md#INVALID_ARGUMENTS) and [`INTERNAL_ERROR`](errors.md#INTERNAL_ERROR).
 
 <a id="go_back"></a>
 ### `go_back`
@@ -283,7 +288,7 @@ Result (JSON text block, mirrored in `structuredContent`):
 | `session_id` | `string` | yes |
 | `url` | `string` | yes |
 
-Errors: [`SESSION_NOT_FOUND`](errors.md#SESSION_NOT_FOUND), [`SESSION_DEAD`](errors.md#SESSION_DEAD), [`SESSION_ACCESS_DENIED`](errors.md#SESSION_ACCESS_DENIED), [`TAB_NOT_FOUND`](errors.md#TAB_NOT_FOUND), [`NAVIGATION_TIMEOUT`](errors.md#NAVIGATION_TIMEOUT), [`NAVIGATION_FAILED`](errors.md#NAVIGATION_FAILED). Any tool may also return [`INVALID_ARGUMENTS`](errors.md#INVALID_ARGUMENTS) and [`INTERNAL_ERROR`](errors.md#INTERNAL_ERROR).
+Errors: [`SESSION_NOT_FOUND`](errors.md#SESSION_NOT_FOUND), [`SESSION_DEAD`](errors.md#SESSION_DEAD), [`SESSION_ACCESS_DENIED`](errors.md#SESSION_ACCESS_DENIED), [`TAB_NOT_FOUND`](errors.md#TAB_NOT_FOUND), [`NAVIGATION_TIMEOUT`](errors.md#NAVIGATION_TIMEOUT), [`NAVIGATION_FAILED`](errors.md#NAVIGATION_FAILED), [`SITE_OPERATOR_PENDING`](errors.md#SITE_OPERATOR_PENDING), [`TEMPLATE_BUSY`](errors.md#TEMPLATE_BUSY), [`TEMPLATE_UNAVAILABLE`](errors.md#TEMPLATE_UNAVAILABLE). Any tool may also return [`INVALID_ARGUMENTS`](errors.md#INVALID_ARGUMENTS) and [`INTERNAL_ERROR`](errors.md#INTERNAL_ERROR).
 
 <a id="go_forward"></a>
 ### `go_forward`
@@ -310,7 +315,7 @@ Result (JSON text block, mirrored in `structuredContent`):
 | `session_id` | `string` | yes |
 | `url` | `string` | yes |
 
-Errors: [`SESSION_NOT_FOUND`](errors.md#SESSION_NOT_FOUND), [`SESSION_DEAD`](errors.md#SESSION_DEAD), [`SESSION_ACCESS_DENIED`](errors.md#SESSION_ACCESS_DENIED), [`TAB_NOT_FOUND`](errors.md#TAB_NOT_FOUND), [`NAVIGATION_TIMEOUT`](errors.md#NAVIGATION_TIMEOUT), [`NAVIGATION_FAILED`](errors.md#NAVIGATION_FAILED). Any tool may also return [`INVALID_ARGUMENTS`](errors.md#INVALID_ARGUMENTS) and [`INTERNAL_ERROR`](errors.md#INTERNAL_ERROR).
+Errors: [`SESSION_NOT_FOUND`](errors.md#SESSION_NOT_FOUND), [`SESSION_DEAD`](errors.md#SESSION_DEAD), [`SESSION_ACCESS_DENIED`](errors.md#SESSION_ACCESS_DENIED), [`TAB_NOT_FOUND`](errors.md#TAB_NOT_FOUND), [`NAVIGATION_TIMEOUT`](errors.md#NAVIGATION_TIMEOUT), [`NAVIGATION_FAILED`](errors.md#NAVIGATION_FAILED), [`SITE_OPERATOR_PENDING`](errors.md#SITE_OPERATOR_PENDING), [`TEMPLATE_BUSY`](errors.md#TEMPLATE_BUSY), [`TEMPLATE_UNAVAILABLE`](errors.md#TEMPLATE_UNAVAILABLE). Any tool may also return [`INVALID_ARGUMENTS`](errors.md#INVALID_ARGUMENTS) and [`INTERNAL_ERROR`](errors.md#INTERNAL_ERROR).
 
 <a id="reload"></a>
 ### `reload`
@@ -337,7 +342,7 @@ Result (JSON text block, mirrored in `structuredContent`):
 | `session_id` | `string` | yes |
 | `url` | `string` | yes |
 
-Errors: [`SESSION_NOT_FOUND`](errors.md#SESSION_NOT_FOUND), [`SESSION_DEAD`](errors.md#SESSION_DEAD), [`SESSION_ACCESS_DENIED`](errors.md#SESSION_ACCESS_DENIED), [`TAB_NOT_FOUND`](errors.md#TAB_NOT_FOUND), [`NAVIGATION_TIMEOUT`](errors.md#NAVIGATION_TIMEOUT), [`NAVIGATION_FAILED`](errors.md#NAVIGATION_FAILED). Any tool may also return [`INVALID_ARGUMENTS`](errors.md#INVALID_ARGUMENTS) and [`INTERNAL_ERROR`](errors.md#INTERNAL_ERROR).
+Errors: [`SESSION_NOT_FOUND`](errors.md#SESSION_NOT_FOUND), [`SESSION_DEAD`](errors.md#SESSION_DEAD), [`SESSION_ACCESS_DENIED`](errors.md#SESSION_ACCESS_DENIED), [`TAB_NOT_FOUND`](errors.md#TAB_NOT_FOUND), [`NAVIGATION_TIMEOUT`](errors.md#NAVIGATION_TIMEOUT), [`NAVIGATION_FAILED`](errors.md#NAVIGATION_FAILED), [`SITE_OPERATOR_PENDING`](errors.md#SITE_OPERATOR_PENDING), [`TEMPLATE_BUSY`](errors.md#TEMPLATE_BUSY), [`TEMPLATE_UNAVAILABLE`](errors.md#TEMPLATE_UNAVAILABLE). Any tool may also return [`INVALID_ARGUMENTS`](errors.md#INVALID_ARGUMENTS) and [`INTERNAL_ERROR`](errors.md#INTERNAL_ERROR).
 
 <a id="wait_for_url"></a>
 ### `wait_for_url`
@@ -364,7 +369,7 @@ Result (JSON text block, mirrored in `structuredContent`):
 | `session_id` | `string` | yes |
 | `url` | `string` | yes |
 
-Errors: [`SESSION_NOT_FOUND`](errors.md#SESSION_NOT_FOUND), [`SESSION_DEAD`](errors.md#SESSION_DEAD), [`SESSION_ACCESS_DENIED`](errors.md#SESSION_ACCESS_DENIED), [`TAB_NOT_FOUND`](errors.md#TAB_NOT_FOUND), [`WAIT_TIMEOUT`](errors.md#WAIT_TIMEOUT). Any tool may also return [`INVALID_ARGUMENTS`](errors.md#INVALID_ARGUMENTS) and [`INTERNAL_ERROR`](errors.md#INTERNAL_ERROR).
+Errors: [`SESSION_NOT_FOUND`](errors.md#SESSION_NOT_FOUND), [`SESSION_DEAD`](errors.md#SESSION_DEAD), [`SESSION_ACCESS_DENIED`](errors.md#SESSION_ACCESS_DENIED), [`TAB_NOT_FOUND`](errors.md#TAB_NOT_FOUND), [`WAIT_TIMEOUT`](errors.md#WAIT_TIMEOUT), [`SITE_OPERATOR_PENDING`](errors.md#SITE_OPERATOR_PENDING), [`TEMPLATE_BUSY`](errors.md#TEMPLATE_BUSY), [`TEMPLATE_UNAVAILABLE`](errors.md#TEMPLATE_UNAVAILABLE). Any tool may also return [`INVALID_ARGUMENTS`](errors.md#INVALID_ARGUMENTS) and [`INTERNAL_ERROR`](errors.md#INTERNAL_ERROR).
 
 ## Tabs
 
@@ -395,7 +400,7 @@ Result (JSON text block, mirrored in `structuredContent`):
 | `url` | `string` | yes |
 | `download` | `object` | no |
 
-Errors: [`SESSION_NOT_FOUND`](errors.md#SESSION_NOT_FOUND), [`SESSION_DEAD`](errors.md#SESSION_DEAD), [`SESSION_ACCESS_DENIED`](errors.md#SESSION_ACCESS_DENIED), [`URL_SCHEME_NOT_ALLOWED`](errors.md#URL_SCHEME_NOT_ALLOWED), [`URL_BLOCKED`](errors.md#URL_BLOCKED), [`NAVIGATION_TIMEOUT`](errors.md#NAVIGATION_TIMEOUT), [`NAVIGATION_FAILED`](errors.md#NAVIGATION_FAILED), [`DOWNLOAD_FAILED`](errors.md#DOWNLOAD_FAILED). Any tool may also return [`INVALID_ARGUMENTS`](errors.md#INVALID_ARGUMENTS) and [`INTERNAL_ERROR`](errors.md#INTERNAL_ERROR).
+Errors: [`SESSION_NOT_FOUND`](errors.md#SESSION_NOT_FOUND), [`SESSION_DEAD`](errors.md#SESSION_DEAD), [`SESSION_ACCESS_DENIED`](errors.md#SESSION_ACCESS_DENIED), [`URL_SCHEME_NOT_ALLOWED`](errors.md#URL_SCHEME_NOT_ALLOWED), [`URL_BLOCKED`](errors.md#URL_BLOCKED), [`NAVIGATION_TIMEOUT`](errors.md#NAVIGATION_TIMEOUT), [`NAVIGATION_FAILED`](errors.md#NAVIGATION_FAILED), [`DOWNLOAD_FAILED`](errors.md#DOWNLOAD_FAILED), [`TEMPLATE_BUSY`](errors.md#TEMPLATE_BUSY), [`SITE_OPERATOR_PENDING`](errors.md#SITE_OPERATOR_PENDING), [`TEMPLATE_UNAVAILABLE`](errors.md#TEMPLATE_UNAVAILABLE). Any tool may also return [`INVALID_ARGUMENTS`](errors.md#INVALID_ARGUMENTS) and [`INTERNAL_ERROR`](errors.md#INTERNAL_ERROR).
 
 <a id="close_tab"></a>
 ### `close_tab`
@@ -454,7 +459,7 @@ Errors: [`SESSION_NOT_FOUND`](errors.md#SESSION_NOT_FOUND), [`SESSION_DEAD`](err
 
 **List tabs** · capability `read` · since 0.1.0
 
-> List every open tab: its tab_id, current URL, title, and whether it is active.
+> List every open tab: its tab_id, current URL, title, and whether it is active. In a template session, text equal to a stored sign-in value that could be a secret (a cookie or site-data value) reads [sealed]; only that text is replaced, and URLs, numbers, language and time-zone names are shown as they are.
 
 Annotations: readOnly yes · destructive no · idempotent yes · openWorld no
 
@@ -507,7 +512,7 @@ Result (JSON text block, mirrored in `structuredContent`):
 | `selector` | `string` | yes |
 | `ok` | `true` | yes |
 
-Errors: [`SESSION_NOT_FOUND`](errors.md#SESSION_NOT_FOUND), [`SESSION_DEAD`](errors.md#SESSION_DEAD), [`SESSION_ACCESS_DENIED`](errors.md#SESSION_ACCESS_DENIED), [`TAB_NOT_FOUND`](errors.md#TAB_NOT_FOUND), [`ELEMENT_NOT_ACTIONABLE`](errors.md#ELEMENT_NOT_ACTIONABLE). Any tool may also return [`INVALID_ARGUMENTS`](errors.md#INVALID_ARGUMENTS) and [`INTERNAL_ERROR`](errors.md#INTERNAL_ERROR).
+Errors: [`SESSION_NOT_FOUND`](errors.md#SESSION_NOT_FOUND), [`SESSION_DEAD`](errors.md#SESSION_DEAD), [`SESSION_ACCESS_DENIED`](errors.md#SESSION_ACCESS_DENIED), [`TAB_NOT_FOUND`](errors.md#TAB_NOT_FOUND), [`ELEMENT_NOT_ACTIONABLE`](errors.md#ELEMENT_NOT_ACTIONABLE), [`SITE_OPERATOR_PENDING`](errors.md#SITE_OPERATOR_PENDING), [`TEMPLATE_BUSY`](errors.md#TEMPLATE_BUSY), [`TEMPLATE_UNAVAILABLE`](errors.md#TEMPLATE_UNAVAILABLE), [`SITE_ACTION_BLOCKED`](errors.md#SITE_ACTION_BLOCKED). Any tool may also return [`INVALID_ARGUMENTS`](errors.md#INVALID_ARGUMENTS) and [`INTERNAL_ERROR`](errors.md#INTERNAL_ERROR).
 
 <a id="type_text"></a>
 ### `type_text`
@@ -537,7 +542,7 @@ Result (JSON text block, mirrored in `structuredContent`):
 | `selector` | `string` | yes |
 | `ok` | `true` | yes |
 
-Errors: [`SESSION_NOT_FOUND`](errors.md#SESSION_NOT_FOUND), [`SESSION_DEAD`](errors.md#SESSION_DEAD), [`SESSION_ACCESS_DENIED`](errors.md#SESSION_ACCESS_DENIED), [`TAB_NOT_FOUND`](errors.md#TAB_NOT_FOUND), [`ELEMENT_NOT_ACTIONABLE`](errors.md#ELEMENT_NOT_ACTIONABLE). Any tool may also return [`INVALID_ARGUMENTS`](errors.md#INVALID_ARGUMENTS) and [`INTERNAL_ERROR`](errors.md#INTERNAL_ERROR).
+Errors: [`SESSION_NOT_FOUND`](errors.md#SESSION_NOT_FOUND), [`SESSION_DEAD`](errors.md#SESSION_DEAD), [`SESSION_ACCESS_DENIED`](errors.md#SESSION_ACCESS_DENIED), [`TAB_NOT_FOUND`](errors.md#TAB_NOT_FOUND), [`ELEMENT_NOT_ACTIONABLE`](errors.md#ELEMENT_NOT_ACTIONABLE), [`SITE_OPERATOR_PENDING`](errors.md#SITE_OPERATOR_PENDING), [`TEMPLATE_BUSY`](errors.md#TEMPLATE_BUSY), [`TEMPLATE_UNAVAILABLE`](errors.md#TEMPLATE_UNAVAILABLE), [`SITE_ACTION_BLOCKED`](errors.md#SITE_ACTION_BLOCKED). Any tool may also return [`INVALID_ARGUMENTS`](errors.md#INVALID_ARGUMENTS) and [`INTERNAL_ERROR`](errors.md#INTERNAL_ERROR).
 
 <a id="fill"></a>
 ### `fill`
@@ -566,7 +571,7 @@ Result (JSON text block, mirrored in `structuredContent`):
 | `selector` | `string` | yes |
 | `ok` | `true` | yes |
 
-Errors: [`SESSION_NOT_FOUND`](errors.md#SESSION_NOT_FOUND), [`SESSION_DEAD`](errors.md#SESSION_DEAD), [`SESSION_ACCESS_DENIED`](errors.md#SESSION_ACCESS_DENIED), [`TAB_NOT_FOUND`](errors.md#TAB_NOT_FOUND), [`ELEMENT_NOT_ACTIONABLE`](errors.md#ELEMENT_NOT_ACTIONABLE). Any tool may also return [`INVALID_ARGUMENTS`](errors.md#INVALID_ARGUMENTS) and [`INTERNAL_ERROR`](errors.md#INTERNAL_ERROR).
+Errors: [`SESSION_NOT_FOUND`](errors.md#SESSION_NOT_FOUND), [`SESSION_DEAD`](errors.md#SESSION_DEAD), [`SESSION_ACCESS_DENIED`](errors.md#SESSION_ACCESS_DENIED), [`TAB_NOT_FOUND`](errors.md#TAB_NOT_FOUND), [`ELEMENT_NOT_ACTIONABLE`](errors.md#ELEMENT_NOT_ACTIONABLE), [`SITE_OPERATOR_PENDING`](errors.md#SITE_OPERATOR_PENDING), [`TEMPLATE_BUSY`](errors.md#TEMPLATE_BUSY), [`TEMPLATE_UNAVAILABLE`](errors.md#TEMPLATE_UNAVAILABLE), [`SITE_ACTION_BLOCKED`](errors.md#SITE_ACTION_BLOCKED). Any tool may also return [`INVALID_ARGUMENTS`](errors.md#INVALID_ARGUMENTS) and [`INTERNAL_ERROR`](errors.md#INTERNAL_ERROR).
 
 <a id="press_key"></a>
 ### `press_key`
@@ -595,7 +600,7 @@ Result (JSON text block, mirrored in `structuredContent`):
 | `key` | `string` | yes |
 | `ok` | `true` | yes |
 
-Errors: [`SESSION_NOT_FOUND`](errors.md#SESSION_NOT_FOUND), [`SESSION_DEAD`](errors.md#SESSION_DEAD), [`SESSION_ACCESS_DENIED`](errors.md#SESSION_ACCESS_DENIED), [`TAB_NOT_FOUND`](errors.md#TAB_NOT_FOUND), [`ELEMENT_NOT_ACTIONABLE`](errors.md#ELEMENT_NOT_ACTIONABLE). Any tool may also return [`INVALID_ARGUMENTS`](errors.md#INVALID_ARGUMENTS) and [`INTERNAL_ERROR`](errors.md#INTERNAL_ERROR).
+Errors: [`SESSION_NOT_FOUND`](errors.md#SESSION_NOT_FOUND), [`SESSION_DEAD`](errors.md#SESSION_DEAD), [`SESSION_ACCESS_DENIED`](errors.md#SESSION_ACCESS_DENIED), [`TAB_NOT_FOUND`](errors.md#TAB_NOT_FOUND), [`ELEMENT_NOT_ACTIONABLE`](errors.md#ELEMENT_NOT_ACTIONABLE), [`SITE_OPERATOR_PENDING`](errors.md#SITE_OPERATOR_PENDING), [`TEMPLATE_BUSY`](errors.md#TEMPLATE_BUSY), [`TEMPLATE_UNAVAILABLE`](errors.md#TEMPLATE_UNAVAILABLE), [`SITE_ACTION_BLOCKED`](errors.md#SITE_ACTION_BLOCKED). Any tool may also return [`INVALID_ARGUMENTS`](errors.md#INVALID_ARGUMENTS) and [`INTERNAL_ERROR`](errors.md#INTERNAL_ERROR).
 
 <a id="hover"></a>
 ### `hover`
@@ -623,7 +628,7 @@ Result (JSON text block, mirrored in `structuredContent`):
 | `selector` | `string` | yes |
 | `ok` | `true` | yes |
 
-Errors: [`SESSION_NOT_FOUND`](errors.md#SESSION_NOT_FOUND), [`SESSION_DEAD`](errors.md#SESSION_DEAD), [`SESSION_ACCESS_DENIED`](errors.md#SESSION_ACCESS_DENIED), [`TAB_NOT_FOUND`](errors.md#TAB_NOT_FOUND), [`ELEMENT_NOT_ACTIONABLE`](errors.md#ELEMENT_NOT_ACTIONABLE). Any tool may also return [`INVALID_ARGUMENTS`](errors.md#INVALID_ARGUMENTS) and [`INTERNAL_ERROR`](errors.md#INTERNAL_ERROR).
+Errors: [`SESSION_NOT_FOUND`](errors.md#SESSION_NOT_FOUND), [`SESSION_DEAD`](errors.md#SESSION_DEAD), [`SESSION_ACCESS_DENIED`](errors.md#SESSION_ACCESS_DENIED), [`TAB_NOT_FOUND`](errors.md#TAB_NOT_FOUND), [`ELEMENT_NOT_ACTIONABLE`](errors.md#ELEMENT_NOT_ACTIONABLE), [`SITE_OPERATOR_PENDING`](errors.md#SITE_OPERATOR_PENDING), [`TEMPLATE_BUSY`](errors.md#TEMPLATE_BUSY), [`TEMPLATE_UNAVAILABLE`](errors.md#TEMPLATE_UNAVAILABLE), [`SITE_ACTION_BLOCKED`](errors.md#SITE_ACTION_BLOCKED). Any tool may also return [`INVALID_ARGUMENTS`](errors.md#INVALID_ARGUMENTS) and [`INTERNAL_ERROR`](errors.md#INTERNAL_ERROR).
 
 <a id="select_option"></a>
 ### `select_option`
@@ -652,14 +657,14 @@ Result (JSON text block, mirrored in `structuredContent`):
 | `selector` | `string` | yes |
 | `selected` | `string[]` | yes |
 
-Errors: [`SESSION_NOT_FOUND`](errors.md#SESSION_NOT_FOUND), [`SESSION_DEAD`](errors.md#SESSION_DEAD), [`SESSION_ACCESS_DENIED`](errors.md#SESSION_ACCESS_DENIED), [`TAB_NOT_FOUND`](errors.md#TAB_NOT_FOUND), [`ELEMENT_NOT_ACTIONABLE`](errors.md#ELEMENT_NOT_ACTIONABLE). Any tool may also return [`INVALID_ARGUMENTS`](errors.md#INVALID_ARGUMENTS) and [`INTERNAL_ERROR`](errors.md#INTERNAL_ERROR).
+Errors: [`SESSION_NOT_FOUND`](errors.md#SESSION_NOT_FOUND), [`SESSION_DEAD`](errors.md#SESSION_DEAD), [`SESSION_ACCESS_DENIED`](errors.md#SESSION_ACCESS_DENIED), [`TAB_NOT_FOUND`](errors.md#TAB_NOT_FOUND), [`ELEMENT_NOT_ACTIONABLE`](errors.md#ELEMENT_NOT_ACTIONABLE), [`SITE_OPERATOR_PENDING`](errors.md#SITE_OPERATOR_PENDING), [`TEMPLATE_BUSY`](errors.md#TEMPLATE_BUSY), [`TEMPLATE_UNAVAILABLE`](errors.md#TEMPLATE_UNAVAILABLE), [`SITE_ACTION_BLOCKED`](errors.md#SITE_ACTION_BLOCKED). Any tool may also return [`INVALID_ARGUMENTS`](errors.md#INVALID_ARGUMENTS) and [`INTERNAL_ERROR`](errors.md#INTERNAL_ERROR).
 
 <a id="scroll"></a>
 ### `scroll`
 
 **Scroll** · capability `mutate` · since 0.1.0
 
-> Scroll a tab: mode="by" scrolls by (dx,dy); mode="to" scrolls to (x,y); mode="selector" brings an element into view. Returns the resulting scroll offset.
+> Scroll a tab: mode="by" scrolls by (dx,dy); mode="to" scrolls to (x,y); mode="selector" brings an element into view. "by" and "to" scroll the document, or, when the document itself does not scroll (app layouts whose feed is an inner panel), the page's main scroll container: the scrollable element under the centre of the viewport, else the largest one. Returns the resulting offset (x, y) of what scrolled, target ("window" or "element") and, for an element, a short description of it (element, e.g. "main#feed").
 
 Annotations: readOnly no · destructive no · idempotent no · openWorld yes
 
@@ -685,8 +690,10 @@ Result (JSON text block, mirrored in `structuredContent`):
 | `session_id` | `string` | yes |
 | `x` | `number` | yes |
 | `y` | `number` | yes |
+| `target` | one of `window`, `element` | no |
+| `element` | `string` | no |
 
-Errors: [`SESSION_NOT_FOUND`](errors.md#SESSION_NOT_FOUND), [`SESSION_DEAD`](errors.md#SESSION_DEAD), [`SESSION_ACCESS_DENIED`](errors.md#SESSION_ACCESS_DENIED), [`TAB_NOT_FOUND`](errors.md#TAB_NOT_FOUND), [`ELEMENT_NOT_ACTIONABLE`](errors.md#ELEMENT_NOT_ACTIONABLE). Any tool may also return [`INVALID_ARGUMENTS`](errors.md#INVALID_ARGUMENTS) and [`INTERNAL_ERROR`](errors.md#INTERNAL_ERROR).
+Errors: [`SESSION_NOT_FOUND`](errors.md#SESSION_NOT_FOUND), [`SESSION_DEAD`](errors.md#SESSION_DEAD), [`SESSION_ACCESS_DENIED`](errors.md#SESSION_ACCESS_DENIED), [`TAB_NOT_FOUND`](errors.md#TAB_NOT_FOUND), [`ELEMENT_NOT_ACTIONABLE`](errors.md#ELEMENT_NOT_ACTIONABLE), [`SITE_OPERATOR_PENDING`](errors.md#SITE_OPERATOR_PENDING), [`TEMPLATE_BUSY`](errors.md#TEMPLATE_BUSY), [`TEMPLATE_UNAVAILABLE`](errors.md#TEMPLATE_UNAVAILABLE). Any tool may also return [`INVALID_ARGUMENTS`](errors.md#INVALID_ARGUMENTS) and [`INTERNAL_ERROR`](errors.md#INTERNAL_ERROR).
 
 <a id="drag_and_drop"></a>
 ### `drag_and_drop`
@@ -714,7 +721,7 @@ Result (JSON text block, mirrored in `structuredContent`):
 | `session_id` | `string` | yes |
 | `ok` | `true` | yes |
 
-Errors: [`SESSION_NOT_FOUND`](errors.md#SESSION_NOT_FOUND), [`SESSION_DEAD`](errors.md#SESSION_DEAD), [`SESSION_ACCESS_DENIED`](errors.md#SESSION_ACCESS_DENIED), [`TAB_NOT_FOUND`](errors.md#TAB_NOT_FOUND), [`ELEMENT_NOT_ACTIONABLE`](errors.md#ELEMENT_NOT_ACTIONABLE). Any tool may also return [`INVALID_ARGUMENTS`](errors.md#INVALID_ARGUMENTS) and [`INTERNAL_ERROR`](errors.md#INTERNAL_ERROR).
+Errors: [`SESSION_NOT_FOUND`](errors.md#SESSION_NOT_FOUND), [`SESSION_DEAD`](errors.md#SESSION_DEAD), [`SESSION_ACCESS_DENIED`](errors.md#SESSION_ACCESS_DENIED), [`TAB_NOT_FOUND`](errors.md#TAB_NOT_FOUND), [`ELEMENT_NOT_ACTIONABLE`](errors.md#ELEMENT_NOT_ACTIONABLE), [`SITE_OPERATOR_PENDING`](errors.md#SITE_OPERATOR_PENDING), [`TEMPLATE_BUSY`](errors.md#TEMPLATE_BUSY), [`TEMPLATE_UNAVAILABLE`](errors.md#TEMPLATE_UNAVAILABLE), [`SITE_ACTION_BLOCKED`](errors.md#SITE_ACTION_BLOCKED). Any tool may also return [`INVALID_ARGUMENTS`](errors.md#INVALID_ARGUMENTS) and [`INTERNAL_ERROR`](errors.md#INTERNAL_ERROR).
 
 ## Inspection
 
@@ -754,7 +761,7 @@ Errors: [`SESSION_NOT_FOUND`](errors.md#SESSION_NOT_FOUND), [`SESSION_DEAD`](err
 
 **Snapshot** · capability `read` · since 0.1.0
 
-> Return the tab's ARIA accessibility tree (YAML) — purpose-built for LLM consumption. With selector, only the subtree of the first matching element. At most max_chars characters (default 60000) per call. Long results are paged: when truncated is true, call again with offset set to next_offset until next_offset is null. The tree holds what the accessibility tree exposes: collapsed <details>, hidden tab panels and the line breaks of <pre> blocks are not in it; use get_text to read those.
+> Return the tab's ARIA accessibility tree (YAML) — purpose-built for LLM consumption. With selector, only the subtree of the first matching element. At most max_chars characters (default 60000) per call. Long results are paged: when truncated is true, call again with offset set to next_offset until next_offset is null. The tree holds what the accessibility tree exposes: collapsed <details>, hidden tab panels and the line breaks of <pre> blocks are not in it; use get_text to read those. In a template session, text equal to a stored sign-in value that could be a secret (a cookie or site-data value) reads [sealed]; only that text is replaced, and URLs, numbers, language and time-zone names are shown as they are.
 
 Annotations: readOnly yes · destructive no · idempotent yes · openWorld no
 
@@ -786,7 +793,7 @@ Errors: [`SESSION_NOT_FOUND`](errors.md#SESSION_NOT_FOUND), [`SESSION_DEAD`](err
 
 **Get content** · capability `read` · since 0.1.0
 
-> Return the current HTML content of a tab, or with selector the outerHTML of the first matching element. At most max_chars characters (default 60000) are returned per call, so a large page arrives in pages. Long results are paged: when truncated is true, call again with offset set to next_offset until next_offset is null. While the tab is still navigating, waits up to 5 s for the new page to reach domcontentloaded; if it is still navigating then, fails with WAIT_TIMEOUT, which is safe to retry. For readable text rather than markup, use get_text.
+> Return the current HTML content of a tab, or with selector the outerHTML of the first matching element. At most max_chars characters (default 60000) are returned per call, so a large page arrives in pages. Long results are paged: when truncated is true, call again with offset set to next_offset until next_offset is null. While the tab is still navigating, waits up to 5 s for the new page to reach domcontentloaded; if it is still navigating then, fails with WAIT_TIMEOUT, which is safe to retry. For readable text rather than markup, use get_text. In a template session, text equal to a stored sign-in value that could be a secret (a cookie or site-data value) reads [sealed]; only that text is replaced, and URLs, numbers, language and time-zone names are shown as they are.
 
 Annotations: readOnly yes · destructive no · idempotent yes · openWorld no
 
@@ -818,7 +825,7 @@ Errors: [`SESSION_NOT_FOUND`](errors.md#SESSION_NOT_FOUND), [`SESSION_DEAD`](err
 
 **Get text** · capability `read` · since 0.3.0
 
-> Return the readable text of a tab as plain text with line breaks. Without selector it reads the <main> element, else the page's only <article>, else <body> without nav, header, footer and aside; with selector, the first matching element. Code in <pre> keeps its line breaks, and collapsed <details> and inactive tab panels are included; script, style and hidden elements are skipped, and iframes are not read. It runs BrowserHive's own reader, not page script, so it also works when evaluate is disabled. At most max_chars characters (default 20000) per call. Long results are paged: when truncated is true, call again with offset set to next_offset until next_offset is null.
+> Return the readable text of a tab as plain text with line breaks. Without selector it reads the <main> element, else the page's only <article>, else <body> without nav, header, footer and aside; with selector, the first matching element. Code in <pre> keeps its line breaks, and collapsed <details> and inactive tab panels are included; script, style and hidden elements are skipped, and iframes are not read. It runs BrowserHive's own reader, not page script, so it also works when evaluate is disabled. At most max_chars characters (default 20000) per call. Long results are paged: when truncated is true, call again with offset set to next_offset until next_offset is null. In a template session, text equal to a stored sign-in value that could be a secret (a cookie or site-data value) reads [sealed]; only that text is replaced, and URLs, numbers, language and time-zone names are shown as they are.
 
 Annotations: readOnly yes · destructive no · idempotent yes · openWorld no
 
@@ -850,7 +857,7 @@ Errors: [`SESSION_NOT_FOUND`](errors.md#SESSION_NOT_FOUND), [`SESSION_DEAD`](err
 
 **Evaluate** · capability `mutate` · since 0.1.0
 
-> Evaluate a JavaScript expression in the tab context and return the result. An expression that is exactly one function (an arrow or function expression, async included) is called and its result returned; anything else, including an IIFE that is already invoked, runs as written. A page-side exception fails with SCRIPT_ERROR carrying its message. A session launched with disable_evaluate: true rejects this call with EVALUATE_DISABLED.
+> Evaluate a JavaScript expression in the tab context and return the result. An expression that is exactly one function (an arrow or function expression, async included) is called and its result returned; anything else, including an IIFE that is already invoked, runs as written. A page-side exception fails with SCRIPT_ERROR carrying its message. A session launched with disable_evaluate: true rejects this call with EVALUATE_DISABLED, as does a template session unless the operator allows evaluate for its template.
 
 Annotations: readOnly no · destructive no · idempotent no · openWorld yes
 
@@ -989,7 +996,7 @@ Errors: [`SESSION_NOT_FOUND`](errors.md#SESSION_NOT_FOUND), [`SESSION_DEAD`](err
 
 **Get cookies** · capability `read` · since 0.1.0
 
-> Return the session context's cookies, optionally filtered to those that would be sent to the given URLs. With include_values: false every value is the empty string, so you can check which cookies exist (for example whether a login cookie is set) without reading them.
+> Return the session context's cookies, optionally filtered to those that would be sent to the given URLs. With include_values: false every value is the empty string, so you can check which cookies exist (for example whether a login cookie is set) without reading them. In a template session whose cookie values are hidden, every value is empty and the result carries sealed: true.
 
 Annotations: readOnly yes · destructive no · idempotent yes · openWorld no
 
@@ -1006,6 +1013,7 @@ Result (JSON text block, mirrored in `structuredContent`):
 | Field | Type | Always present |
 |---|---|---|
 | `cookies` | `object[]` | yes |
+| `sealed` | `true` | no |
 
 Errors: [`SESSION_NOT_FOUND`](errors.md#SESSION_NOT_FOUND), [`SESSION_DEAD`](errors.md#SESSION_DEAD), [`SESSION_ACCESS_DENIED`](errors.md#SESSION_ACCESS_DENIED). Any tool may also return [`INVALID_ARGUMENTS`](errors.md#INVALID_ARGUMENTS) and [`INTERNAL_ERROR`](errors.md#INTERNAL_ERROR).
 
@@ -1031,7 +1039,7 @@ Result (JSON text block, mirrored in `structuredContent`):
 |---|---|---|
 | `added` | `number` | yes |
 
-Errors: [`SESSION_NOT_FOUND`](errors.md#SESSION_NOT_FOUND), [`SESSION_DEAD`](errors.md#SESSION_DEAD), [`SESSION_ACCESS_DENIED`](errors.md#SESSION_ACCESS_DENIED), [`INVALID_ARGUMENTS`](errors.md#INVALID_ARGUMENTS). Any tool may also return [`INVALID_ARGUMENTS`](errors.md#INVALID_ARGUMENTS) and [`INTERNAL_ERROR`](errors.md#INTERNAL_ERROR).
+Errors: [`SESSION_NOT_FOUND`](errors.md#SESSION_NOT_FOUND), [`SESSION_DEAD`](errors.md#SESSION_DEAD), [`SESSION_ACCESS_DENIED`](errors.md#SESSION_ACCESS_DENIED), [`INVALID_ARGUMENTS`](errors.md#INVALID_ARGUMENTS), [`SESSION_SEALED`](errors.md#SESSION_SEALED). Any tool may also return [`INVALID_ARGUMENTS`](errors.md#INVALID_ARGUMENTS) and [`INTERNAL_ERROR`](errors.md#INTERNAL_ERROR).
 
 <a id="set_viewport"></a>
 ### `set_viewport`
@@ -1117,7 +1125,7 @@ Result (JSON text block, mirrored in `structuredContent`):
 | `selector` | `string` | yes |
 | `ok` | `true` | yes |
 
-Errors: [`SESSION_NOT_FOUND`](errors.md#SESSION_NOT_FOUND), [`SESSION_DEAD`](errors.md#SESSION_DEAD), [`SESSION_ACCESS_DENIED`](errors.md#SESSION_ACCESS_DENIED), [`TAB_NOT_FOUND`](errors.md#TAB_NOT_FOUND), [`PATH_NOT_ALLOWED`](errors.md#PATH_NOT_ALLOWED), [`UPLOAD_FAILED`](errors.md#UPLOAD_FAILED). Any tool may also return [`INVALID_ARGUMENTS`](errors.md#INVALID_ARGUMENTS) and [`INTERNAL_ERROR`](errors.md#INTERNAL_ERROR).
+Errors: [`SESSION_NOT_FOUND`](errors.md#SESSION_NOT_FOUND), [`SESSION_DEAD`](errors.md#SESSION_DEAD), [`SESSION_ACCESS_DENIED`](errors.md#SESSION_ACCESS_DENIED), [`TAB_NOT_FOUND`](errors.md#TAB_NOT_FOUND), [`PATH_NOT_ALLOWED`](errors.md#PATH_NOT_ALLOWED), [`UPLOAD_FAILED`](errors.md#UPLOAD_FAILED), [`SITE_OPERATOR_PENDING`](errors.md#SITE_OPERATOR_PENDING), [`TEMPLATE_BUSY`](errors.md#TEMPLATE_BUSY), [`TEMPLATE_UNAVAILABLE`](errors.md#TEMPLATE_UNAVAILABLE). Any tool may also return [`INVALID_ARGUMENTS`](errors.md#INVALID_ARGUMENTS) and [`INTERNAL_ERROR`](errors.md#INTERNAL_ERROR).
 
 <a id="download_file"></a>
 ### `download_file`
@@ -1147,7 +1155,7 @@ Result (JSON text block, mirrored in `structuredContent`):
 | `suggested_name` | `string` | yes |
 | `size` | `number` | yes |
 
-Errors: [`SESSION_NOT_FOUND`](errors.md#SESSION_NOT_FOUND), [`SESSION_DEAD`](errors.md#SESSION_DEAD), [`SESSION_ACCESS_DENIED`](errors.md#SESSION_ACCESS_DENIED), [`TAB_NOT_FOUND`](errors.md#TAB_NOT_FOUND), [`DOWNLOAD_FAILED`](errors.md#DOWNLOAD_FAILED). Any tool may also return [`INVALID_ARGUMENTS`](errors.md#INVALID_ARGUMENTS) and [`INTERNAL_ERROR`](errors.md#INTERNAL_ERROR).
+Errors: [`SESSION_NOT_FOUND`](errors.md#SESSION_NOT_FOUND), [`SESSION_DEAD`](errors.md#SESSION_DEAD), [`SESSION_ACCESS_DENIED`](errors.md#SESSION_ACCESS_DENIED), [`TAB_NOT_FOUND`](errors.md#TAB_NOT_FOUND), [`DOWNLOAD_FAILED`](errors.md#DOWNLOAD_FAILED), [`SITE_OPERATOR_PENDING`](errors.md#SITE_OPERATOR_PENDING), [`TEMPLATE_BUSY`](errors.md#TEMPLATE_BUSY), [`TEMPLATE_UNAVAILABLE`](errors.md#TEMPLATE_UNAVAILABLE). Any tool may also return [`INVALID_ARGUMENTS`](errors.md#INVALID_ARGUMENTS) and [`INTERNAL_ERROR`](errors.md#INTERNAL_ERROR).
 
 ## Auth states
 
@@ -1175,7 +1183,7 @@ Result (JSON text block, mirrored in `structuredContent`):
 | `path` | `string` | yes |
 | `size` | `number` | yes |
 
-Errors: [`SESSION_NOT_FOUND`](errors.md#SESSION_NOT_FOUND), [`SESSION_DEAD`](errors.md#SESSION_DEAD), [`SESSION_ACCESS_DENIED`](errors.md#SESSION_ACCESS_DENIED), [`PATH_NOT_ALLOWED`](errors.md#PATH_NOT_ALLOWED). Any tool may also return [`INVALID_ARGUMENTS`](errors.md#INVALID_ARGUMENTS) and [`INTERNAL_ERROR`](errors.md#INTERNAL_ERROR).
+Errors: [`SESSION_NOT_FOUND`](errors.md#SESSION_NOT_FOUND), [`SESSION_DEAD`](errors.md#SESSION_DEAD), [`SESSION_ACCESS_DENIED`](errors.md#SESSION_ACCESS_DENIED), [`PATH_NOT_ALLOWED`](errors.md#PATH_NOT_ALLOWED), [`SESSION_SEALED`](errors.md#SESSION_SEALED). Any tool may also return [`INVALID_ARGUMENTS`](errors.md#INVALID_ARGUMENTS) and [`INTERNAL_ERROR`](errors.md#INTERNAL_ERROR).
 
 <a id="save_full_profile"></a>
 ### `save_full_profile`
@@ -1370,3 +1378,24 @@ Result (JSON text block, mirrored in `structuredContent`):
 | `reason` | `string` | no |
 
 Errors: [`VAULT_NOT_CONFIGURED`](errors.md#VAULT_NOT_CONFIGURED), [`VAULT_LOCKED`](errors.md#VAULT_LOCKED), [`SESSION_NOT_FOUND`](errors.md#SESSION_NOT_FOUND), [`SESSION_DEAD`](errors.md#SESSION_DEAD), [`SESSION_ACCESS_DENIED`](errors.md#SESSION_ACCESS_DENIED). Any tool may also return [`INVALID_ARGUMENTS`](errors.md#INVALID_ARGUMENTS) and [`INTERNAL_ERROR`](errors.md#INTERNAL_ERROR).
+
+## Session templates
+
+<a id="list_templates"></a>
+### `list_templates`
+
+**List templates** · capability `read` · since 0.3.0
+
+> List the session templates you may use. A session launched with a template's name as `template` starts signed in to the template's sites. The sign-ins belong to the operator: do not sign out, and do not change account, security or privacy settings; such actions may be blocked or need the operator's approval. A site covers its subdomains (google.com covers mail.google.com and drive.google.com); `checked_ago_s` says how many seconds ago its sign-in was last checked. Sign-ins and site data the session changes are kept in the template and carried into later sessions from it. Cookie values are hidden, and evaluate and saving the login are unavailable unless the operator allows them.
+
+Annotations: readOnly yes · destructive no · idempotent yes · openWorld no
+
+Parameters: none.
+
+Result (JSON text block, mirrored in `structuredContent`):
+
+| Field | Type | Always present |
+|---|---|---|
+| `templates` | `object[]` | yes |
+
+Errors: [`TOOL_NOT_AVAILABLE`](errors.md#TOOL_NOT_AVAILABLE). Any tool may also return [`INVALID_ARGUMENTS`](errors.md#INVALID_ARGUMENTS) and [`INTERNAL_ERROR`](errors.md#INTERNAL_ERROR).

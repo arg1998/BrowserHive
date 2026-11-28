@@ -3,8 +3,13 @@
 import { posix } from 'node:path';
 import type { Channel } from '@browserhive/contracts/enums';
 import type { ConfigFs } from '@browserhive/core/config';
-import type { FileStat, FileSystem } from '@browserhive/core/ports/file-system';
+import type { FileStat } from '@browserhive/core/ports/file-system';
 import type { HostEnvironment } from '@browserhive/core/ports/host-environment';
+import type { TemplateSiteRecord } from '@browserhive/core/ports/persistence/records-templates';
+import type {
+  SitePackChangeRecord,
+  SitePackStateRecord,
+} from '@browserhive/core/ports/persistence/site-packs';
 import type { ProcessRunner, ProcessRunResult } from '@browserhive/core/ports/process-runner';
 import type { UrlProbeResult } from '@browserhive/core/runtime';
 import type {
@@ -15,6 +20,7 @@ import type {
 import type {
   BrowserInstall,
   CliDeps,
+  CliFileSystem,
   CliStorage,
   DatabaseFileInfo,
   DatabaseStatus,
@@ -25,6 +31,9 @@ import type {
   ServeBootInput,
   ServeRunningServer,
   ShorthandLookup,
+  TemplateFileRecord,
+  TemplateRowFacts,
+  TemplateStateFileFacts,
   TokenRow,
 } from '../../src/cli/deps.ts';
 import { runCli } from '../../src/cli/run.ts';
@@ -93,12 +102,14 @@ export function fakeHost(overrides: Partial<HostEnvironment> = {}): HostEnvironm
 interface Entry {
   kind: 'file' | 'dir';
   data: string;
+  /** Exact bytes, when written or put as bytes (`data` is then their lossy UTF-8 view). */
+  bytes?: Uint8Array;
   mode: number;
   mtimeMs: number;
 }
 
-/** In-memory filesystem implementing both `FileSystem` and `ConfigFs`. */
-export class MemoryFs implements FileSystem {
+/** In-memory filesystem implementing both `CliFileSystem` and `ConfigFs`. */
+export class MemoryFs implements CliFileSystem {
   readonly entries = new Map<string, Entry>();
   readonly writes: string[] = [];
 
@@ -108,10 +119,20 @@ export class MemoryFs implements FileSystem {
 
   // Every path is keyed POSIX-style ({@link posixPath}): the suites inspect `entries` and `writes`
   // with POSIX paths, and on Windows the CLI hands in native ones.
-  put(at: string, data: string, mode = 0o600): void {
+  put(at: string, data: string | Uint8Array, mode = 0o600): void {
     const path = posixPath(at);
     this.ensureDir(posix.dirname(path));
-    this.entries.set(path, { kind: 'file', data, mode, mtimeMs: 1_700_000_000_000 });
+    const entry: Entry =
+      typeof data === 'string'
+        ? { kind: 'file', data, mode, mtimeMs: 1_700_000_000_000 }
+        : {
+            kind: 'file',
+            data: new TextDecoder().decode(data),
+            bytes: new Uint8Array(data),
+            mode,
+            mtimeMs: 1_700_000_000_000,
+          };
+    this.entries.set(path, entry);
   }
 
   ensureDir(at: string, mode = 0o700): void {
@@ -127,7 +148,7 @@ export class MemoryFs implements FileSystem {
     return {
       isFile: entry.kind === 'file',
       isDirectory: entry.kind === 'dir',
-      sizeBytes: entry.kind === 'file' ? entry.data.length : 0,
+      sizeBytes: entry.kind === 'file' ? (entry.bytes?.byteLength ?? entry.data.length) : 0,
       mtimeMs: entry.mtimeMs,
     };
   }
@@ -166,6 +187,22 @@ export class MemoryFs implements FileSystem {
     return entry.data;
   }
 
+  async readBytes(path: string): Promise<Uint8Array> {
+    const entry = this.entries.get(posixPath(path));
+    if (entry?.kind !== 'file') throw new Error(`ENOENT: ${path}`);
+    return new Uint8Array(entry.bytes ?? new TextEncoder().encode(entry.data));
+  }
+
+  async writeBytes(
+    at: string,
+    data: Uint8Array,
+    options?: { readonly mode?: number },
+  ): Promise<void> {
+    const path = posixPath(at);
+    this.writes.push(`write ${path}`);
+    this.put(path, data, this.entries.get(path)?.mode ?? options?.mode ?? 0o644);
+  }
+
   async writeFile(at: string, data: string, options?: { readonly mode?: number }): Promise<void> {
     const path = posixPath(at);
     this.writes.push(`write ${path}`);
@@ -200,6 +237,21 @@ export interface StorageState {
   tables: { table: string; rows: number }[];
   openSessions: number;
   tokens: TokenRow[];
+  /** Template names and access lists (`templateAccess`). */
+  templates: { name: string; principals: readonly string[] | null }[];
+  /** Template rows (`templateRows`, doctor and rekey). */
+  templateRows: TemplateRowFacts[];
+  /** Pack approval rows (`sitePackStates`, doctor). */
+  sitePackStates: SitePackStateRecord[];
+  /** Packs whose state row reads as corrupt. */
+  sitePackUnreadable: string[];
+  /** `meta` rows (`site_packs.client`, doctor). */
+  meta: Record<string, string>;
+  /** Open site-pack candidates and template sites (doctor's pending updates). */
+  sitePackPending: SitePackChangeRecord[];
+  templateSites: TemplateSiteRecord[];
+  /** Version rows `templates rekey` updated, in order. */
+  versionFiles: { templateId: string; version: number; file: TemplateFileRecord }[];
   backups: string[];
   quickCheckOk: boolean;
   resets: number;
@@ -223,6 +275,14 @@ export function storageState(overrides: Partial<StorageState> = {}): StorageStat
     ],
     openSessions: 0,
     tokens: [],
+    templates: [],
+    templateRows: [],
+    sitePackStates: [],
+    sitePackUnreadable: [],
+    meta: {},
+    sitePackPending: [],
+    templateSites: [],
+    versionFiles: [],
     backups: [],
     quickCheckOk: true,
     resets: 0,
@@ -285,6 +345,18 @@ function fakeStorage(
       return { password: 'Kq7-generated-password-24', credentialsPath };
     },
     listTokens: async () => state.tokens,
+    templateAccess: async () => state.templates,
+    templateRows: async () => state.templateRows,
+    sitePackStates: async () => ({
+      rows: state.sitePackStates,
+      unreadable: state.sitePackUnreadable,
+    }),
+    metaValue: async (key) => state.meta[key] ?? null,
+    sitePackReview: async () => ({ pending: state.sitePackPending, sites: state.templateSites }),
+    updateTemplateVersionFile: async (templateId, version, file) => {
+      state.versionFiles.push({ templateId, version, file });
+      return true;
+    },
     createToken: async ({ principal, expiresInMs }) => {
       const row: TokenRow = {
         credentialId: `cred-${state.tokens.length + 1}`,
@@ -319,7 +391,6 @@ function fakeStorage(
 export interface ProbeState {
   bun: string;
   sqlite: string;
-  playwright: { -readonly [K in keyof BrowserInstall]: BrowserInstall[K] };
   patchright: { -readonly [K in keyof BrowserInstall]: BrowserInstall[K] };
   portFree: boolean;
   bw: string | null;
@@ -338,6 +409,10 @@ export interface ProbeState {
   apparmorCovered: boolean | null;
   /** Channels whose sandbox was probed, in order. */
   probed: Channel[];
+  /** Encrypted template files with their header key ids (`templateStateFiles`). */
+  templateFiles: TemplateStateFileFacts[];
+  /** Template profiles (`…/userdata`) holding saved passwords or autofill data. */
+  profileSecrets: string[];
 }
 
 const NO_POLICIES = { location: null, names: [], blocking: [] };
@@ -390,11 +465,6 @@ export function probeState(overrides: Partial<ProbeState> = {}): ProbeState {
   return {
     bun: '1.4.2',
     sqlite: '3.53.2',
-    playwright: {
-      packageVersion: '1.63.0',
-      executablePath: '/cache/chromium-1243/chrome',
-      installed: true,
-    },
     patchright: {
       packageVersion: '1.63.0',
       executablePath: '/cache/chromium-1243/chrome',
@@ -412,6 +482,8 @@ export function probeState(overrides: Partial<ProbeState> = {}): ProbeState {
     environment: sandboxEnvironment(),
     apparmorCovered: null,
     probed: [],
+    templateFiles: [],
+    profileSecrets: [],
     ...overrides,
   };
 }
@@ -420,7 +492,6 @@ function fakeProbes(state: ProbeState): HostProbes {
   return {
     bunVersion: () => state.bun,
     sqliteVersion: async () => state.sqlite,
-    playwright: async () => state.playwright,
     patchright: async () => state.patchright,
     portFree: async () => state.portFree,
     which: async () => state.bw,
@@ -430,7 +501,7 @@ function fakeProbes(state: ProbeState): HostProbes {
     },
     diskFreeBytes: async () => state.diskFree,
     pathMode: async (path) => state.modes[posixPath(path)] ?? state.modes[path] ?? 0o700,
-    installCommand: (driver) => ({ command: '/usr/bin/bun', args: [`/pkg/${driver}/cli.js`] }),
+    installCommand: () => ({ command: '/usr/bin/bun', args: ['/pkg/patchright/cli.js'] }),
     httpReachable: async () => state.otlp,
     fetchOnce: async (url) => state.fetches[url] ?? { kind: 'error', detail: 'connection refused' },
     browsers: async () => state.browsers,
@@ -440,6 +511,8 @@ function fakeProbes(state: ProbeState): HostProbes {
     },
     sandboxEnvironment: async () => state.environment,
     apparmorCovers: async () => state.apparmorCovered,
+    templateStateFiles: async () => state.templateFiles,
+    profileHasSecrets: async (dir) => state.profileSecrets.includes(posixPath(dir)),
   };
 }
 
@@ -457,6 +530,8 @@ export interface HarnessOptions {
   inspect?: DatabaseFileInfo | null;
   boot?: (input: ServeBootInput) => Promise<ServeRunningServer>;
   http?: CliDeps['http'];
+  /** Timers, stdin lines and Ctrl+C (default: sleeps resolve at once, stdin never answers). */
+  wait?: CliDeps['wait'];
   stdoutTty?: boolean;
   openError?: unknown;
   /** Replaces individual deps (real storage, real filesystem) after the fakes are built. */
@@ -564,6 +639,14 @@ export async function cliHarness(options: HarnessOptions): Promise<HarnessResult
       (async () => {
         throw new Error('network disabled in tests');
       }),
+    wait: options.wait ?? {
+      sleep: async () => undefined,
+      readLine: () => ({
+        line: new Promise<string | null>(() => undefined),
+        cancel: () => undefined,
+      }),
+      onInterrupt: () => () => undefined,
+    },
     schemaVersion: 1,
     applicationId: APPLICATION_ID,
   };
