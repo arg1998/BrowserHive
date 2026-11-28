@@ -1,12 +1,12 @@
 /** @module interface/mcp/tools/inspection — screenshot, snapshot, get_content, get_text, evaluate. */
 
 import { dirname, join } from 'node:path';
-import type { Page } from '../../../../ports/page-types.ts';
 import { sessionDirLayout } from '../../../../app/sessions/profile-dir.ts';
 import type { Session } from '../../../../domain/session/session.ts';
 import { AppError, isAppError } from '../../../../kernel/errors/app-error.ts';
 import { serializeError } from '../../../../kernel/errors/serialize-error.ts';
 import type { PageReadRequest } from '../../../../ports/page-actions.ts';
+import type { Page } from '../../../../ports/page-types.ts';
 import { requireSession, type ToolCallContext } from '../../context.ts';
 import {
   type ContentBlock,

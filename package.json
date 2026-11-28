@@ -42,7 +42,7 @@
     "release:publish": "bun scripts/registry-trust-check.ts && bun run build && bun scripts/snapshot-registry.ts && bun run package:check && changeset publish",
     "sync:version": "bun scripts/sync-version.ts",
     "typecheck:tsc": "tsc -b --pretty",
-    "test:server": "bun test packages/contracts packages/core/src packages/core/test/persistence packages/core/test/notifications packages/core/test/site-packs packages/core/test/lint packages/browserhive/src packages/browserhive/test/cli packages/browserhive/test/composition packages/browserhive/test/stealth test/lint test/docs test/dashboard scripts/test-integration.test.ts scripts/registry",
+    "test:server": "bun test packages/contracts packages/core/src packages/core/test/persistence packages/core/test/notifications packages/core/test/site-packs packages/core/test/lint packages/browserhive/src packages/browserhive/test/cli packages/browserhive/test/composition packages/browserhive/test/stealth test/lint test/docs test/dashboard scripts/test-integration.test.ts scripts/package-contents.test.ts scripts/registry",
     "test:dashboard": "bun test packages/dashboard/src",
     "registry:check": "bun scripts/registry-build.ts --check",
     "registry:build": "bun scripts/registry-build.ts --out dist/registry/v1",

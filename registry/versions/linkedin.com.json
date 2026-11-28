@@ -10,6 +10,11 @@
       "notes": "Selects the behaviour strategies serialize-site, single-focus, human-dwell, launch-spacing (30 s) and ramp-up (D-72).",
       "released": "2026-11-17",
       "sha256": "86ceb4ab0f026d6463fc3a945d98fae8b6c9f8f1533ada38846577f37216728c"
+    },
+    "3": {
+      "notes": "Needs BrowserHive 0.3.0 or later (min_client), the first release with site packs. The rules are unchanged from version 2.",
+      "released": "2026-11-28",
+      "sha256": "7b572969d27e5f8109f2b88de1f6490c2430bb34081936dda0d2d3cb012033a7"
     }
   }
 }

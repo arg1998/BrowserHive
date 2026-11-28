@@ -2048,13 +2048,13 @@ Details:
 | Category | `domain` |
 | Retryable | `backoff` (retry later with backoff) |
 
-Message: `Version {version} of site pack '{pack_id}' could not be downloaded or did not verify ({reason}): {detail}. Nothing changed.`
+Message: `Version {version} of site pack '{pack_id}' {failure_text} ({reason}: {detail}). Nothing changed.`
 
-Hint: Try again later; a file that does not match the signed index is never used.
+Hint: A network failure (`failure: network`, retryable `backoff`) can be tried again later. A file that failed verification (`failure: verification`, retryable `never`) never changes, so trying again fails the same way and the file is never used.
 
-Cause: The registry did not answer, or the file's size, SHA-256, schema, refinements or client range is not the one the signed index lists (a swapped, truncated or oversized file; spec 13 §10.3 step 3).
+Cause: `failure: network`: the registry did not answer, answered with an error, or broke off the transfer; the instance's `retryable` is `backoff`. `failure: verification`: the file's size, SHA-256, schema, refinements or client range is not the one the signed index lists (a swapped, truncated or oversized file, or a compressed body; spec 13 §10.3 step 3); pack files are content-addressed, so the same file fails the same way, BrowserHive does not fetch it again and the instance's `retryable` is `never`.
 
-Resolution: Retry when the registry is reachable; if it persists, the mirror serves wrong files: use the default `sitePacksUrl` or import a verified export.
+Resolution: For `network`, retry when the registry is reachable. For `verification`, the mirror serves wrong files: use the default `sitePacksUrl`, wait for a newer listed version, or import a verified export.
 
 Details:
 
@@ -2064,6 +2064,8 @@ Details:
 | `version` | `integer` | yes | — |
 | `reason` | `string` | yes | — |
 | `detail` | `string` | yes | — |
+| `failure` | one of `network`, `verification` | yes | — |
+| `failure_text` | `string` | yes | — |
 
 <a id="SITE_PACKS_REGISTRY_UNAVAILABLE"></a>
 ### `SITE_PACKS_REGISTRY_UNAVAILABLE`

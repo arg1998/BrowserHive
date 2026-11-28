@@ -143,16 +143,37 @@ export function notListed(packId: string, version: number): AppError<'SITE_PACK_
   });
 }
 
-/** `SITE_PACK_DOWNLOAD_FAILED`: not fetched, or the file is not the one the index lists. */
+/** Why a download failed: the transfer (worth another try) or the file itself (never). */
+export type DownloadFailure = 'network' | 'verification';
+
+const FAILURE_TEXT: Readonly<Record<DownloadFailure, string>> = {
+  network: 'could not be downloaded; try again later',
+  verification:
+    'did not verify against the signed index; the file never changes, so trying again fails the same way',
+};
+
+/**
+ * `SITE_PACK_DOWNLOAD_FAILED`: not fetched (`network`, retryable `backoff`), or the file is not the
+ * one the index lists (`verification`, retryable `never`: content-addressed, it never changes; D88).
+ */
 export function downloadFailed(
   packId: string,
   version: number,
   reason: string,
   detail: string,
+  failure: DownloadFailure,
 ): AppError<'SITE_PACK_DOWNLOAD_FAILED'> {
-  const details = { pack_id: packId, version, reason, detail };
+  const details = {
+    pack_id: packId,
+    version,
+    reason,
+    detail,
+    failure,
+    failure_text: FAILURE_TEXT[failure],
+  };
   return new AppError('SITE_PACK_DOWNLOAD_FAILED', details, {
     publicMessage: renderMessage(ERROR_REGISTRY.SITE_PACK_DOWNLOAD_FAILED.message, details),
+    retryable: failure === 'verification' ? 'never' : 'backoff',
   });
 }
 

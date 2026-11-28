@@ -23,6 +23,7 @@ import type {
 import type { TemplateHost } from '../../ports/template-host.ts';
 import type { DomainEvents, SigninTransition } from '../events/catalog.ts';
 import { type ProberSelector, selectGenericProber } from './site-prober.ts';
+import { inTemplateSpan } from './spans.ts';
 import { notFoundForOperator, validationFailed } from './template-errors.ts';
 import { NO_PACKS, providerLookup, type TemplatePacks } from './template-packs.ts';
 import { toSiteView } from './views.ts';
@@ -244,6 +245,20 @@ export class TemplateHealthService {
   }
 
   async #probeOne(
+    template: TemplateRecord,
+    site: TemplateSiteRecord,
+    source: ProbeSource,
+    signal: AbortSignal | undefined,
+  ): Promise<ProbeVerdict> {
+    return await inTemplateSpan(
+      'template.probe',
+      { 'browserhive.template_id': template.templateId, 'browserhive.site': site.siteId },
+      () => this.#probeGuarded(template, site, source, signal),
+      (verdict) => ({ 'browserhive.outcome': verdict.outcome }),
+    );
+  }
+
+  async #probeGuarded(
     template: TemplateRecord,
     site: TemplateSiteRecord,
     source: ProbeSource,

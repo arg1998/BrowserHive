@@ -15,7 +15,7 @@ import { useRegistryStatus, useSitePack } from '../api.ts';
 import { DecisionFocusScope, focusElement } from '../decision-focus.tsx';
 import { HistoryTab } from '../HistoryTabs.tsx';
 import { useSitePacksLive } from '../live.ts';
-import { skippedText } from '../model.ts';
+import { NOT_DOWNLOADED_DETAIL, NOT_DOWNLOADED_TEXT, skippedText } from '../model.ts';
 import { usedByText } from '../pack-columns.tsx';
 import { DecisionCards, hasAvailable, pendingDecisions, RevealsNote } from '../UpdatesSection.tsx';
 import { CheckSection, SignInSection, TermsSection } from './AccessSections.tsx';
@@ -60,9 +60,13 @@ export function SitePackPage() {
         learnMoreDocs="sitePacks"
         badge={!view.enabled ? <Chip tone="muted">Turned off</Chip> : undefined}
         description={
-          <span className="font-mono text-sm [overflow-wrap:anywhere]">
-            {view.domains.join(', ')}
-          </span>
+          view.content_known ? (
+            <span className="font-mono text-sm [overflow-wrap:anywhere]">
+              {view.domains.join(', ')}
+            </span>
+          ) : (
+            <span className="text-sm text-muted-foreground">{NOT_DOWNLOADED_TEXT}</span>
+          )
         }
         meta={
           <span className="text-sm text-muted-foreground">
@@ -123,9 +127,10 @@ export function SitePackPage() {
         <div className="grid min-w-0 items-start gap-5 xl:grid-cols-[minmax(0,1fr)_22rem]">
           <div className="flex min-w-0 flex-col gap-4">
             {pack === null ? (
-              <p className="rounded-xl border bg-card p-5 text-base text-muted-foreground">
-                Only a local file that isn’t approved exists for this pack. Its content shows in the
-                review above.
+              <p className="rounded-xl border bg-card p-5 text-base text-muted-foreground text-pretty">
+                {view.content_known
+                  ? 'Only a local file that isn’t approved exists for this pack. Its content shows in the review above.'
+                  : NOT_DOWNLOADED_DETAIL}
               </p>
             ) : (
               <>

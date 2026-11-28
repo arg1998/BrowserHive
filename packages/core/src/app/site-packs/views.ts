@@ -88,6 +88,7 @@ export function toSitePackView(
   return {
     pack_id: entry.packId,
     title: display?.title ?? entry.listing?.title ?? entry.packId,
+    content_known: display != null,
     domains: [...(display?.domains ?? [])],
     identity_provider: display?.identity_provider ?? null,
     sources: sourcesOf(entry),

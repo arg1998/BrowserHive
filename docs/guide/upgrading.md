@@ -2,7 +2,7 @@
 
 BrowserHive follows semantic versioning from `0.1.0`. While the major version is `0`, breaking changes bump the minor version. Release notes are in the changelog and on GitHub Releases.
 
-> **Upgrading to 0.3.0 (the release with session templates and site packs) is one-way.** Its database (schema v10) cannot be opened by an older BrowserHive. To go back to an older release afterwards, stop BrowserHive, copy the pre-upgrade backup out of the data directory, move `browserhive.db*` aside, install the older release and restore that backup; you lose what was recorded since. See [Site packs: schema v10 cannot be downgraded](#site-packs-schema-v10-cannot-be-downgraded).
+> **Upgrading to 0.3.0 (the release with session templates and site packs) is one-way.** It migrates the database to schema v13, and one of those steps (v10) cannot be read by an older BrowserHive. To go back to an older release afterwards, stop BrowserHive, copy the pre-upgrade backup out of the data directory, move `browserhive.db*` aside, install the older release and restore that backup; you lose what was recorded since. See [Site packs: schema v10 cannot be downgraded](#site-packs-schema-v10-cannot-be-downgraded).
 
 ## Upgrade
 
@@ -69,9 +69,17 @@ What you may need to change:
 - **CORS preflights are honoured with request interception too.** Before 0.3.0, a session with a configured blocklist let the browser driver answer CORS preflights itself, so a page could send a cross-origin write the site refused at preflight. Now the browser sends every preflight to the site and honours its answer at every stealth level, with or without interception (a configured blocklist, every template browser). A page that relied on the old behaviour to reach an API that refuses its origin will now get a CORS error, as in a normal browser. With interception, BrowserHive keeps the site's preflight answers for the time the site allows, because the HTTP cache is off. See the templates guide's [known limits](templates.md#known-limits).
 - `browserhive version` lists Patchright only, and `browserhive doctor` has one browser row, `chromium (patchright)`.
 
+### To 0.3: other changes to know about
+
+- **`get_content` returns at most 60,000 characters per call by default.** A larger document comes back with `truncated: true` and a `next_offset`; call again with `offset` to read the rest, raise `max_chars` (up to 200,000), or pass `selector` to read one element. Before, the whole document came back in one result, which overflowed MCP clients on large pages. `snapshot` pages the same way. The new `get_text` tool returns a page's readable text, and works with `evaluate` disabled. In a template session the `[sealed]` redaction runs on the whole page before it is cut, so a sealed value never arrives split across two pages ([`get_content`](../reference/tools.md#get_content)).
+- **Headed windows start minimized.** A headed session's windows open minimized ([`headedWindows`](../reference/configuration.md#headedWindows), default `minimized`); `--headedWindows normal` restores ordinary background windows.
+- **Only three loopback names reach BrowserHive.** It answers `localhost`, `127.0.0.1` and `::1`, and refuses requests to `*.localhost`, other `127.x` addresses and IPv4-mapped forms. Point MCP clients and scripts at one of the three.
+- **One request by default: the site-pack update check.** Once a day BrowserHive downloads four small public files from `https://browserhive.ai/registry/v1/` to learn about new site-pack versions. Nothing is downloaded or applied by itself. Set [`sitePacksUpdateCheck`](../reference/configuration.md#sitePacksUpdateCheck) to `false` to stop it ([What the update check sends](security.md#what-the-update-check-sends)).
+- **New operator scopes.** `templates:read`, `templates:write`, `templates:login`, `sitepacks:read` and `sitepacks:write` are added. Operator tokens issued without `scopes`, or with every scope of 0.2.x, keep full access; a token issued with a narrower list does not gain them.
+
 ### Site packs: schema v10 cannot be downgraded
 
-The release that adds [site packs](site-packs.md) migrates the database to **schema v10**. This is BrowserHive's first migration that an older release cannot read:
+The release that adds [site packs](site-packs.md) migrates the database to **schema v13**. Its step to **schema v10** is BrowserHive's first migration that an older release cannot read (v9, v11, v12 and v13 only add tables and columns):
 
 - It rebuilds the table of operator requests so it can hold site checks and write confirmations, and adds three tables: the state of each site pack (the approved version, the local file's approval, pin and follow settings), every pack version offered and decided, and every guard decision.
 - It raises the database's oldest readable schema to 10. **Any older BrowserHive refuses to start** on the upgraded database with [`DB_NEWER_THAN_BINARY`](../reference/errors.md#DB_NEWER_THAN_BINARY) (exit code 3).
@@ -109,9 +117,6 @@ Everything recorded since the upgrade is lost with the restore: sessions, audit 
 
 Nothing else changes for existing templates: their sites stay generic sites until you approve a pack for them ([Sites with a site pack](templates.md#sites-with-a-site-pack)).
 
-### To 0.3: `get_content` returns pages
-
-- **`get_content` returns at most 60,000 characters per call by default.** A larger document comes back with `truncated: true` and a `next_offset`; call again with `offset` to read the rest, raise `max_chars` (up to 200,000), or pass `selector` to read one element. Before, the whole document came back in one result, which overflowed MCP clients on large pages. `snapshot` pages the same way. The new `get_text` tool returns a page's readable text, and works with `evaluate` disabled.
 
 ## Downgrade
 

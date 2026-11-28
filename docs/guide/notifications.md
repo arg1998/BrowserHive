@@ -42,7 +42,7 @@ Routine events are deliberately silent: a session opening, a page visit, a clean
 
 A notification about a site shares one thread with that site's other notifications, so a chat shows its sign-out, its re-login failures and its recovery in one place.
 
-**Re-login on … only queues.** Pressed as an [act button](#answer-from-your-phone) in Telegram, Discord or ntfy, it queues a re-login of that site; it never opens a window on a desktop nobody may be watching. The window opens when you press **Show window** on the template page, at the machine running BrowserHive ([In a window](templates.md#in-a-window)). The press runs with the scope `templates:login`, like the dashboard's **Re-login**, and is recorded in the audit log with who pressed it.
+**Re-login on … only queues.** Pressed as an [act button](#answer-from-your-phone) in Telegram, Discord or ntfy, it queues a re-login of that site; it never opens a window on a desktop nobody may be watching. The window opens when you press **Show window** on the template page, at the machine running BrowserHive ([In a window](templates.md#in-a-window)). The press runs with the scope `templates:login`, like the dashboard's **Re-login**, and is recorded in the audit log with who pressed it. A [webhook](#webhook) consumer of your own can do the same: `POST /api/v1/templates/{id}/relogin` with `{"site_id": "…", "queue": true}` queues the window without opening it ([REST](templates.md#over-the-rest-api)).
 
 ### Site packs
 

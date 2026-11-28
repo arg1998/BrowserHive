@@ -10,6 +10,11 @@
       "notes": "Selects the behaviour strategies keep-alive, device-bound-session and stealth-profile (standard) (D-72).",
       "released": "2026-11-17",
       "sha256": "509a6300de876b94116e7f3911e84a4e3a5886241378375a2fd7a6f97962ea6a"
+    },
+    "3": {
+      "notes": "Needs BrowserHive 0.3.0 or later (min_client), the first release with site packs. The rules are unchanged from version 2.",
+      "released": "2026-11-28",
+      "sha256": "9a6ac4f9d7d7d336225a47582818faac02d0f324af34f0a1f3cb5b2083da56ed"
     }
   }
 }

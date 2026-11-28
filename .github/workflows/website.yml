@@ -5,7 +5,7 @@ name: website
 # §10.8). Independent of the library pipeline in ci.yml.
 #
 # Registry: `registry-build` (no secrets) assembles the unsigned layout from registry/. On main,
-# when registry/ changed or a re-sign was asked for (registry-resign.yml, or a manual run with
+# when registry/ changed, the published index lags the commit (D76), or a re-sign was asked for (registry-resign.yml, or a manual run with
 # `sign`), `registry-sign` signs it in the `registry-signing` environment (owner approval, the
 # online key) without installing dependencies, and the deploy publishes it. Otherwise the deploy
 # carries the published registry over, verified, so a docs-only deploy never drops it. Signing is
@@ -115,6 +115,8 @@ jobs:
     needs: changes
     if: needs.changes.outputs.site == 'true'
     runs-on: ubuntu-latest
+    outputs:
+      pending: ${{ steps.pending.outputs.pending }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
@@ -126,6 +128,21 @@ jobs:
           key: 'bun-${{ runner.os }}-${{ hashFiles(''bun.lock'') }}'
       - run: bun install --frozen-lockfile
       - run: bun scripts/registry-build.ts --out "$RUNNER_TEMP/registry-unsigned"
+      # A push that did not touch registry/ still asks for a signature while the published index
+      # lags this commit (a rejected, cancelled or timed-out signing run; review #97 L1, D76).
+      - id: pending
+        if: >-
+          github.ref == 'refs/heads/main' && github.event_name == 'push' &&
+          needs.changes.outputs.registry != 'true' && vars.REGISTRY_PUBLISH == 'true'
+        run: |
+          if node scripts/registry-sign.mjs fetch --url "$REGISTRY_URL" --out "$RUNNER_TEMP/published"; then
+            pending="$(node scripts/registry-sign.mjs pending --artefact "$RUNNER_TEMP/registry-unsigned" --from "$RUNNER_TEMP/published")"
+          else
+            echo "::warning::the published registry could not be fetched; not asking for a signature"
+            pending=false
+          fi
+          echo "pending=$pending" >> "$GITHUB_OUTPUT"
+          if [ "$pending" = "true" ]; then echo "::notice::the published registry lags this commit: asking for a signature"; fi
       - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
         with:
           name: registry-unsigned
@@ -190,7 +207,8 @@ jobs:
     needs: [changes, registry-build]
     if: >-
       github.ref == 'refs/heads/main' && github.event_name != 'pull_request' &&
-      needs.changes.outputs.registry == 'true' && vars.REGISTRY_PUBLISH == 'true'
+      (needs.changes.outputs.registry == 'true' || needs.registry-build.outputs.pending == 'true') &&
+      vars.REGISTRY_PUBLISH == 'true'
     runs-on: ubuntu-latest
     environment: registry-signing
     permissions:

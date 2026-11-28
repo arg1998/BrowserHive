@@ -62,7 +62,7 @@ Everything the registry publishes comes from these files, never from git history
    3. reads GitHub's copy of the last signature (`scripts/registry-last-signed.mjs`: the newest `registry-signed` artefact of a successful `website.yml` or `registry-resign.yml` run of this repository on `main`, never a pull request's or a fork's; kept 90 days, refreshed by every weekly re-sign; unpacked as regular files only) and `registry/state.json`: the highest version either knows is the floor;
    4. reads the published layout and refuses to go on unless:
       - it verifies under the pinned roots, signed by an online key the commit's `keys.json` lists, or by one the published `keys.json` lists when the commit's `keys.json` is newer (a rotation or an emergency revocation the commit carries);
-      - its version is not below the floor, and not above it: a signature is always the floor plus one. A higher published version (`registry/state.json` lagging while GitHub's copy has expired) is followed only when the run sets **index_jump**, and never beyond the clients' fast-forward bound. An index signed by a key the commit revoked is never followed: the next signature is the floor plus one;
+      - its version is not below the floor, and not above it: a signature is always the floor plus one. A higher published version (`registry/state.json` lagging while GitHub's copy has expired) is followed only when the run sets **index_jump**, and at most 1 000 versions past the floor (so an install whose stored floor is below CI's still accepts it). An index signed by a key the commit revoked is never followed: the next signature is the floor plus one;
       - it was issued within the last 15 days, unless it is the last signature GitHub or `registry/state.json` knows (an old, validly signed copy cannot set the counter back);
       - every version it already published is unchanged;
    5. signs the next version, valid 14 days (never past the online key's `not_after`);
@@ -77,7 +77,7 @@ Everything the registry publishes comes from these files, never from git history
 
 Otherwise the deploy stops and the site keeps what it serves. A revoked online key's layout is never carried, kept or re-deployed. `website/scripts/deploy-guard.ts` also refuses any deploy, in CI or by `bun run website:deploy`, that would remove a published registry.
 
-**When signing runs.** Only when `registry/` changed, on the weekly re-sign, or on a manual run of the **website** workflow with **sign**. In every case, only once the repository variable `REGISTRY_PUBLISH` is `true`. When nothing is published yet, the signing job refuses unless the manual run also sets **first_publish**. When the published version is above every version `registry/state.json` and GitHub know, it refuses unless the run sets **index_jump** (check the version first).
+**When signing runs.** Only when `registry/` changed, when a push to `main` finds the published index listing other packs or versions than the commit (or another `keys.json`: a signing run that was rejected, cancelled or timed out, so the next push asks again), on the weekly re-sign, or on a manual run of the **website** workflow with **sign**. In every case, only once the repository variable `REGISTRY_PUBLISH` is `true`. When nothing is published yet, the signing job refuses unless the manual run also sets **first_publish**. When the published version is above every version `registry/state.json` and GitHub know, it refuses unless the run sets **index_jump** (check the version first).
 
 **Recording the version.** GitHub's copy of the last signature is the floor that keeps working by itself while a signature is less than 90 days old. `registry/state.json` is the floor that survives longer gaps: now and then, copy the version from the signing job's summary into its `index_version` in a pull request.
 
@@ -109,7 +109,7 @@ REGISTRY_DIR=/tmp/registry bun run website:deploy
 - **Environment.** Create `registry-signing` with these settings:
   - **Required reviewers**: you. Leave **Prevent self-review** off: you are the only maintainer.
   - **Deployment branches and tags**: selected branches, `main` only.
-  - **Secret**: `REGISTRY_ONLINE_KEY`. Store it in this environment only, never as a repository secret.
+  - **Secret**: `REGISTRY_ONLINE_KEY`. Store it in this environment only, never as a repository secret. The `secret-scope-canary` job in `ci.yml` names no environment and fails on every run while a repository or organisation secret of that name exists.
 - **Cloudflare token.** Keep the production `CLOUDFLARE_API_TOKEN` in the `website` environment (which is limited to `main`), and give previews a separate token or none. A token that pull-request code can read can replace what browserhive.ai serves. It cannot forge the registry, but it can withhold it.
 
 ## Key operations (the owner)
@@ -197,6 +197,14 @@ A root change needs a release, because the roots are built into each release. In
 `init-roots --replace` writes new keys, `.pub` files and pins. The transition itself is not automated yet, so plan it before running it. It needs:
 - a `keys.json` signed by both a remaining old root and a new one, so installs on either release accept it;
 - the signing job to verify the published layout against the new roots.
+
+### Not exercised or automated yet
+
+Accepted for 0.3.0; watch or plan them:
+
+- **The first production runs.** The signing job waiting for approval in `registry-signing`, the build attestation, `fetch` and `carry` against the live site, and `registry-resign.yml` calling `website.yml` (its `workflow_call` permissions and concurrency) have only run in tests and pull-request previews. Watch the first runs after the key ceremony.
+- **Root-key replacement** (above): `registry-keys.mjs` signs `keys.json` with one root, and the signing job verifies the published layout against the repository's roots, so the first signature after `init-roots --replace` refuses until the published `keys.json` carries a new root's signature.
+- **The attestation is not checked before `carry`.** A deploy that carries the published index verifies its signatures, not the build attestation (`gh attestation verify … --signer-workflow …/website.yml`).
 
 ## Local commands
 

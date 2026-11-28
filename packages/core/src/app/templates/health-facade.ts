@@ -138,6 +138,7 @@ export class TemplateHealthFacade {
       readonly siteId: string;
       readonly method: 'window' | 'vault';
       readonly letAgentsContinue: boolean;
+      readonly queue?: boolean;
     },
     principal: SessionPrincipal,
   ): Promise<ReloginResponse> {

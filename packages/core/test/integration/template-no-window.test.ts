@@ -485,14 +485,37 @@ async function closedPort(): Promise<number> {
   return address.port;
 }
 
-/** The command line of a running browser, without the executable (Linux `/proc`). */
-async function commandLine(context: BrowserContext): Promise<string[]> {
+/**
+ * The command line of a running browser, without the executable (Linux `/proc`). Chromium may
+ * rewrite its process title into one space-joined string, still ended by a NUL (seen on Linux 7.0):
+ * that title is Chromium's own command line, with the switches it adds itself placed before the
+ * page argument, so only the set of arguments compares (`rewritten`, D30 p).
+ */
+async function commandLine(
+  context: BrowserContext,
+): Promise<{ readonly args: string[]; readonly rewritten: boolean }> {
   const pid = await readBrowserPid(context.browser(), createCollectingLogger());
   if (pid === null) throw new Error('no browser pid');
   const raw = readFileSync(`/proc/${pid}/cmdline`, 'utf8');
-  // Chromium may rewrite its process title into one space-joined string (seen on Linux 7.0).
   const parts = raw.split('\0').filter(Boolean);
-  return (parts.length > 1 ? parts : raw.trim().split(' ').filter(Boolean)).slice(1);
+  if (parts.length > 1) return { args: parts.slice(1), rewritten: false };
+  const args = (parts[0] ?? '').trim().split(' ').filter(Boolean).slice(1);
+  return { args, rewritten: true };
+}
+
+/** `after` is `before` with its last argument (`about:blank`) replaced by `--no-startup-window`. */
+function expectNoStartupWindow(
+  before: { readonly args: string[]; readonly rewritten: boolean },
+  after: { readonly args: string[]; readonly rewritten: boolean },
+): void {
+  expect(before.args.at(-1)).toBe('about:blank');
+  const expected = [...before.args.slice(0, -1), '--no-startup-window'];
+  if (!before.rewritten && !after.rewritten) {
+    expect(after.args).toEqual(expected);
+    return;
+  }
+  expect(after.args).not.toContain('about:blank');
+  expect([...after.args].sort()).toEqual(expected.sort());
 }
 
 describe.if(LINUX)("a host's real command line (D-78)", () => {
@@ -556,9 +579,8 @@ describe.if(LINUX)("a host's real command line (D-78)", () => {
         const after = await commandLine(now);
         expect(now.pages()).toHaveLength(0);
         await now.close();
-        expect(before.at(-1)).toBe('about:blank');
-        expect(after).toEqual([...before.slice(0, -1), '--no-startup-window']);
-        if (proxy !== null) expect(after).toContain(`--proxy-server=${proxy.server}`);
+        expectNoStartupWindow(before, after);
+        if (proxy !== null) expect(after.args).toContain(`--proxy-server=${proxy.server}`);
       } finally {
         await removeTree(dir).catch(() => undefined);
       }

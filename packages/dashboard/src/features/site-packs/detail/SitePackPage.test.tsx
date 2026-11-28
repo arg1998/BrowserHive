@@ -40,6 +40,28 @@ async function click(element: HTMLElement) {
 }
 
 describe('SitePackPage', () => {
+  it('a registry-only pack not downloaded yet shows no domains or policies, only that (D85)', async () => {
+    const view = packView({
+      content_known: false,
+      domains: [],
+      sources: ['remote'],
+      approved: null,
+      offer: null,
+      previous: null,
+      pending: [],
+      stance: 'allowed',
+      write_policy_default: 'allow',
+    });
+    mount({ 'GET /site-packs/linkedin.com': packDetail(view, { pack: null, versions: [] }) });
+    expect(await screen.findByRole('heading', { level: 1, name: 'LinkedIn' })).toBeDefined();
+    expect(screen.getByText('Not downloaded yet')).toBeDefined();
+    expect(
+      screen.getByText(/the registry index lists this pack’s versions but not its content/),
+    ).toBeDefined();
+    expect(screen.queryByText(/Only a local file/)).toBeNull();
+    expect(screen.queryByText('The site’s terms allow automated access')).toBeNull();
+  });
+
   it('shows every section as text with provenance and versions; axe clean', async () => {
     const view = mount({ 'GET /site-packs/linkedin.com': packDetail() });
     expect(await screen.findByRole('heading', { level: 1, name: 'LinkedIn' })).toBeDefined();

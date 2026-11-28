@@ -1,7 +1,12 @@
 /** @module cli/commands/sitepacks-verify-layout — `browserhive sitepacks verify <dir>` for a signed registry layout (spec 13 §10.1, §11.5, T4a): `keys.json` against the root keys pinned in this binary, `index.json` against its online keys, every listed pack file against the index, with the same verifier a fetch uses (`verifySignedLayout`). Offline; no stored floors (the server keeps those). A layout signed by any other root (a pull-request preview's test key) is refused. */
 import { join } from 'node:path';
 import type { SitePacksTrustRoot } from '@browserhive/core/ports/site-packs';
-import { type LayoutReader, PINNED_TRUST_ROOT, verifySignedLayout } from '@browserhive/core/server';
+import {
+  type LayoutReader,
+  PINNED_TRUST_ROOT,
+  sitePackClientVersion,
+  verifySignedLayout,
+} from '@browserhive/core/server';
 import type { CliFileSystem, CommandContext } from '../deps.ts';
 import { EXIT, type ExitCode } from '../invocation.ts';
 import { printable } from '../output/printable.ts';
@@ -73,7 +78,7 @@ export async function verifyLayoutDir(context: CommandContext, dir: string): Pro
     read: layoutReader(context.deps.fs, dir),
     root,
     now: context.deps.clock.now(),
-    binaryVersion: context.deps.appVersion,
+    binaryVersion: sitePackClientVersion(context.deps.appVersion),
   });
   const keys = report.keys;
   const index = report.index;

@@ -70,7 +70,7 @@ export const TEMPLATE_HEALTH_ROUTES = [
     operationId: 'startTemplateRelogin',
     tags,
     summary:
-      "Re-login a site: `window` opens a window at the site on the machine running BrowserHive (the template's agents wait meanwhile unless let_agents_continue); `vault` fills the linked vault binding in the background as template:<id>.",
+      "Re-login a site: `window` opens a window at the site on the machine running BrowserHive (the template's agents wait meanwhile unless let_agents_continue); `vault` fills the linked vault binding in the background as template:<id>; `queue` only queues the window (as a notification's Re-login button does) until Show window or a re-login on that machine opens it.",
     request: { params: TemplateIdParams, body: StartReloginRequest },
     responses: { 200: ReloginResponse },
     errors: [
@@ -90,6 +90,7 @@ export const TEMPLATE_HEALTH_ROUTES = [
             siteId: input.body.site_id,
             method: input.body.method,
             letAgentsContinue: input.body.let_agents_continue,
+            queue: input.body.queue,
           },
           { subject: requirePrincipal(principal).subject },
         ),

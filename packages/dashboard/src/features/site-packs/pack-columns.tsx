@@ -7,7 +7,14 @@ import { RelativeTime } from '@/components/shared/RelativeTime.tsx';
 import type { DataTableColumn } from '@/components/shared/use-data-table.ts';
 import { printable } from '@/lib/format/printable.ts';
 import { useRegistryName } from './api.ts';
-import { FOLLOW_LABEL, provenanceText, shortPath, shortProvenance, skippedText } from './model.ts';
+import {
+  FOLLOW_LABEL,
+  NOT_DOWNLOADED_TEXT,
+  provenanceText,
+  shortPath,
+  shortProvenance,
+  skippedText,
+} from './model.ts';
 import { LocalOverrideBadge, LocalStatePill, ShaText } from './PackBits.tsx';
 import { EnabledSwitch, FollowToggle, PackMenu } from './PackControls.tsx';
 import {
@@ -63,9 +70,13 @@ export function PackTitleCell({ pack }: { readonly pack: SitePackView }) {
         ) : null}
         <UpdateChip pack={pack} />
       </span>
-      <span className="font-mono text-sm leading-5 text-muted-foreground [overflow-wrap:anywhere]">
-        <Plain>{pack.domains.join(', ')}</Plain>
-      </span>
+      {pack.content_known ? (
+        <span className="font-mono text-sm leading-5 text-muted-foreground [overflow-wrap:anywhere]">
+          <Plain>{pack.domains.join(', ')}</Plain>
+        </span>
+      ) : (
+        <span className="text-sm leading-5 text-muted-foreground">{NOT_DOWNLOADED_TEXT}</span>
+      )}
       {needsClientText(pack) !== null ? (
         <span className="text-sm text-muted-foreground">
           {printable(needsClientText(pack) ?? '')}

@@ -27760,6 +27760,10 @@
           "let_agents_continue": {
             "type": "boolean",
             "default": false
+          },
+          "queue": {
+            "type": "boolean",
+            "default": false
           }
         },
         "required": [
@@ -28254,6 +28258,9 @@
                 },
                 "title": {
                   "type": "string"
+                },
+                "content_known": {
+                  "type": "boolean"
                 },
                 "domains": {
                   "type": "array",
@@ -28978,6 +28985,7 @@
               "required": [
                 "pack_id",
                 "title",
+                "content_known",
                 "domains",
                 "identity_provider",
                 "sources",
@@ -30620,6 +30628,9 @@
               "title": {
                 "type": "string"
               },
+              "content_known": {
+                "type": "boolean"
+              },
               "domains": {
                 "type": "array",
                 "items": {
@@ -31343,6 +31354,7 @@
             "required": [
               "pack_id",
               "title",
+              "content_known",
               "domains",
               "identity_provider",
               "sources",
@@ -32480,6 +32492,9 @@
               "title": {
                 "type": "string"
               },
+              "content_known": {
+                "type": "boolean"
+              },
               "domains": {
                 "type": "array",
                 "items": {
@@ -33203,6 +33218,7 @@
             "required": [
               "pack_id",
               "title",
+              "content_known",
               "domains",
               "identity_provider",
               "sources",
@@ -33379,6 +33395,9 @@
               "title": {
                 "type": "string"
               },
+              "content_known": {
+                "type": "boolean"
+              },
               "domains": {
                 "type": "array",
                 "items": {
@@ -34102,6 +34121,7 @@
             "required": [
               "pack_id",
               "title",
+              "content_known",
               "domains",
               "identity_provider",
               "sources",
@@ -51812,7 +51832,7 @@
         "tags": [
           "templates"
         ],
-        "summary": "Re-login a site: `window` opens a window at the site on the machine running BrowserHive (the template's agents wait meanwhile unless let_agents_continue); `vault` fills the linked vault binding in the background as template:<id>.",
+        "summary": "Re-login a site: `window` opens a window at the site on the machine running BrowserHive (the template's agents wait meanwhile unless let_agents_continue); `vault` fills the linked vault binding in the background as template:<id>; `queue` only queues the window (as a notification's Re-login button does) until Show window or a re-login on that machine opens it.",
         "security": [
           {
             "cookieAuth": []
@@ -51845,7 +51865,7 @@
         },
         "responses": {
           "200": {
-            "description": "Re-login a site: `window` opens a window at the site on the machine running BrowserHive (the template's agents wait meanwhile unless let_agents_continue); `vault` fills the linked vault binding in the background as template:<id>.",
+            "description": "Re-login a site: `window` opens a window at the site on the machine running BrowserHive (the template's agents wait meanwhile unless let_agents_continue); `vault` fills the linked vault binding in the background as template:<id>; `queue` only queues the window (as a notification's Re-login button does) until Show window or a re-login on that machine opens it.",
             "content": {
               "application/json": {
                 "schema": {

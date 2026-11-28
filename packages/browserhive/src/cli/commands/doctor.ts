@@ -1,5 +1,6 @@
 /** @module cli/commands/doctor — `browserhive doctor [--json]`: runs every host check, prints a table, exits 0 (all ✓), 1 (any ✗) or 2 (warnings only) (spec 08 §7.1) */
 import type { Channel } from '@browserhive/contracts/enums';
+import { sitePackClientVersion } from '@browserhive/core/server';
 import { resolveBundledPacksDir } from '../../composition/site-packs.ts';
 import type { CommandContext } from '../deps.ts';
 import { EXIT, type ExitCode, type Invocation } from '../invocation.ts';
@@ -121,7 +122,7 @@ export async function runChecks(
       dataDir,
       config,
       bundledDir: resolveBundledPacksDir(),
-      binaryVersion: deps.appVersion,
+      binaryVersion: sitePackClientVersion(deps.appVersion),
     }),
   );
   if (config !== null && resolution.ok) {

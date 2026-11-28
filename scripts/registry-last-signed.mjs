@@ -4,7 +4,8 @@
  * @module scripts/registry-last-signed — GitHub's copy of the last registry signature (review #97
  * M1, R1; verification #99 N1, N4): the newest unexpired `registry-signed` artefact uploaded by a
  * run of **this** repository's `website.yml` or `registry-resign.yml` on `main`, started by `push`,
- * `schedule` or `workflow_dispatch`, that succeeded. Artefacts of pull requests (forks included)
+ * `schedule` or `workflow_dispatch`, that succeeded, whose commit is on the `main` branch (not a
+ * tag named `main`, D89). Artefacts of pull requests (forks included)
  * never qualify. The zip is unpacked by hand, regular files only (no symlinks, no `..`, no
  * absolute paths). It is only a floor and a fallback: `registry-sign.mjs` verifies it against the
  * pinned roots before using it. Dependency-free: `node:fs`, `node:path`, `node:zlib` and `fetch`.
@@ -131,21 +132,59 @@ export async function findLastSigned(api, repo) {
     )
     .sort((a, b) => Date.parse(b.created_at) - Date.parse(a.created_at))
     .slice(0, MAX_CANDIDATES);
+  /** @type {string | null | undefined} */
+  let mainSha;
   for (const artifact of candidates) {
     const run = await api(`/repos/${repo}/actions/runs/${artifact.workflow_run?.id}`);
-    const path = String(run?.path ?? '').split('@')[0] ?? '';
+    const [path = '', ref] = String(run?.path ?? '').split('@');
     if (
       EVENTS.has(run?.event) &&
       WORKFLOWS.has(path) &&
+      // A called workflow names its ref (`…@refs/heads/main`); a tag named `main` is not the
+      // branch (D89).
+      (ref === undefined || ref === 'refs/heads/main') &&
       run?.head_branch === 'main' &&
       run?.head_repository?.full_name === repo &&
       run?.repository?.full_name === repo &&
       run?.conclusion === 'success'
     ) {
-      return artifact;
+      // `head_branch` is also `main` for a run on a tag named `main` (a manual run can target
+      // one): the run's commit must be on the branch itself (D89).
+      if (mainSha === undefined) mainSha = await branchTip(api, repo);
+      if (mainSha !== null && (await onBranch(api, repo, run?.head_sha, mainSha))) return artifact;
     }
   }
   return null;
+}
+
+/**
+ * The tip of the `main` branch (`refs/heads/main`, never a tag of that name), or `null`.
+ *
+ * @param {(path: string) => Promise<any>} api
+ * @param {string} repo
+ * @returns {Promise<string | null>}
+ */
+async function branchTip(api, repo) {
+  const ref = await api(`/repos/${repo}/git/ref/heads/main`);
+  const sha = ref?.ref === 'refs/heads/main' ? ref?.object?.sha : undefined;
+  return typeof sha === 'string' && /^[0-9a-f]{40}$/.test(sha) ? sha : null;
+}
+
+/**
+ * Whether `sha` is the branch tip or one of its ancestors (both sides given as commit hashes, so
+ * no ref name is resolved).
+ *
+ * @param {(path: string) => Promise<any>} api
+ * @param {string} repo
+ * @param {unknown} sha
+ * @param {string} tip
+ * @returns {Promise<boolean>}
+ */
+async function onBranch(api, repo, sha, tip) {
+  if (typeof sha !== 'string' || !/^[0-9a-f]{40}$/.test(sha)) return false;
+  if (sha === tip) return true;
+  const compare = await api(`/repos/${repo}/compare/${sha}...${tip}`);
+  return compare?.status === 'ahead' || compare?.status === 'identical';
 }
 
 async function main() {

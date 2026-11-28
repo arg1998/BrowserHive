@@ -79,14 +79,26 @@ export type TemplateProbesPage = z.infer<typeof TemplateProbesPage>;
 /**
  * `POST /templates/{template_id}/relogin` request. `window` opens a window at the site on the
  * BrowserHive machine (agents paused unless `let_agents_continue`); `vault` fills the linked binding
- * in the background.
+ * in the background. `queue` (with `window`) only queues the window, as a notification's
+ * **Re-login** button does (D37): it opens when someone presses **Show window**
+ * (`POST …/host/show`) or starts a re-login of that site on that machine.
  */
-export const StartReloginRequest = z.strictObject({
-  site_id: TemplateSiteHost,
-  method: TemplateReloginMethod.default('window'),
-  /** Do not pause agents while the window is open (the urgent override, D-60). */
-  let_agents_continue: z.boolean().default(false),
-});
+export const StartReloginRequest = z
+  .strictObject({
+    site_id: TemplateSiteHost,
+    method: TemplateReloginMethod.default('window'),
+    /** Do not pause agents while the window is open (the urgent override, D-60). */
+    let_agents_continue: z.boolean().default(false),
+    /**
+     * Queue the window instead of opening it (a webhook consumer or script away from the machine,
+     * D37); an active re-login is returned as it is. Not with `vault` or `let_agents_continue`.
+     */
+    queue: z.boolean().default(false),
+  })
+  .refine((r) => !r.queue || (r.method === 'window' && !r.let_agents_continue), {
+    message: 'queue needs method window and no let_agents_continue',
+    path: ['queue'],
+  });
 /** `POST …/relogin` request. */
 export type StartReloginRequest = z.infer<typeof StartReloginRequest>;
 

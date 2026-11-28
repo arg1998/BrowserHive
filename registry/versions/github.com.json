@@ -10,6 +10,11 @@
       "notes": "Lists the sign-in form's post targets (sign_in.post), so a guard elsewhere on github.com is no longer read as one that can stop the sign-in.",
       "released": "2026-11-17",
       "sha256": "6755442a9de8e6438bc76479c150312493d1bc0d1538eddf6d8fdf35d144699d"
+    },
+    "3": {
+      "notes": "Needs BrowserHive 0.3.0 or later (min_client), the first release with site packs. The rules are unchanged from version 2.",
+      "released": "2026-11-28",
+      "sha256": "0e5bd2e437d2cab70dec36ef8c5a395c63b877407a1f4f38ccf125b8fe374306"
     }
   }
 }
