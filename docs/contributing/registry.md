@@ -198,6 +198,14 @@ A root change needs a release, because the roots are built into each release. In
 - a `keys.json` signed by both a remaining old root and a new one, so installs on either release accept it;
 - the signing job to verify the published layout against the new roots.
 
+### Not exercised or automated yet
+
+Accepted for 0.3.0; watch or plan them:
+
+- **The first production runs.** The signing job waiting for approval in `registry-signing`, the build attestation, `fetch` and `carry` against the live site, and `registry-resign.yml` calling `website.yml` (its `workflow_call` permissions and concurrency) have only run in tests and pull-request previews. Watch the first runs after the key ceremony.
+- **Root-key replacement** (above): `registry-keys.mjs` signs `keys.json` with one root, and the signing job verifies the published layout against the repository's roots, so the first signature after `init-roots --replace` refuses until the published `keys.json` carries a new root's signature.
+- **The attestation is not checked before `carry`.** A deploy that carries the published index verifies its signatures, not the build attestation (`gh attestation verify … --signer-workflow …/website.yml`).
+
 ## Local commands
 
 | Command | What it does |
