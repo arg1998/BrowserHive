@@ -21,6 +21,9 @@
  *                                                           ships: the live one if this commit stands
  *                                                           behind it, else GitHub's last signature,
  *                                                           else refuse (see carryCommand)
+ *   pending --artefact <dir> --from <dir>                   prints whether the published layout
+ *                                                           lags this commit's build (D76): a push
+ *                                                           to main then asks for a signature
  *
  * Every command takes `--repo <dir>` (default: this script's repository).
  */
@@ -709,6 +712,52 @@ function carryCommand(flags, repo) {
   );
 }
 
+/**
+ * Whether a push to `main` must ask for a signature although `registry/` did not change in it
+ * (review #97 L1, D76): a registry merge whose signing run was rejected, cancelled or timed out
+ * would otherwise stay unsigned until the weekly re-sign. Prints `true` when the published index
+ * lists other packs or versions than this commit's build, or the published `keys.json` is not the
+ * commit's (a rotation still to sign); `false` when they match, when nothing is published (the
+ * first publication is a manual run with first_publish) or when the live layout could not be
+ * fetched whole (a signing run would stop at the same fetch). Only a decision to request the
+ * owner's approval: nothing is verified or trusted here, the signing job checks everything.
+ *
+ * @param {Record<string, string | true>} flags @param {string} repo
+ */
+function pendingCommand(flags, repo) {
+  const artefact = resolve(required(flags, 'artefact'));
+  const from = resolve(required(flags, 'from'));
+  /** @param {boolean} value @param {string} why */
+  const answer = (value, why) => {
+    console.error(`registry-sign pending: ${why}`);
+    console.log(String(value));
+  };
+  if (existsSync(join(from, NOTHING_PUBLISHED))) return answer(false, 'nothing is published yet');
+  if (!LAYOUT_FILES.every((f) => existsSync(join(from, f))))
+    return answer(false, 'the published layout could not be fetched whole');
+  /** @param {string} dir @param {string} what */
+  const packsOf = (dir, what) => {
+    try {
+      return canonicalJson(jsonOf(readFileSync(join(dir, 'index.json')), what).packs ?? null);
+    } catch (error) {
+      if (!(error instanceof Refused)) throw error;
+      return null;
+    }
+  };
+  const built = packsOf(artefact, 'the built index.json');
+  if (built === null) refuse('the built index.json cannot be read');
+  if (packsOf(from, 'the published index.json') !== built)
+    return answer(true, "the published index lists other packs than this commit's build");
+  const commitKeysFile = join(repo, 'registry', 'keys', 'keys.json');
+  if (
+    existsSync(commitKeysFile) &&
+    !readFileSync(join(from, 'keys.json')).equals(readFileSync(commitKeysFile))
+  ) {
+    return answer(true, "the published keys.json is not this commit's");
+  }
+  return answer(false, "the published index lists this commit's packs");
+}
+
 async function main() {
   const { command, flags } = parseArgs(process.argv.slice(2));
   const here = dirname(fileURLToPath(import.meta.url));
@@ -716,7 +765,8 @@ async function main() {
   if (command === 'sign') signCommand(flags, repo);
   else if (command === 'fetch') await fetchCommand(flags);
   else if (command === 'carry') carryCommand(flags, repo);
-  else refuse('usage: registry-sign.mjs sign|fetch|carry … (see the header of this file)');
+  else if (command === 'pending') pendingCommand(flags, repo);
+  else refuse('usage: registry-sign.mjs sign|fetch|carry|pending … (see the header of this file)');
 }
 
 main().catch((error) => {
