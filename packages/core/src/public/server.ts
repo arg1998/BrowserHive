@@ -100,6 +100,7 @@ export {
   NO_TEMPLATES,
   type PackChangeClassification,
 } from '../domain/site-packs/classify.ts';
+export { SITE_PACKS_SINCE, sitePackClientVersion } from '../domain/site-packs/client-version.ts';
 export { issuesText, loadPackBytes, sha256Hex } from '../domain/site-packs/load.ts';
 export {
   type TemplateKey,

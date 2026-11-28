@@ -20,6 +20,7 @@ import {
   createSitePackCache,
   LocalPackSource,
   SitePackRegistry,
+  sitePackClientVersion,
 } from '@browserhive/core/server';
 
 /** How far up from this module the search for the bundled packs walks. */
@@ -86,15 +87,17 @@ export async function buildSitePacks(input: SitePacksInput): Promise<SitePackReg
     resolveBundledPacksDir() ??
     join(sitePacksRootOf(config.dataDir), 'no-bundled-packs');
   const localDir = localPacksDirOf(config);
+  // `min_client`/`max_client` are checked against this (a 0.2.x source build reads as 0.3.0, D44).
+  const binaryVersion = sitePackClientVersion(input.release);
   const registry = new SitePackRegistry({
     enabled: config.sitePacks,
-    bundled: new BundledPackSource({ dir: bundledDir, release: input.release }),
-    local: new LocalPackSource({ dir: localDir, binaryVersion: input.release }),
+    bundled: new BundledPackSource({ dir: bundledDir, release: input.release, binaryVersion }),
+    local: new LocalPackSource({ dir: localDir, binaryVersion }),
     cache: createSitePackCache(join(sitePacksRootOf(config.dataDir), 'cache')),
     localWriter: createLocalPackWriter(localDir),
     uow: input.uow,
     repos: input.repos,
-    binaryVersion: input.release,
+    binaryVersion,
     ids: input.ids,
     clock: input.clock,
     logger: input.logger,

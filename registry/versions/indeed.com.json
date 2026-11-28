@@ -10,6 +10,11 @@
       "notes": "Selects the behaviour strategies human-dwell (D-72).",
       "released": "2026-11-17",
       "sha256": "10dedf60f472992b84d352b2584ac3d7703b10461675ad9e684359068eacc306"
+    },
+    "3": {
+      "notes": "Needs BrowserHive 0.3.0 or later (min_client), the first release with site packs. The rules are unchanged from version 2.",
+      "released": "2026-11-28",
+      "sha256": "49ea8445cdfbed800726672a4044d8e259eab043e79d6c49192a6311c10b32b6"
     }
   }
 }

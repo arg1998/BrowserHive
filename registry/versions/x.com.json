@@ -10,6 +10,11 @@
       "notes": "Selects the behaviour strategies serialize-site and human-dwell (D-72).",
       "released": "2026-11-17",
       "sha256": "d80236fbbb1aca6f9dbc538c248f7893e519357fe3eec346001af6f2862230f8"
+    },
+    "3": {
+      "notes": "Needs BrowserHive 0.3.0 or later (min_client), the first release with site packs. The rules are unchanged from version 2.",
+      "released": "2026-11-28",
+      "sha256": "4e273ec5f582c0abeccbba92f10e93b6771e0c4647ae796cde9f9606bb2c1dd6"
     }
   }
 }

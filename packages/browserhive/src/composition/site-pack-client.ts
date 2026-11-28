@@ -20,6 +20,7 @@ import {
   type SitePackRegistry,
   SitePackRegistryClient,
   sha256Hex,
+  sitePackClientVersion,
 } from '@browserhive/core/server';
 import { sitePacksRootOf } from './site-packs.ts';
 
@@ -111,7 +112,7 @@ export async function buildSitePackClient(
       snapshot: createHeldLayoutStore(snapshotDirOf(input.bundledDir)),
     }),
     readFolder: readUnder,
-    binaryVersion: input.release,
+    binaryVersion: sitePackClientVersion(input.release),
     sha256: sha256Hex,
     ids: input.ids,
     clock: input.clock,

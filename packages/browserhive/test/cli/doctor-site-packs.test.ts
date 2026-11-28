@@ -62,10 +62,20 @@ async function row(
 
 describe('doctor: site packs', () => {
   it('bundled packs that verify are ✓ (a pack for a newer release is counted, not a problem)', async () => {
-    expect(await row({ [`${BUNDLED}/github.com.json`]: GITHUB })).toEqual({
+    const newer = JSON.stringify({ ...JSON.parse(GITHUB), min_client: '9.0.0' });
+    expect(await row({ [`${BUNDLED}/github.com.json`]: newer })).toEqual({
       check: 'site packs',
       status: 'ok',
       detail: `0 bundled packs (1 need a newer BrowserHive), ${NO_KEYS}, no registry snapshot in this build`,
+    });
+  });
+
+  it('a 0.2.x source build counts the bundled packs needing 0.3.0 as its own (D44)', async () => {
+    expect(JSON.parse(GITHUB).min_client).toBe('0.3.0');
+    expect(await row({ [`${BUNDLED}/github.com.json`]: GITHUB })).toEqual({
+      check: 'site packs',
+      status: 'ok',
+      detail: `1 bundled pack, ${NO_KEYS}, no registry snapshot in this build`,
     });
   });
 
