@@ -36,6 +36,31 @@ const PROBE_SCRIPT = `
   document.getElementById('probe').textContent = JSON.stringify(out);
 `;
 
+/**
+ * An attachment whose first 2 KiB go out at once (enough for Chromium to start the download without
+ * waiting to sniff more) and whose remainder is up to `rest`. Bun sends nothing, not even the
+ * headers, until `start` settles, so the slow part lives in `pull`.
+ */
+function attachmentStream(
+  filename: string,
+  rest: (controller: ReadableStreamDefaultController<Uint8Array>) => Promise<void>,
+): Response {
+  return new Response(
+    new ReadableStream<Uint8Array>({
+      start(controller) {
+        controller.enqueue(new TextEncoder().encode('x'.repeat(2048)));
+      },
+      pull: rest,
+    }),
+    {
+      headers: {
+        'content-type': 'application/octet-stream',
+        'content-disposition': `attachment; filename="${filename}"`,
+      },
+    },
+  );
+}
+
 /** A running fixture server. */
 export interface FixtureServer {
   readonly origin: string;
@@ -82,6 +107,31 @@ export function startFixtureServer(): FixtureServer {
             </form>`,
           );
         }
+        case '/form-with-search':
+          // A login form under a site search box, plus the fields an agent could misdirect a
+          // vault fill into (spec 13 T0e).
+          return html(
+            `<form id="search-form" role="search" action="/search"><input id="search" type="search" name="q" placeholder="Search"></form>
+            <textarea id="notes"></textarea><div id="editor" contenteditable="true"></div>
+            <form id="login" method="post" action="/submitted">
+              <input id="username" name="username" autocomplete="username">
+              <input id="password" name="password" type="password" autocomplete="current-password">
+              <input id="hidden-password" name="hidden" type="password" style="display:none">
+              <button id="submit" type="submit">Sign in</button>
+            </form>`,
+          );
+        case '/form-delayed':
+          // An SPA-style login form, rendered 1 s after load (spec 13 T0e: vault_fill waits for it).
+          return html(
+            `<div id="app"></div>
+            <script>setTimeout(() => {
+              document.getElementById('app').innerHTML =
+                '<form id="login" method="post" action="/submitted">' +
+                '<input id="username" name="username" autocomplete="username">' +
+                '<input id="password" name="password" type="password" autocomplete="current-password">' +
+                '<button id="submit" type="submit">Sign in</button></form>';
+            }, 1000);</script>`,
+          );
         case '/submitted': {
           const body = req.method === 'POST' ? await req.text() : '';
           return html(
@@ -110,9 +160,35 @@ export function startFixtureServer(): FixtureServer {
             },
           });
         case '/download-page':
-          return html('<a id="download" href="/download" download="fixture.txt">download</a>');
+          return html(
+            '<a id="download" href="/download" download="fixture.txt">download</a>' +
+              '<a id="download-broken" href="/download-broken" download>broken download</a>',
+          );
+        case '/download-broken':
+          // The transfer breaks after the first bytes; Chromium marks the download canceled.
+          return attachmentStream('broken.bin', async (controller) => {
+            await Bun.sleep(100);
+            controller.error();
+          });
+        case '/download-stall': {
+          // A transfer that sends its first bytes, then stalls for `ms` (default 10 s).
+          const ms = Number(url.searchParams.get('ms') ?? '10000');
+          return attachmentStream('stall.bin', async (controller) => {
+            await Bun.sleep(ms);
+            try {
+              controller.close();
+            } catch {
+              // The client went away (download cancelled, server stopped).
+            }
+          });
+        }
         case '/popup':
           return html(`<button id="open" onclick="window.open('/', '_blank')">open</button>`);
+        case '/to-file':
+          // A site-initiated navigation to a local file (the URL-scheme backstop suite).
+          return html(
+            `<p id="to-file">leaving</p><script>window.__tried = true; location = 'file:///etc/hosts';</script>`,
+          );
         case '/probe':
           return html(`<pre id="probe"></pre><script>${PROBE_SCRIPT}</script>`);
         case '/slow': {
@@ -136,10 +212,16 @@ export function startFixtureServer(): FixtureServer {
               window.__setStorage = (v) => { localStorage.setItem(key, v); sessionStorage.setItem(key, v); document.cookie = key + '=' + v + '; path=/'; };
             </script>`,
           );
-        case '/set-cookie':
+        case '/set-cookie': {
+          // `max_age` makes it a persistent cookie (written to the profile's cookie database).
+          const maxAge = url.searchParams.get('max_age');
+          const name = url.searchParams.get('name') ?? 'fixture';
           return new Response('ok', {
-            headers: { 'set-cookie': `fixture=${url.searchParams.get('v') ?? '1'}; Path=/` },
+            headers: {
+              'set-cookie': `${name}=${url.searchParams.get('v') ?? '1'}; Path=/${maxAge === null ? '' : `; Max-Age=${maxAge}`}`,
+            },
           });
+        }
         case '/status': {
           const code = Number(url.searchParams.get('code') ?? '200');
           return html(`<p id="status">${code}</p>`).status === 200

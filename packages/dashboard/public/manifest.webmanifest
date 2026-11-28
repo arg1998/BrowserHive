@@ -27,7 +27,7 @@
   ],
   "shortcuts": [
     { "name": "Sessions", "url": "/sessions" },
-    { "name": "Attention", "url": "/attention" },
+    { "name": "Attentions", "url": "/attention" },
     { "name": "Logs", "url": "/logs" }
   ]
 }

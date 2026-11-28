@@ -86,7 +86,7 @@ describe('manifest.webmanifest', () => {
     expect(routes.size).toBeGreaterThan(10);
     expect(manifest.shortcuts).toEqual([
       { name: 'Sessions', url: '/sessions' },
-      { name: 'Attention', url: '/attention' },
+      { name: 'Attentions', url: '/attention' },
       { name: 'Logs', url: '/logs' },
     ]);
     for (const shortcut of manifest.shortcuts) expect(routes.has(shortcut.url)).toBe(true);

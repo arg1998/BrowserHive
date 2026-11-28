@@ -21,9 +21,10 @@
     },
     "packages/browserhive": {
       "name": "browserhive",
-      "version": "0.2.2",
+      "version": "0.2.3",
       "bin": {
         "browserhive": "./dist/bin.js",
+        "bh": "./dist/bin.js",
       },
       "dependencies": {
         "@hono/zod-openapi": "1.6.3",
@@ -43,6 +44,7 @@
         "@opentelemetry/sdk-trace-base": "^2.11.0",
         "@opentelemetry/semantic-conventions": "^1.43.0",
         "@scalar/hono-api-reference": "^0.12.1",
+        "acorn": "^8.18.0",
         "fflate": "^0.8.3",
         "hono": "4.13.11",
         "kysely": "0.29.6",
@@ -64,14 +66,14 @@
     },
     "packages/contracts": {
       "name": "@browserhive/contracts",
-      "version": "0.2.2",
+      "version": "0.2.3",
       "dependencies": {
         "zod": "4.6.7",
       },
     },
     "packages/core": {
       "name": "@browserhive/core",
-      "version": "0.2.2",
+      "version": "0.2.3",
       "dependencies": {
         "@browserhive/contracts": "workspace:*",
         "@hono/zod-openapi": "1.6.3",
@@ -91,6 +93,7 @@
         "@opentelemetry/sdk-trace-base": "^2.11.0",
         "@opentelemetry/semantic-conventions": "^1.43.0",
         "@scalar/hono-api-reference": "^0.12.1",
+        "acorn": "^8.18.0",
         "fflate": "^0.8.3",
         "hono": "4.13.11",
         "kysely": "0.29.6",
@@ -109,7 +112,7 @@
     },
     "packages/dashboard": {
       "name": "@browserhive/dashboard",
-      "version": "0.2.2",
+      "version": "0.2.3",
       "dependencies": {
         "@base-ui/react": "^1.8.0",
         "@browserhive/contracts": "workspace:*",
