@@ -13,6 +13,7 @@ export default defineConfig({
     ws: 'src/ws/index.ts',
     notifications: 'src/notifications/index.ts',
     'site-packs': 'src/site-packs/index.ts',
+    paths: 'src/paths/index.ts',
   },
   format: 'esm',
   platform: 'neutral',

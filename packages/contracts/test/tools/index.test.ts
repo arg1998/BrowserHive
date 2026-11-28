@@ -14,12 +14,12 @@ import {
 import { ToolPackId } from '../../src/tools/types.ts';
 
 describe('tool catalog', () => {
-  it('has 44 unique names in registration order', () => {
-    expect(ALL_TOOL_NAMES).toHaveLength(44);
-    expect(new Set(ALL_TOOL_NAMES).size).toBe(44);
+  it('has 46 unique names in registration order', () => {
+    expect(ALL_TOOL_NAMES).toHaveLength(46);
+    expect(new Set(ALL_TOOL_NAMES).size).toBe(46);
     expect(ALL_TOOL_NAMES[0]).toBe('launch_session');
-    expect(ALL_TOOL_NAMES[42]).toBe('vault_fill');
-    expect(ALL_TOOL_NAMES[43]).toBe('list_templates');
+    expect(ALL_TOOL_NAMES[44]).toBe('vault_fill');
+    expect(ALL_TOOL_NAMES[45]).toBe('list_templates');
     expect(Object.keys(TOOL_CONTRACTS)).toEqual([...ALL_TOOL_NAMES]);
     for (const name of ALL_TOOL_NAMES) expect(TOOL_CONTRACTS[name].name).toBe(name);
   });

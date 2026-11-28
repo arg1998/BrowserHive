@@ -124,6 +124,8 @@ Log in, set a new password (minimum 12 characters), and the seed file is shredde
 
 Keyboard: `⌘K` command palette (pages, sessions, actions), `⌘B` sidebar, `/` filter, `?` shortcuts. Theme: system, light or dark.
 
+Install app (account menu or palette) installs the dashboard as its own app window; when BrowserHive isn't running, the app shows a help page with the cause and the commands to start it, and an open dashboard shows a *Can't reach BrowserHive* banner that clears itself when the daemon is back (D-59).
+
 ## 7. Configuration in one page
 
 Precedence (rightmost wins): **defaults < environment < `browserhive.config.json` < CLI flags** (D-06). When a key comes from more than one source, startup logs which value shadowed which. Names are mechanical: CLI `--maxSessions`, env `BROWSERHIVE_MAX_SESSIONS`, JSON `"maxSessions"`. Unknown or misspelled keys stop startup with a suggestion. A string in the config file may reference environment variables (`"authTokens": "ci:{env:CI_TOKEN}"`, `{env:NAME:-default}`), so a checked-in file can leave its secrets to the environment; `config show`, the startup log and the dashboard name the variable each value came from (D-29).
@@ -152,7 +154,7 @@ Full table with every key, type, validation and example: `docs/configuration.md`
 
 Data directory defaults: `~/Library/Application Support/BrowserHive` (macOS), `%LOCALAPPDATA%\BrowserHive` (Windows), `$XDG_DATA_HOME/browserhive` or `~/.local/share/browserhive` (Linux). Layout in D-24.
 
-## 8. Tool catalog (44 tools)
+## 8. Tool catalog (46 tools)
 
 | Group | Tools |
 |---|---|
@@ -161,12 +163,12 @@ Data directory defaults: `~/Library/Application Support/BrowserHive` (macOS), `%
 | Navigation | `navigate` · `go_back` · `go_forward` · `reload` · `wait_for_url` |
 | Tabs | `new_tab` · `close_tab` · `switch_tab` · `list_tabs` |
 | Interaction | `click` · `type_text` · `fill` · `press_key` · `hover` · `select_option` · `scroll` · `drag_and_drop` |
-| Inspection | `screenshot` · `snapshot` · `get_content` · `evaluate` |
+| Inspection | `screenshot` · `snapshot` · `get_content` · `get_text` · `evaluate` |
 | Waits | `wait_for_selector` · `wait_for_load_state` |
 | Files | `upload_file` · `download_file` |
 | Dialogs | `accept_next_dialog` · `dismiss_next_dialog` |
 | Cookies & state | `get_cookies` · `set_cookies` · `set_viewport` · `set_extra_http_headers` |
-| Auth state | `save_storage_state` · `save_full_profile` · `list_saved_auths` |
+| Auth state | `save_storage_state` · `save_full_profile` · `list_saved_auths` · `delete_saved_auth` |
 | Vault | `vault_list_available` · `vault_fill` |
 | Attention (HTTP only) | `request_attention` · `get_attention_result` |
 | Templates | `list_templates` (and `launch_session({ template })`) |

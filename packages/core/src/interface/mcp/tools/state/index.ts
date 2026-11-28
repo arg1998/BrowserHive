@@ -24,8 +24,11 @@ function viewOf(session: Session): SessionView {
 }
 
 /**
- * `get_cookies`: full values go to the agent; the observation records shape only (D-20). A sealed
- * template session gets its sites' cookies without values and `sealed: true` (spec 13 §5.4).
+ * `get_cookies`: full values go to the agent; the observation records shape only (D-20).
+ * `include_values: false` empties every `value` and changes nothing else. It can only withhold
+ * values, never grant them: a sealed template session gets its sites' cookies without values and
+ * `sealed: true` (spec 13 §5.4) before `include_values` is looked at, so `include_values: true`
+ * changes nothing there.
  */
 export const getCookies = defineTool('get_cookies', {
   policies: [sessionOwnership],
@@ -37,7 +40,8 @@ export const getCookies = defineTool('get_cookies', {
     const cookies = await drive(ctx, { sessionId: session.id }, () => view.cookies(urls));
     const sealed = sealedCookies(session, cookies);
     if (sealed !== null) return json({ cookies: sealed, sealed: true as const });
-    return json({ cookies: cookies.map((c) => ({ ...c })) });
+    const keep = args.include_values;
+    return json({ cookies: cookies.map((c) => (keep ? { ...c } : { ...c, value: '' })) });
   },
 });
 

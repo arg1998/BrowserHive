@@ -2,7 +2,7 @@
 title: "MCP server and tools"
 spec: "02"
 status: Normative
-scope: The MCP server (identity, transports, authentication, client metadata), the declarative tool layer and its dispatcher, the stable catalog of 44 tools, the attention, auth-state and humanize models as agents see them, contract goldens, and the programmatic API.
+scope: The MCP server (identity, transports, authentication, client metadata), the declarative tool layer and its dispatcher, the stable catalog of 46 tools, the attention, auth-state and humanize models as agents see them, contract goldens, and the programmatic API.
 audience: Contributors implementing or changing the MCP layer and tools; authors of MCP clients and agents; reviewers of tool-contract changes.
 related:
   - 00-decisions.md
@@ -18,7 +18,7 @@ related:
 > RFC 2119 when they appear in uppercase. `D-NN` identifiers refer to entries in the
 > [decision log](00-decisions.md). Terminology follows the [specification index](README.md#conventions).
 
-Scope: the MCP server (transports, auth, capabilities), the declarative tool layer and dispatcher, and the **stable catalog of 44 tools** (the 43 of 0.1.0 plus `list_templates`, spec 13 §5.1, added by its PR T1a). Decisions: D-02 (single port, official SDK), D-05 (contracts, snake_case wire), D-07 (error registry), D-08 (telemetry), D-09 (principals), D-12 (stable tool contract), D-15 (operator requests).
+Scope: the MCP server (transports, auth, capabilities), the declarative tool layer and dispatcher, and the **catalog of 46 tools** (the 43 of 0.1.0 plus `get_text`, `delete_saved_auth` and `list_templates` (spec 13 §5.1), 0.3.0; existing tools frozen, new tools additive under D-12). Decisions: D-02 (single port, official SDK), D-05 (contracts, snake_case wire), D-07 (error registry), D-08 (telemetry), D-09 (principals), D-12 (stable tool contract), D-15 (operator requests).
 
 The stability contract of this spec: **an agent that works against a release of BrowserHive MUST keep working, unchanged, against every later release with the same major version.** Names, parameter names, defaults, enums, result shapes and error codes are contract; changes are additive (D-12).
 
@@ -123,7 +123,7 @@ interface ToolDefinition<I extends z.ZodObject | undefined, O extends z.ZodType>
   policies: ToolPolicy[];               // e.g. sessionOwnership, urlBlocklist('url'), evaluateAllowed, sandboxPath('save_path')
   telemetry: { captureArgs: 'full' | 'shape' | 'none'; captureResult: 'full' | 'size' | 'none' };
   errors: ErrorCode[];                  // documented codes; the dispatcher may add INTERNAL_ERROR
-  since: string;                        // semver of first appearance ('0.1.0' for the first 43)
+  since: string;                        // semver of first appearance ('0.1.0' for the first 43, '0.3.0' for get_text, delete_saved_auth and list_templates)
   handler: (ctx: ToolCallContext, args: z.infer<I>) => Promise<ToolResult<z.infer<O>>>;
 }
 ```
@@ -244,9 +244,41 @@ Playwright actionability/timeout failures (`TimeoutError` or messages matching `
 | Tool | Input | Output | Errors | RO/D/I/OW |
 |---|---|---|---|---|
 | `screenshot` | `session_id` · `full_page: boolean=false` · `clip?: { x, y, width, height }` · `omit_background: boolean=false` · `save_path?: string` (relative ⇒ `<data-dir>/sessions/<id>/`; absolute must resolve under the session dir or `<data-dir>/uploads/` after realpath) · `tab_id?` | **content blocks**: `[{ type:'image', data: base64, mimeType:'image/png' }, …(save_path ? [{ type:'text', text: JSON.stringify({ saved_to }) }] : [])]`; `structuredContent: { saved_to?, width, height, bytes }` (additive; `width`/`height` are the PNG's own pixel size, read from its `IHDR`, so a `clip`, a `full_page` and a template page without a fixed viewport report their real size: workload test B3, which saw `0`). Same bytes archived at `<data-dir>/sessions/<id>/screenshots/<event_id>.png`; `screenshot.captured` is published after `tool.called` because the `screenshots` row references the `tool_calls` row | session, `TAB_NOT_FOUND`, `PATH_NOT_ALLOWED` | yes/no/yes/no |
-| `snapshot` | `session_id` · `tab_id?` | `{ session_id, url, tree: string }` (ARIA snapshot YAML) | session, `TAB_NOT_FOUND` | yes/no/yes/no |
-| `get_content` | `session_id` · `tab_id?` · `max_chars: int ≥ 0 = 100000` (`0` = no limit; added 2026-11-17 after a 5.5 MB webmail result) | `{ session_id, url, html, truncated?, total_chars?, notice? }`: HTML longer than `max_chars` is cut to its first `max_chars` characters (never inside a surrogate pair) after the vault and sealed redactions, with `truncated: true`, the full length and a notice pointing at `max_chars: 0` and `snapshot`. Tolerates a navigation in flight (`contentWhenSettled`): Playwright blocks a read until the pending document commits and then refuses it (`content: Unable to retrieve content because the page is navigating…`); the read is bounded by a fixed 5 s, and on the refusal it waits for `domcontentloaded` and reads once more within another 5 s. Still navigating answers `WAIT_TIMEOUT` with `what: 'the page to finish navigating'`. `snapshot` (`ariaSnapshot()`) and `title()` do not fail mid-navigation | same, `WAIT_TIMEOUT` | yes/no/yes/no |
+| `snapshot` | `session_id` · `tab_id?` · `selector?` · `max_chars: int 1..200000 = 60000` · `offset: int≥0 = 0` — without `selector`: `page.locator('body').ariaSnapshot()`; with it: `locator(selector).first().ariaSnapshot()` after a match count | `{ session_id, url, tree: string, total_chars, truncated, next_offset }` (ARIA snapshot YAML, paged) | session, `TAB_NOT_FOUND`, `ELEMENT_NOT_FOUND`, `INVALID_ARGUMENTS` (unparseable selector), `WAIT_TIMEOUT` | yes/no/yes/no |
+| `get_content` | `session_id` · `tab_id?` · `selector?` · `max_chars: int 1..200000 = 60000` · `offset: int≥0 = 0` — without `selector`: `page.content()`; with it: the first match's `outerHTML`, read like `get_text` | `{ session_id, url, html, total_chars, truncated, next_offset }`. Without `selector` it tolerates a navigation in flight (`contentWhenSettled`): Playwright blocks a read until the pending document commits and then refuses it (`content: Unable to retrieve content because the page is navigating…`); the read is bounded by a fixed 5 s, and on the refusal it waits for `domcontentloaded` and reads once more within another 5 s. Still navigating answers `WAIT_TIMEOUT` with `what: 'the page to finish navigating'`. `snapshot` (`ariaSnapshot()`) and `title()` do not fail mid-navigation | as `snapshot` | yes/no/yes/no |
+| `get_text` | `session_id` · `tab_id?` · `selector?` · `max_chars: int 1..200000 = 20000` · `offset: int≥0 = 0` | `{ session_id, url, text, total_chars, truncated, next_offset }` — readable text (§3.6.2) | as `snapshot` | yes/no/yes/no |
 | `evaluate` | `session_id` · `expression: string (min 1)` · `tab_id?` — IIFE auto-wrap decided by a parse (`acorn`, `ecmaVersion: 'latest'`, script, top-level `await` allowed), never by scanning characters: the expression is wrapped as `(<fn>)()` if and only if it is exactly one arrow or function expression (async and parenthesised forms included; an anonymous `function () {}` is parsed as an expression, and a lone function declaration counts too). Anything else, including an already-invoked IIFE, any other expression, several statements and input that does not parse, runs as written, so a syntax error comes back as the page's own `SyntaxError` (neither Playwright nor Patchright calls a function-valued string, so the wrap is needed); evaluation always runs in the page's main world via `evaluateMainWorld`, which passes Patchright's fourth positional `isolatedContext: false` when the host reports `isolatedEvaluate` (every Chromium host does, D-65; 11 §2.1) | `{ session_id, result: unknown }` | `EVALUATE_DISABLED` (per-session `disable_evaluate` **or** server `allowEvaluate=false`), session, `TAB_NOT_FOUND`, `SCRIPT_ERROR` (page-side throw or rejection, including a failed in-page `fetch`; `details.message` is the first line of the page error, redacted) | no/no/no/yes |
+
+#### 3.6.1 Paging (`get_content`, `get_text`, `snapshot`)
+
+One convention for the three reading tools: `max_chars` and `offset` in; `total_chars`, `truncated` and `next_offset` out.
+
+- Lengths and offsets are UTF-16 code units (JavaScript string length). A page never splits a surrogate pair: an end that would fall inside one moves back by one (or forward when the page would otherwise be empty), and an `offset` inside one moves back to the pair's start.
+- `truncated` is true when text follows the page; `next_offset` is then where it starts, else `null`. An `offset` at or past the end answers an empty page with `next_offset: null`. Reading from 0 along `next_offset` reassembles the text exactly, as long as the page does not change between calls (every call reads the page afresh).
+- Defaults: `get_text` 20,000, `get_content` and `snapshot` 60,000; the bound is 200,000 for all three (about 50k tokens, more than any MCP client shows in one result). **`get_content`'s default cap is a deliberate change of default in 0.3.0** (a D-12 exception taken for #60): before it, a 600–700 KB page came back whole and overflowed MCP clients. Small pages are unchanged apart from the three added keys.
+- Redaction (§2.3) runs on the whole text **before** it is cut, so a credential that would straddle a page boundary is still scrubbed, and the offsets index the text the agent receives. In a sealed template session the sealed redaction (spec 13 §5.4: every cookie value of the template's browser and storage value of its sites that could be a secret becomes `[sealed]`) runs there too, after the vault's, so a sealed value cut at a page boundary never reaches the agent in two halves. The dispatcher's scrub of the result then finds nothing more.
+- `selector` (all three) reads the first match. No match is `ELEMENT_NOT_FOUND` (`{ selector, count: 0 }`); a selector Playwright cannot parse is `INVALID_ARGUMENTS` on `selector`, not `INTERNAL_ERROR`.
+
+#### 3.6.2 `get_text`
+
+BrowserHive's own reader, not agent code: it runs under `disable_evaluate` and `allowEvaluate=false` (the evaluate gate is for agent-written script). It runs where page scripts can neither observe nor alter it:
+
+- **Patchright** (`capabilities.isolatedEvaluate`): `locator.evaluate`, isolated by default, with the driver's own element.
+- **Stock Playwright (Chromium)**: a CDP isolated world on the main frame (`Page.createIsolatedWorld` by a fixed name, so Chromium reuses it per document; `Runtime.evaluate` with a timeout). The selector is first counted by Playwright (utility world); the reader then resolves it with `querySelectorAll`. When that differs from Playwright's match (Playwright-only syntax such as `text=` or `>>`, or matches inside shadow roots), the read falls back to `locator.evaluate` in the **main** world for that call. Default-root reads and plain CSS selectors never use the main world.
+- A navigation that destroys the context mid-read is retried once after `domcontentloaded` (≤ 5 s); a second loss is `WAIT_TIMEOUT` ("the page to finish navigating").
+
+The text is a walk over the flat tree (open shadow roots, slots), not `innerText`:
+
+- Root without `selector`: the first `<main>` / `[role=main]` that is not `display: none`; else the page's only `<article>`; else `<body>` without `nav`, `aside`, `[role=navigation|complementary|banner|contentinfo]` and the `header`/`footer` that are not inside `article`, `aside`, `main`, `nav` or `section`. With `selector`, the first match, read whole (no chrome stripping, and the root itself is read even when hidden).
+- Skipped: `script`, `style`, `noscript`, `template`, `svg`, `head` content, iframes and embedded objects, `canvas`, media, and form controls (`input`, `textarea`, `select`, `datalist`: field values are never read), and every `display: none` subtree (the `hidden` attribute included) **except** a `role=tabpanel`, so inactive tab panels are read. Collapsed `<details>` content is read (it has no box but is not `display: none`), as is `hidden="until-found"` content.
+- Kept as written: text whose computed `white-space` preserves it (`pre*`, `break-spaces`), so `<pre>`/`<code>` blocks keep line breaks and indentation. Elsewhere white space collapses to one space and inline elements (`code`, `a`, `b`, …) stay inline.
+- Line breaks: a block box ends and starts a line; `p`, `h1`–`h6`, `pre`, `blockquote`, `ul`, `ol`, `dl`, `table`, `figure` and `hr` get a blank line around them; `<br>` is a line break; table cells are separated by a tab. Leading and trailing blank lines are trimmed.
+
+**Spec 13 follow-up.** Sealed template sessions must apply their redaction to `get_text` as well as `get_content` and `snapshot` (recorded for the templates program; this spec is not where sealing is defined).
+
+#### 3.6.3 `snapshot` and inline code (Playwright 1.63)
+
+Investigated for #60, where a docs page seemed to lose inline `<code>`. On Chromium with Playwright 1.63, inline `<code>` is **kept**: it appears as a `code:` node inside its paragraph, list item, cell, heading or link (Sphinx `<code><span class="pre">…</span></code>` included). What the ARIA snapshot does not hold, by design of the accessibility tree: the content of collapsed `<details>` (only the `group` and its summary), hidden tab panels, `aria-hidden` and `display: none` content, and the line structure of `<pre>` blocks (a `pre` has no role, so its text collapses into one line, and syntax-highlighting spans flatten). Phrasing elements without a role (`kbd`, `samp`, `var`, `span`) merge into the surrounding text. No change was made to `snapshot`; its description points to `get_text` for these cases, and the integration suite pins the `code:` node and the missing `<pre>` line breaks so a Playwright upgrade that changes either is noticed.
 
 ### 3.7 Waits
 
@@ -268,7 +300,7 @@ One-shot `page.once('dialog')`, auto-disarmed after 60 000 ms (`unref` timer).
 
 | Tool | Input | Output | Errors | RO/D/I/OW |
 |---|---|---|---|---|
-| `get_cookies` | `session_id` · `urls?: string[]` | `{ cookies: Cookie[] }` (**no `session_id`**; full values returned to the agent, but never persisted — D-20; in a sealed template session every `value` is `""` and the additive `sealed: true` is set, D-51) | session | yes/no/yes/no |
+| `get_cookies` | `session_id` · `urls?: string[]` · `include_values: boolean = true` | `{ cookies: Cookie[] }` (**no `session_id`**; full values returned to the agent, but never persisted — D-20). `include_values: false` sets every `value` to `''` and changes nothing else: the same shape sealed template sessions return. In a sealed template session every `value` is `""` and the additive `sealed: true` is set whatever `include_values` says (D-51, spec 13 §5.4): the sealing is decided first, so `include_values: true` cannot reveal a value | session | yes/no/yes/no |
 | `set_cookies` | `session_id` · `cookies: looseObject{ name: string, value: string, …}[]` (min 1, msg 'cookies must include at least one entry') | `{ added: number }` (**no `session_id`**) | session, `INVALID_ARGUMENTS` (Playwright cookie validation mapped to the field), `SESSION_SEALED` (sealed template session, D-51) | no/no/yes/no |
 | `set_viewport` | `session_id` · `width: int>0` · `height: int>0` · `tab_id?` — clamped to the asserted display when a fingerprint is active; invalidates the humanize cursor | `{ session_id, width, height, clamped?: true }` (`clamped` key only when true) | session, `TAB_NOT_FOUND` | no/no/yes/no |
 | `set_extra_http_headers` | `session_id` · `headers: Record<string,string>` — replaces previous extras; on stealth/fingerprint sessions identity-owned headers (`user-agent`, `accept-language`, `sec-ch-ua*`) are **refused, not thrown** | `{ session_id, applied: number, rejected: string[] }` | session | no/no/yes/no |
@@ -289,6 +321,7 @@ Names: `^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$`, no `..`; violation ⇒ `PATH_NOT_ALL
 | `save_storage_state` | `session_id` · `name` | `{ name, path, size }` (0600 file, manifest written) | session, `PATH_NOT_ALLOWED`, `SESSION_SEALED` (sealed template session, D-51) | no/no/yes/no |
 | `save_full_profile` | `session_id` · `name` — persistent sessions only; zips `userdata` (regular files only, regenerable caches excluded, streamed); writes identity seed sidecar when a fingerprint exists | `{ name, path, size }` | session, `INVALID_PERSISTENCE_CONFIG` ('save_full_profile is only valid for a session in persistent mode'), `PATH_NOT_ALLOWED` | no/no/yes/no |
 | `list_saved_auths` | *(none)* | `[{ name, kind: 'storage'\|'profile', saved_at, size }]` newest first — scoped to the caller's principal under `auth=token` (manifests record `owner`) | none | yes/no/yes/no |
+| `delete_saved_auth` (0.3.0) | `name` | `{ name, deleted: true }`; deletes the caller's snapshot of that name, either kind, with its identity seed; sessions already restored from it keep running | `AUTH_STATE_NOT_FOUND` (missing or another principal's name, same text: `No saved auth snapshot named '<name>'. …`, `details.kind` omitted), `PATH_NOT_ALLOWED` | no/yes/yes/no |
 
 ### 3.12 Attention (HTTP only)
 
@@ -328,7 +361,7 @@ In a session template's virtual session every fill returns `blocked` / `not_auth
 
 ### 3.14 Registration order (pinned)
 
-`launch_session, close_session, list_sessions, server_status, session_info, navigate, go_back, go_forward, reload, wait_for_url, new_tab, close_tab, switch_tab, list_tabs, click, type_text, fill, press_key, hover, select_option, scroll, drag_and_drop, screenshot, snapshot, get_content, evaluate, wait_for_selector, wait_for_load_state, accept_next_dialog, dismiss_next_dialog, get_cookies, set_cookies, set_viewport, set_extra_http_headers, upload_file, download_file, save_storage_state, save_full_profile, list_saved_auths, request_attention, get_attention_result, vault_list_available, vault_fill, list_templates` — 44 names (`list_templates` appended by spec 13 PR T1a, so the first 43 keep their positions), checked by the stdio handshake test against `tools/list`.
+`launch_session, close_session, list_sessions, server_status, session_info, navigate, go_back, go_forward, reload, wait_for_url, new_tab, close_tab, switch_tab, list_tabs, click, type_text, fill, press_key, hover, select_option, scroll, drag_and_drop, screenshot, snapshot, get_content, get_text, evaluate, wait_for_selector, wait_for_load_state, accept_next_dialog, dismiss_next_dialog, get_cookies, set_cookies, set_viewport, set_extra_http_headers, upload_file, download_file, save_storage_state, save_full_profile, list_saved_auths, delete_saved_auth, request_attention, get_attention_result, vault_list_available, vault_fill, list_templates` — 46 names, checked by the stdio handshake test against `tools/list`. A new tool is registered with its pack (`get_text` follows `get_content`, `delete_saved_auth` follows `list_saved_auths`, `list_templates` is the last); existing tools keep their relative order.
 
 ### 3.15 Templates
 
@@ -344,7 +377,7 @@ Rules the dispatcher and tools enforce on top of the shapes in §3. They are par
 
 | Guarantee | Behavior | How it surfaces |
 |---|---|---|
-| Ownership on every tool | the dispatcher applies ownership to every tool that names a session or request, including `close_session`, `list_sessions`, `list_saved_auths`, `get_attention_result` | foreign session ⇒ `closed:false` / not listed / "unknown request" — never an existence oracle |
+| Ownership on every tool | the dispatcher applies ownership to every tool that names a session or request, including `close_session`, `list_sessions`, `list_saved_auths`, `delete_saved_auth`, `get_attention_result` | foreign session ⇒ `closed:false` / not listed / "unknown request" — never an existence oracle |
 | `allowEvaluate=false` is enforced | `evaluate` throws `EVALUATE_DISABLED` when server `allowEvaluate=false` or session `disable_evaluate` | same code and message for both causes |
 | Server defaults are advertised | `launch_session` schema defaults are computed from `defaultHeadless` / `defaultChannel` at registration | visible in `tools/list` defaults |
 | Every call is observed | `INVALID_ARGUMENTS` and other pre-handler failures are observed like any failure | dashboard timeline row, `tool_calls.error_code` |
@@ -381,7 +414,7 @@ Enabled per session (`humanize: true`, requires stealth). Affects `click`, `hove
 ## 8. Contract goldens
 
 - `packages/contracts/test/goldens/tools/<name>.json`: for each tool `{ name, title, description (static part), inputSchema (JSON Schema as sent on the wire), outputSchema, annotations, since }`. `bun run test:goldens` compares the live registry to the files; a diff fails CI. Bless with `UPDATE_GOLDENS=1 bun run test:goldens` and include the diff in the PR with a changeset (`minor` for additive, `major` for anything else).
-- `stdio-handshake.test.ts` spawns the built CLI with `--transport stdio`, runs `initialize → tools/list → tools/call list_sessions`, asserts the 44 names and that nothing but JSON-RPC reaches stdout.
+- `stdio-handshake.test.ts` spawns the built CLI with `--transport stdio`, runs `initialize → tools/list → tools/call list_sessions`, asserts the 46 names and that nothing but JSON-RPC reaches stdout.
 - The dynamic part of `request_attention`'s description is tested separately against floor values 0 and 1800.
 
 ## 9. Programmatic API (`browserhive` package)
@@ -406,5 +439,6 @@ await server.stop({ deadlineMs?: 20_000 }); // idempotent; unwinds even after a 
 - `launch_options.chromiumSandbox`: `false` is refused (`UNSAFE_LAUNCH_ARG`, spec 11 §4); `true` is accepted in every `sandbox` mode because it only strengthens the posture, and makes the sandbox a requirement for that session (a host that cannot give it answers `SANDBOX_UNAVAILABLE`, never `INTERNAL_ERROR`).
 - `launch_session` gains `template` and the `TEMPLATE_*` codes additively, and `list_templates` arrives in a new pack (D-12, D-49); a template session reports `persistence_mode: 'memory'` so no enum changes (spec 13 §5.5).
 - `list_saved_auths` lists the caller's directory and also checks the `owner` field in `.meta.json`; a flat-layout manifest without it (for example one written by hand) is treated as owned by `local`. A flat-layout manifest whose `owner` is not `local` (written before 0.2.3, when all principals shared one directory) is moved into its owner's directory on the first store access after start: payloads and seed first, the manifest last, so an interrupted move is finished on the next access without losing a file. If the owner already has that name (a downgraded release saved it flat), the newer copy by `saved_at` is kept. A name that one principal had already overwritten before the upgrade cannot be told apart afterwards: it moves to whoever saved it last.
+- Saved logins are never expired automatically: silently dropping a login is worse than keeping it. The operator sees every principal's (`GET /auth-states`, the dashboard's Saved logins page, `browserhive saved-logins`) with when each was saved, and deletes them there (`DELETE /auth-states/{owner}/{name}`, audited) or the agent deletes its own with `delete_saved_auth`.
 - `instructions` on the server and `title` on tools are additive; the golden generator normalizes key order so an SDK reordering does not produce a false diff.
 - `resolved_by` of an attention outcome names who answered: the operator principal from the dashboard or the API, or, when the operator answered with an act button in a chat (03 §9.6, D-41), the platform alone (`telegram`, `discord`, `ntfy`): the operator's views and the audit keep the full actor (`telegram:<user id>`), but the agent is untrusted (D-09) and never learns the operator's chat identity. There is no tool that sends a notification, and none will be added to the core catalog: notifications derive only from facts BrowserHive observed (D-32). Scheduled digests and anomaly alerts (D-43, D-44) are computed from the recorded facts on the operator's schedule; no tool can trigger or suppress one. `request_attention` is the agent's way to reach a human, and it already produces the `attention.requested` notification (03 §9) that external channels deliver.

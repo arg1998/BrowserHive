@@ -233,6 +233,18 @@ export type Invocation =
       readonly path: string;
       readonly json: boolean;
     }
+  | {
+      readonly command: 'saved-logins-list';
+      readonly json: boolean;
+      readonly remote: RemoteTarget;
+    }
+  | {
+      readonly command: 'saved-logins-rm';
+      readonly name: string;
+      readonly owner: string | null;
+      readonly json: boolean;
+      readonly remote: RemoteTarget;
+    }
   | { readonly command: 'version'; readonly json: boolean };
 
 /** `?source=` of `sitepacks list` (`registry` is the remote source). */

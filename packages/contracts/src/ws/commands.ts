@@ -127,7 +127,8 @@ export const WS_TOPIC_SCOPES: {
     | 'notifications'
     | 'channels'
     | 'templates'
-    | 'site-packs']: Scope;
+    | 'site-packs'
+    | 'auth-states']: Scope;
 } = {
   sessions: 'sessions:read',
   session: 'sessions:read',
@@ -144,4 +145,5 @@ export const WS_TOPIC_SCOPES: {
   channels: 'channels:read',
   templates: 'templates:read',
   'site-packs': 'sitepacks:read',
+  'auth-states': 'sessions:read',
 };

@@ -17,6 +17,7 @@ export const WS_STATIC_TOPICS = [
   'channels',
   'templates',
   'site-packs',
+  'auth-states',
 ] as const;
 /** Static topic name. */
 export type WsStaticTopic = (typeof WS_STATIC_TOPICS)[number];

@@ -464,7 +464,7 @@ Message: `No saved {kind_label} snapshot named '{name}'. Use list_saved_auths to
 
 Hint: Call list_saved_auths and use one of the returned names.
 
-Cause: No snapshot of the requested kind exists under that name in the auth-states directory.
+Cause: The caller has no snapshot of the requested kind under that name. Another principal's snapshot of the same name is answered the same way.
 
 Resolution: Save one with save_storage_state or save_full_profile first.
 
@@ -473,7 +473,7 @@ Details:
 | Field | Type | Required | Constraints |
 |---|---|---|---|
 | `name` | `string` | yes | — |
-| `kind` | one of `storage`, `profile` | yes | — |
+| `kind` | one of `storage`, `profile` | no | — |
 
 <a id="PROFILE_FILE_LOCKED"></a>
 ### `PROFILE_FILE_LOCKED`
@@ -719,7 +719,7 @@ Details:
 
 Message: `The 'evaluate' tool is disabled for session '{session_id}'.`
 
-Hint: Use the structured tools (click, fill, get_content, snapshot) instead.
+Hint: Use the structured tools (click, fill, get_text, get_content, snapshot) instead.
 
 Cause: The session was launched with `disable_evaluate: true`, or the server runs with `allowEvaluate=false`.
 

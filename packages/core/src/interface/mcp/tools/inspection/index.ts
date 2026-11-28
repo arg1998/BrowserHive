@@ -1,8 +1,12 @@
-/** @module interface/mcp/tools/inspection — screenshot, snapshot, get_content, evaluate. */
+/** @module interface/mcp/tools/inspection — screenshot, snapshot, get_content, get_text, evaluate. */
 
 import { dirname, join } from 'node:path';
+import type { Page } from '../../../../ports/page-types.ts';
 import { sessionDirLayout } from '../../../../app/sessions/profile-dir.ts';
+import type { Session } from '../../../../domain/session/session.ts';
+import { AppError, isAppError } from '../../../../kernel/errors/app-error.ts';
 import { serializeError } from '../../../../kernel/errors/serialize-error.ts';
+import type { PageReadRequest } from '../../../../ports/page-actions.ts';
 import { requireSession, type ToolCallContext } from '../../context.ts';
 import {
   type ContentBlock,
@@ -14,9 +18,10 @@ import {
 import { evaluateAllowed, sandboxPath, sessionOwnership } from '../../policies.ts';
 import { resolveScreenshotSavePath } from '../../sandbox.ts';
 import { isolatedEvaluate } from '../interaction/act.ts';
-import { drive, pageOf, safeUrl } from '../shared.ts';
+import { drive, firstLine, pageOf, registryError, safeUrl } from '../shared.ts';
 import { contentWhenSettled } from './content.ts';
 import { wrapFunctionExpression } from './evaluate-wrap.ts';
+import { pageText, type TextPage } from './paging.ts';
 import { captureScreenshot, pngSize } from './screenshot-capture.ts';
 
 /** Content type of every tool screenshot. */
@@ -104,60 +109,143 @@ export const screenshot = defineTool('screenshot', {
   },
 });
 
-/** `snapshot`: ARIA accessibility tree (YAML). */
+/** Budget of one reading call's driver work, in ms (the tool `Timeout` default). */
+const READ_TIMEOUT_MS = 30_000;
+
+/** Playwright's selector parser errors (`Unexpected token … while parsing css selector …`, `Unknown engine …`). */
+const SELECTOR_SYNTAX_RE = /while parsing (?:css )?selector/;
+
+/** `ELEMENT_NOT_FOUND` for a reading tool's `selector` that matched nothing. */
+function notFound(selector: string): AppError<'ELEMENT_NOT_FOUND'> {
+  return registryError('ELEMENT_NOT_FOUND', { selector, count: 0 });
+}
+
+/**
+ * Runs a reading tool's driver work: a selector the driver cannot parse is `INVALID_ARGUMENTS` on
+ * `selector` (not `INTERNAL_ERROR`); everything else goes through the classifier.
+ */
+function reading<T>(
+  ctx: ToolCallContext,
+  session: Session,
+  selector: string | undefined,
+  what: string,
+  run: () => Promise<T>,
+): Promise<T> {
+  return drive(
+    ctx,
+    { sessionId: session.id, what, ...(selector !== undefined && { selector }) },
+    async () => {
+      try {
+        return await run();
+      } catch (err) {
+        if (isAppError(err) || selector === undefined) throw err;
+        if (!(err instanceof Error) || !SELECTOR_SYNTAX_RE.test(err.message)) throw err;
+        const message = firstLine(err).replace(/^[\w.]+:\s*/, '');
+        throw new AppError(
+          'INVALID_ARGUMENTS',
+          { issues: [{ path: 'selector', message }] },
+          { publicMessage: `selector: ${message}`, cause: err },
+        );
+      }
+    },
+  );
+}
+
+/**
+ * One of BrowserHive's own DOM reads (`get_text`, `get_content {selector}`), through the page-actions
+ * seam so it runs in an isolated world where the driver allows it. Not agent code: the evaluate
+ * gate does not apply.
+ */
+async function ownRead(
+  ctx: ToolCallContext,
+  session: Session,
+  page: Page,
+  kind: PageReadRequest['kind'],
+  selector: string | undefined,
+): Promise<string> {
+  const request: PageReadRequest = {
+    kind,
+    timeoutMs: READ_TIMEOUT_MS,
+    ...(selector !== undefined && { selector }),
+  };
+  const result = await reading(
+    ctx,
+    session,
+    selector,
+    kind === 'text' ? 'page text' : 'element html',
+    () => ctx.services.pageActions.readPage(page, isolatedEvaluate(session), request),
+  );
+  if (!result.found) throw notFound(selector ?? '');
+  return result.value;
+}
+
+/**
+ * Redacts the whole text first, then cuts the page: a credential that straddles a page boundary is
+ * still scrubbed, and the offsets index the text the agent actually receives. This is the one place
+ * every reading tool's text passes before it is cut (`get_content`, `get_text`, `snapshot`), so both
+ * redactions run here on the whole text: the vault's values, then a sealed template session's
+ * (spec 13 §5.4, deny by default). The dispatcher's pass over the result cannot see the two halves
+ * of a value cut at a page boundary.
+ */
+async function paged(
+  ctx: ToolCallContext,
+  session: Session,
+  text: string,
+  args: { readonly offset: number; readonly max_chars: number },
+): Promise<TextPage> {
+  const scrubbed = ctx.services.redaction.scrubText(session.id, text);
+  const sealed = (await ctx.sealedScrubber?.()) ?? null;
+  return pageText(sealed === null ? scrubbed : sealed(scrubbed), args.offset, args.max_chars);
+}
+
+/** `snapshot`: ARIA accessibility tree (YAML) of the body or of the first `selector` match, paged. */
 export const snapshot = defineTool('snapshot', {
   policies: [sessionOwnership],
   async handler(ctx, args) {
     const session = requireSession(ctx);
     const page = pageOf(ctx, session, args.tab_id);
-    const tree = await drive(ctx, { sessionId: session.id, what: 'aria snapshot' }, () =>
-      page.locator('body').ariaSnapshot(),
-    );
-    return json({ session_id: session.id, url: safeUrl(page), tree });
+    const selector = args.selector;
+    const full = await reading(ctx, session, selector, 'aria snapshot', async () => {
+      if (selector === undefined) return page.locator('body').ariaSnapshot();
+      const matches = page.locator(selector);
+      if ((await matches.count()) === 0) throw notFound(selector);
+      return matches.first().ariaSnapshot({ timeout: READ_TIMEOUT_MS });
+    });
+    const { chunk, ...paging } = await paged(ctx, session, full, args);
+    return json({ session_id: session.id, url: safeUrl(page), tree: chunk, ...paging });
   },
 });
 
 /**
- * `get_content`: `page.content()`, waiting out a navigation in flight once (`contentWhenSettled`),
- * cut to `max_chars` with a notice (workload test 2026-11-17: 5.5 MB for one webmail message).
+ * `get_content`: `page.content()` (waiting out a navigation in flight once, `contentWhenSettled`),
+ * or the `outerHTML` of the first `selector` match, paged (a webmail message was 5.5 MB in one
+ * result in the workload test of 2026-11-17).
  */
 export const getContent = defineTool('get_content', {
   policies: [sessionOwnership],
   async handler(ctx, args) {
     const session = requireSession(ctx);
     const page = pageOf(ctx, session, args.tab_id);
-    const html = await contentWhenSettled(ctx, page, session.id);
-    const url = safeUrl(page);
-    if (args.max_chars === 0 || html.length <= args.max_chars) {
-      return json({ session_id: session.id, url, html });
-    }
-    // Secrets (vault values, a sealed session's values) are redacted before the cut: a cut through
-    // one would leave its start where the dispatcher's redaction no longer recognizes it.
-    const scrubbed = ctx.services.redaction.scrubText(session.id, html);
-    const sealed = (await ctx.sealedScrubber?.()) ?? null;
-    const full = sealed === null ? scrubbed : sealed(scrubbed);
-    const cut = truncateChars(full, args.max_chars);
-    if (cut === full) return json({ session_id: session.id, url, html: full });
-    return json({
-      session_id: session.id,
-      url,
-      html: cut,
-      truncated: true as const,
-      total_chars: full.length,
-      notice:
-        `Cut to the first ${cut.length} of ${full.length} characters. Pass max_chars: 0 for all ` +
-        'of it, or use snapshot for the readable structure of the page.',
-    });
+    const full =
+      args.selector === undefined
+        ? await contentWhenSettled(ctx, page, session.id)
+        : await ownRead(ctx, session, page, 'outer_html', args.selector);
+    const { chunk, ...paging } = await paged(ctx, session, full, args);
+    return json({ session_id: session.id, url: safeUrl(page), html: chunk, ...paging });
   },
 });
 
-/** The first `max` characters of `text`, never splitting a surrogate pair. */
-export function truncateChars(text: string, max: number): string {
-  if (text.length <= max) return text;
-  const code = text.charCodeAt(max - 1);
-  const end = code >= 0xd800 && code <= 0xdbff ? max - 1 : max;
-  return text.slice(0, end);
-}
+/** `get_text`: BrowserHive's readable-text walk of the default root or the first `selector` match, paged. */
+export const getText = defineTool('get_text', {
+  policies: [sessionOwnership],
+  async handler(ctx, args) {
+    const session = requireSession(ctx);
+    const page = pageOf(ctx, session, args.tab_id);
+    const full = await ownRead(ctx, session, page, 'text', args.selector);
+    const { chunk, ...paging } = await paged(ctx, session, full, args);
+    return json({ session_id: session.id, url: safeUrl(page), text: chunk, ...paging });
+  },
+});
 
 /**
  * `evaluate`: refused by `evaluateAllowed` (session `disable_evaluate` or server
@@ -186,5 +274,5 @@ export const evaluate = defineTool('evaluate', {
 /** The inspection pack. */
 export const inspectionPack: ToolPack = {
   id: 'inspection',
-  tools: [screenshot, snapshot, getContent, evaluate],
+  tools: [screenshot, snapshot, getContent, getText, evaluate],
 };

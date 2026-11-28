@@ -1,6 +1,6 @@
 /** @module cli/registry — the command surface as data: commands, subcommands, positional arguments and command-owned flags (spec 08 §7, spec 12 §11) */
 import { CONFIG_KEYS, type ConfigKey } from '@browserhive/contracts/config';
-import { ADMIN_COMMAND, CHANNELS_COMMAND } from './registry-admin.ts';
+import { ADMIN_COMMAND, CHANNELS_COMMAND, SAVED_LOGINS_COMMAND } from './registry-admin.ts';
 import { jsonFlag, sub } from './registry-parts.ts';
 import { SITEPACKS_COMMAND } from './registry-sitepacks.ts';
 import { TEMPLATES_COMMAND } from './registry-templates.ts';
@@ -203,6 +203,7 @@ export const COMMANDS: readonly CommandDescriptor[] = [
   CHANNELS_COMMAND,
   TEMPLATES_COMMAND,
   SITEPACKS_COMMAND,
+  SAVED_LOGINS_COMMAND,
   {
     name: 'version',
     summary: 'Print version information',

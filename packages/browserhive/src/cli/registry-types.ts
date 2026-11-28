@@ -13,6 +13,7 @@ export const COMMAND_NAMES = [
   'channels',
   'templates',
   'sitepacks',
+  'saved-logins',
   'version',
   'help',
 ] as const;

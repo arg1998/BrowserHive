@@ -109,6 +109,10 @@ Everything recorded since the upgrade is lost with the restore: sessions, audit 
 
 Nothing else changes for existing templates: their sites stay generic sites until you approve a pack for them ([Sites with a site pack](templates.md#sites-with-a-site-pack)).
 
+### To 0.3: `get_content` returns pages
+
+- **`get_content` returns at most 60,000 characters per call by default.** A larger document comes back with `truncated: true` and a `next_offset`; call again with `offset` to read the rest, raise `max_chars` (up to 200,000), or pass `selector` to read one element. Before, the whole document came back in one result, which overflowed MCP clients on large pages. `snapshot` pages the same way. The new `get_text` tool returns a page's readable text, and works with `evaluate` disabled.
+
 ## Downgrade
 
 Nothing is ever migrated downward in place. Instead, each database records two numbers: its schema version, and the **oldest schema version whose code can still read it**. Purely additive migrations (new tables or columns) do not raise the second number.

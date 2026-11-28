@@ -1,4 +1,4 @@
-/** @module cli/registry-admin — the `admin` (reset-password, tokens) and `channels` commands as registry data */
+/** @module cli/registry-admin — the `admin` (reset-password, tokens), `channels` and `saved-logins` commands as registry data */
 import type { ConfigKey } from '@browserhive/contracts/config';
 import { jsonFlag as json, remoteFlags, serverFlags, sub } from './registry-parts.ts';
 import type { CommandDescriptor } from './registry-types.ts';
@@ -77,6 +77,37 @@ export const CHANNELS_COMMAND: CommandDescriptor = {
           defaultText: 'attention',
         },
         ...serverFlags,
+      ],
+    }),
+  ],
+  defaultSubcommand: ['list'],
+  args: [],
+};
+
+/** `saved-logins list | rm`: agents' saved logins over the REST API (spec 03 §4.6.1). */
+export const SAVED_LOGINS_COMMAND: CommandDescriptor = {
+  name: 'saved-logins',
+  summary: "List and delete agents' saved logins",
+  description:
+    'Saved logins are the snapshots agents keep with save_storage_state and save_full_profile. Talks to a running server over its REST API (--url, default the configured host and port) with an operator bearer (--token) or the dashboard cookie (--cookie). Sessions already restored from a deleted login keep running.',
+  flags: [],
+  configKeys: ['host', 'port', 'config', 'color'],
+  subcommands: [
+    sub(['list'], "List every principal's saved logins, newest first", {
+      flags: [json, ...remoteFlags],
+    }),
+    sub(['rm'], 'Delete a saved login and its identity seed', {
+      args: [{ name: 'name', required: true, describe: 'Saved-login name.' }],
+      flags: [
+        json,
+        {
+          name: 'owner',
+          kind: 'value',
+          placeholder: '<subject>',
+          describe:
+            'Principal that saved it (local without authentication). Needed only when several principals use the name.',
+        },
+        ...remoteFlags,
       ],
     }),
   ],

@@ -104,6 +104,12 @@ Every URL any agent visited, with the most visited domains, category tags for no
 
 The loaded rules and how often each one fired, lines in the file that do nothing (duplicates, refused patterns), attempts by source (tool boundary or network), sessions affected and top domains. **Reload blocklist** re-reads the file without a restart. When no blocklist is configured the page explains how to add one.
 
+## Saved logins
+
+The logins agents saved with `save_storage_state` (cookies, local storage and IndexedDB) or `save_full_profile` (the whole browser profile), for every principal: name, kind (**Cookies & storage** or **Full profile**), the principal that owns it, size, when it was saved, and the session it was saved from (a link while that session still exists). Search by name, owner or session, and sort by any column. The page updates live when an agent saves or deletes one.
+
+Saved logins hold live cookies and tokens, so delete the ones nobody needs: the trash button asks first, naming the login and its owner. Deleting removes the snapshot and the identity saved with it; sessions already restored from it keep running. An old date in **Saved** is a sign a login may have expired at the site. BrowserHive never deletes saved logins by itself. The same list and delete are available as `browserhive saved-logins` on the [command line](cli.md#saved-logins), and an agent can delete its own with `delete_saved_auth`. See [Saved logins are per principal](security.md#saved-logins-are-per-principal).
+
 ## Vault
 
 Available with `--vault bitwarden`.
@@ -133,3 +139,27 @@ Version, transport, uptime, bind address, live sessions and the browsers open ag
 Persisted notifications for attention requests, tool errors, crashed sessions and pending vault confirmations, grouped by day. Mark as read or dismiss, individually or all at once. Once an attention request or vault confirmation is settled (in the dashboard, by a timeout, or elsewhere), its row keeps its place and shows the outcome as a small pill (**resolved**, **expired**, or **closed** when the agent stopped waiting), and a toast still on screen for it closes. See [Notifications](notifications.md).
 
 **Channels** (Notifications → Channels) sends notifications to your phone through Telegram, Discord (webhook or bot), ntfy or a webhook: one card per channel with its status, last delivery, 24-hour counts and, when act buttons are on, whether answers from the chat reach BrowserHive; and an **Add channel** wizard with a live preview and a test message. Its **What to send** step switches **Answer from the chat** on and edits who may answer, and its **Reports** section sets a daily or weekly digest, the channel's time zone and the anomaly alerts; a card shows the next digest and **Send now** (a preview of the real digest, then a send on demand). The delivery log marks a digest sent after downtime as **late**. **Delivery log** lists every send, edit and delete, and says why anything was not sent. **Actions** lists every press of an act button: who, which button, from which chat, and what happened. **Reports** keeps every digest and anomaly alert once per period (the inbox's **Reports** chip shows the same), opens each as a page with its facts, chart and tables, and has **Reports in BrowserHive**: a digest and anomaly alerts for the dashboard itself, with no channel needed. See [Channels](notifications.md#channels), [Answer from your phone](notifications.md#answer-from-your-phone) and [Reports in BrowserHive](notifications.md#reports-in-browserhive).
+
+## Install as an app
+
+The dashboard installs as an app: it opens in its own window with its own icon in your launcher, dock or taskbar, with shortcuts to Sessions, Attentions and Logs where your system shows them. When BrowserHive is not running, the app shows a help page that says why and which command starts it, and opens the dashboard as soon as BrowserHive is ready (see [The app says BrowserHive isn't running](troubleshooting.md#the-app-says-browserhive-isnt-running)).
+
+The app is only a window onto the dashboard: BrowserHive itself must be running, and every screen still comes from it.
+
+If BrowserHive stops while the dashboard is open (in the app or in a tab), a banner under the top bar says *Can't reach BrowserHive* after about 15–20 seconds. **What to do** shows the same explanation and commands as the help page. The banner clears by itself, without a reload, as soon as BrowserHive answers again.
+
+**Install it.** Open **Install app** in the account menu (top right) or run *Install BrowserHive as an app* from the command palette (`⌘K` / `Ctrl K`). Inside the installed app the item is hidden. Where the browser can install directly (Chrome, Edge and other Chromium browsers), it shows its own install dialog; otherwise the dashboard shows the steps for your browser:
+
+- **Chrome:** the install icon at the right of the address bar, or ⋮ › *Cast, save, and share* › *Install page as app…*
+- **Edge:** *App available* in the address bar, or … › *More tools* › *Apps* › *Install this site as an app*.
+- **Other Chromium browsers:** the install icon in the address bar, or *Install* in the browser menu.
+- **Android (Chrome):** ⋮ › *Add to Home screen* or *Install app*.
+- **iPhone and iPad:** Share › *Add to Home Screen*.
+- **Safari on macOS:** File › *Add to Dock*. Then open the new app once while BrowserHive is running: from then on it can show the help page when BrowserHive is stopped.
+- **Firefox on Windows:** the web-apps icon in the address bar, then *Add to taskbar*. Firefox on Linux (unless that feature is turned on) and on macOS cannot install websites as apps; open the address in a Chromium browser instead, or bookmark it. Firefox on Android: *Install* or *Add to Home screen* in its menu.
+
+**Use the address the startup banner prints.** An app belongs to one exact address: `http://127.0.0.1:9876` and `http://localhost:9876` are two different apps. Two BrowserHive daemons on two ports install as two apps.
+
+**A secure address is required.** Browsers install apps only from `https` addresses or from this computer (`127.0.0.1`, `localhost`). From another device, give BrowserHive an `https` address first (see [public address](notifications.md#public-address)).
+
+**Uninstall** the app from the browser's app settings (in Chrome, `chrome://apps`; in Edge, `edge://apps`) or from the app window's menu, like any installed web app.

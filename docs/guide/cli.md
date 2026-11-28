@@ -12,6 +12,7 @@ browserhive admin tokens list|create <name>|revoke <name>
 browserhive channels list | test <name> | preview <name> [--sample <kind>]
 browserhive templates list | show | create | finish | login | probe | seed | versions | save | restore | host | disable | enable | rm | rekey
 browserhive sitepacks list | show | check | download | diff | apply | reject | revert | pin | unpin | follow | approve-local | enable | disable | reload | import | export | verify
+browserhive saved-logins list | rm <name> [--owner <subject>]
 browserhive version | --version | -v
 browserhive help [command] | --help | -h
 ```
@@ -337,6 +338,14 @@ Review, approve and manage [site packs](site-packs.md) on a running server start
 **Pack text on the terminal.** Every string the commands print from a pack or a server answer has its control characters (escape sequences) and Unicode bidi and format characters replaced by `�`, also in `--json` output, so a pack cannot recolour, hide or reorder what you review.
 
 Exit codes: `0` done; `1` failure (server unreachable, an API error printed as `[CODE] message`, no pending version or several, a refused confirmation, a file that cannot be used, a failed check, a refused download); `2` `check` or `list --pending` found a pending update of a followed pack or a local file waiting for approval; `64` usage error (such as `download` without a pack or `--all`).
+## `saved-logins`
+
+| Command | Meaning |
+|---|---|
+| `saved-logins list [--json]` | Every principal's saved logins, newest first: name, kind (cookies & storage, or full profile), owner, size, when it was saved and the session it was saved from (`(deleted)` once that session is gone). |
+| `saved-logins rm <name> [--owner <subject>] [--json]` | Deletes a saved login and the identity saved with it. Without `--owner` it deletes the one principal's login of that name, and stops with the owners' names when several principals use it. Sessions already restored from it keep running. |
+
+Like `channels`, they talk to the running server: `--url` defaults to the configured host and port, and `--token` (an operator API token) or `--cookie` authenticates. The dashboard's [Saved logins](dashboard.md#saved-logins) page shows the same list.
 
 ## `version`
 

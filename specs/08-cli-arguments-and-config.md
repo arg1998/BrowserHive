@@ -448,6 +448,7 @@ browserhive admin tokens list|create <principal>|revoke <principal>
 browserhive channels list | test <name> | preview <name> [--sample <kind>]
 browserhive templates list|show|create|finish|seed|login|probe|versions|save|restore|host|disable|enable|rm|rekey   (spec 13 §11.5)
 browserhive sitepacks list|show|check|download|diff|apply|reject|revert|pin|unpin|follow|approve-local|enable|disable|import|export|reload|verify   (spec 13 §11.5)
+browserhive saved-logins list | rm <name> [--owner <subject>]
 browserhive version | --version | -v
 browserhive --help | -h                 (also per command)
 ```
@@ -478,6 +479,8 @@ Positional rules: the first argument is the command if it is a known command wor
 
 **`templates …` and `sitepacks …`** — session templates and site packs (spec 13 §11.5): every subcommand talks to a running server over the REST API with `--url`, `--token` or `--cookie` like `channels`, except the offline `sitepacks verify` and `templates rekey` (local, with the server stopped); flags follow §1's camelCase (`--displayName`, `--maxConcurrent`, `--proxyUsername`, `--noLogin`, `--fromState`); `templates create` and `templates login` open windows on the machine running the server; exit 0 success, 1 failure, 2 completed with attention needed (a site not signed in, updates pending), 64 usage; `--json` everywhere.
 
+**`saved-logins list | rm <name> [--owner <subject>]`** — saved logins of every principal (03 §4.6.1). `list` prints name, kind (`cookies & storage` / `full profile`), owner, size, when saved and the source session id (`(deleted)` once its record is gone). `rm <name>` deletes one with `DELETE /auth-states/{owner}/{name}`; without `--owner` it looks the name up and deletes the one principal's login of that name, and exits 1 naming the owners when several principals use it. Like `channels`, they talk to a running server (`--url`, `--token` with `sessions:read`/`sessions:write`, or `--cookie`). `--json` everywhere.
+
 **`admin reset-password`** — generates a new seed password, marks `must_change_password`, prints it once, refuses while the server is running (lock file), writes `admin/credentials.txt` (0600).
 
 **`version`** — `browserhive 0.1.0 (bun 1.4.2, sqlite 3.53.2, patchright 1.63.0|not installed)`; `--json` for machines.
@@ -505,6 +508,7 @@ COMMANDS
   channels   List, test and preview notification channels
   templates  Create, sign in, check and manage session templates
   sitepacks  List, review, approve and import site packs
+  saved-logins  List and delete agents' saved logins
   version    Print version information
 
 FLAGS — server

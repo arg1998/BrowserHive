@@ -1,4 +1,4 @@
-/** @module cli/plan-remote — the REST commands (`channels`, `templates`, `admin tokens --url`): the `--url`/`--token`/`--cookie` target, falling back to the configured host and port */
+/** @module cli/plan-remote — the REST commands (`channels`, `templates`, `saved-logins`, `admin tokens --url`): the `--url`/`--token`/`--cookie` target, falling back to the configured host and port */
 import { PREVIEW_SAMPLES, PreviewSample } from '@browserhive/contracts/notifications';
 import type { CliPlan, RemoteTarget } from './invocation.ts';
 import type { FlagReader } from './plan-args.ts';
@@ -116,4 +116,21 @@ export function planChannels(name: string, input: PlanInput): CliPlan {
     default:
       return run({ command: 'channels-preview', name: channel, sample, json, remote }, color);
   }
+}
+
+/**
+ * Plans `saved-logins list | rm`.
+ *
+ * @returns The plan.
+ */
+export function planSavedLogins(name: string, input: PlanInput): CliPlan {
+  const { reader, color, args } = input;
+  const json = reader.bool('json');
+  const owner = reader.text('owner') ?? null;
+  const explicit = remoteTarget(reader);
+  if (reader.problems.length > 0) return usage(reader.problems);
+  const remote = remoteOrConfigured(input, explicit);
+  if (name === 'saved-logins list')
+    return run({ command: 'saved-logins-list', json, remote }, color);
+  return run({ command: 'saved-logins-rm', name: args[0] ?? '', owner, json, remote }, color);
 }

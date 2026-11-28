@@ -85,6 +85,7 @@ Failures are returned as a status and reason (`origin_mismatch`, `not_authorized
 
 - **Redaction is substring-based.** For a few seconds after a fill (and until the page navigates off the entry's origins), exact occurrences of the password (and the username, if the entry says so) are replaced by `[REDACTED]` in tool results. An agent that base64-encodes a value bypasses it. It is a guardrail, not a boundary.
 - **`evaluate` can read the DOM.** After the window closes, an agent with `evaluate` can read a field that still holds the credential. Use `clear_after_fill: true`, `disable_evaluate: true` per session, `require_no_evaluate` per vault entry, or `--allowEvaluate false` server-wide, which makes every `evaluate` call fail with [`EVALUATE_DISABLED`](../reference/errors.md#EVALUATE_DISABLED).
+- **Reading the page does not need `evaluate`.** `get_text`, `get_content` and `snapshot` are BrowserHive's own reads, so they keep working under `disable_evaluate` and `--allowEvaluate false`. `get_text` runs in an isolated world where the driver allows it (page scripts cannot see or alter it) and never reads form field values. Their results go through the same redaction as every tool result, applied to the whole text before it is cut into pages, so a credential cannot slip through split across two pages. `get_cookies` with `include_values: false` tells an agent which cookies exist without handing it their values.
 - **Traces do not contain typed credentials.** Playwright tracing is stopped before the first credential keystroke and restarted after submit, and the parts are merged when the session closes. The replay has a gap instead of the login POST.
 - **Pixels are not redacted.** The live view and screenshots show exactly what the browser shows. Screenshot tracing skips frames while a redaction window is open, but operators are trusted with the live view.
 - Every secret BrowserHive creates or handles (seed password, tokens, cookies, vault session tokens, OTLP headers) is registered with a redactor that scrubs logs, database rows, WebSocket frames, MCP results and OTLP exports. That includes secrets the config file reads from environment variables (`{env:CI_TOKEN}`, see [References](configuration.md#references)): the variable's name is shown so you know what to set, never its value or the file's text around it.
@@ -127,6 +128,8 @@ Each principal has its own saved-login names. The no-auth `local` principal keep
 - A restore (`context_options.storageState` or `restore_profile`) finds only the caller's own snapshot, and only of the kind asked for. Anything else answers `AUTH_STATE_NOT_FOUND` with the same text as a name that does not exist, so a caller cannot probe for other principals' names.
 - Saving under a name replaces the caller's earlier snapshot of that name, whichever kind it was, including the identity seed saved beside a full profile.
 
+Saved logins are never deleted automatically. The operator sees every principal's on the dashboard's [Saved logins](dashboard.md#saved-logins) page (and with `browserhive saved-logins list`) with the date each was saved, and can delete any of them; an agent can delete its own with `delete_saved_auth`.
+
 Before 0.2.3 all principals shared one directory, and one could overwrite another's snapshot of the same name. See [Upgrading: saved logins move per principal](upgrading.md#saved-logins-move-per-principal).
 
 ## Agents open web URLs only
@@ -143,6 +146,12 @@ Before 0.2.3 all principals shared one directory, and one could overwrite anothe
 The scheme is read the way a browser reads it: case, surrounding whitespace, tabs and newlines do not get a URL past the check (`JAVA<tab>SCRIPT:` is `javascript:`). The browser is then given the normalized URL.
 
 This is a fixed rule, not configuration. As a backstop for navigations no tool asked for, BrowserHive closes any tab whose page ends up on a non-web URL (anything but `http:`, `https:`, `about:blank`, `about:srcdoc`, `blob:`, `data:` and Chromium's error page) and logs `non-web scheme page closed` with the session id and scheme. Pages a site opens as `blob:` or `data:` documents, and downloads, are unaffected.
+
+## The installed app's service worker
+
+The dashboard registers a small service worker so an installed app (or a tab) can show a help page when BrowserHive isn't running. It stores only that page's own public files: the HTML, script, stylesheet and fonts that ship with BrowserHive. It stores no API responses, sessions, cookies or other operator data, so there is nothing to clear on sign-out. It never handles `/api`, `/mcp`, `/health` or `/trace-viewer`, other origins or anything but `GET`. It removes itself and its cache when a program other than BrowserHive answers on the address. **Forget this address** on the help page, or the browser's site settings, remove it on demand.
+
+A program that takes BrowserHive's port while BrowserHive is stopped can serve its own pages, and register its own service worker, on that address. That was already true before the app existed: an address is only as trustworthy as whatever listens on it. Keep the default `127.0.0.1` bind on shared machines, and install the app from the address the startup banner prints.
 
 ## The blocklist is not an egress firewall
 

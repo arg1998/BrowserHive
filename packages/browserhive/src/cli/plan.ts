@@ -16,7 +16,7 @@ import {
   unknownCommandMessage,
   unknownFlagMessage,
 } from './plan-args.ts';
-import { planChannels, planTemplates, remoteTarget } from './plan-remote.ts';
+import { planChannels, planSavedLogins, planTemplates, remoteTarget } from './plan-remote.ts';
 import {
   colorOf,
   type Env,
@@ -275,6 +275,9 @@ function planInvocation(name: string, input: PlanInput): CliPlan {
       return planSitePacks(name, input);
     case 'sitepacks verify':
       return planSitePacks(name, input);
+    case 'saved-logins list':
+    case 'saved-logins rm':
+      return planSavedLogins(name, input);
     case 'version': {
       const json = reader.bool('json');
       if (reader.problems.length > 0) return usage(reader.problems);

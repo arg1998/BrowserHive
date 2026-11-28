@@ -85,7 +85,7 @@ All routes are under `/api/v1`. Breaking changes bump the prefix; additive chang
 |---|---|---|
 | 1 | `requestId` | Accepts `X-Request-Id` (≤ 128 chars, `[A-Za-z0-9_-]`) or mints a ULID; echoes it; seeds the request context (10 §telemetry). |
 | 2 | `accessLog` | One structured line (`http.access` "request completed") per request on completion: `route_pattern`, method, status, `duration_ms`, principal subject, bytes, request id. Level (`accessLogLevel()`): `debug` for health checks, non-API paths (dashboard assets, SPA `index.html`, trace viewer) and successful (`< 400`) `GET`/`HEAD` API requests by a password-session operator (the dashboard's own reads); `info` for everything else (mutations, bearer/agent REST, `/mcp`, any status ≥ 400). Absent correlation keys are omitted, never `null`. |
-| 3 | `secureHeaders` | `Content-Security-Policy` (below), `X-Content-Type-Options: nosniff`, `X-Frame-Options: DENY` (except the trace-viewer path which is `SAMEORIGIN`), `Referrer-Policy: no-referrer`, `Permissions-Policy` minimal, `Cross-Origin-Opener-Policy: same-origin`. HSTS only when the request arrived over TLS behind `--trustedProxies`. |
+| 3 | `secureHeaders` | `Content-Security-Policy` (below), `X-Content-Type-Options: nosniff`, `X-Frame-Options: DENY` (except the trace-viewer path which is `SAMEORIGIN`), `Referrer-Policy: no-referrer`, `Permissions-Policy` minimal, `Cross-Origin-Opener-Policy: same-origin`. HSTS only when the request arrived over TLS behind `--trustedProxies`. `X-BrowserHive-Version: <version>` on every HTTP response, error responses included (not on the WebSocket `101`, which a service worker never sees). The listener's pre-app `503 starting` fallback in `listeners-http.ts`, which runs outside the middleware chain, sets it too: the installed app's service worker uses it to tell this daemon from another program on the same address (D-59, 04 §18.5.4). The version is already public through `/health`. |
 | 4 | `hostGuard` | Host allow-list, compared by name with the port ignored: the canonical loopback names (`localhost`, `127.0.0.1`, `::1`), the configured `--host`, `--allowedHosts` entries, the host of `--publicUrl` (08 §5.8, D-37), and any IP literal that is not a loopback alias when `host` is a wildcard bind. Other loopback aliases (`*.localhost`, the rest of 127/8, IPv4-mapped forms) are refused since spec 13 PR T1a-2: no cookie can be scoped to them, so a template browser's marker could not reach the daemon through them (13 §3.8). Mismatch → 421 `HOST_NOT_ALLOWED`. This is the DNS-rebinding defense. The MCP handler runs the same `isHostAllowed` (02 §1.2), so `/mcp` and the dashboard can never disagree about a Host. Then `templateHostGuard`: a request carrying the template-host marker cookie (`browserhive_template_host`) → 403 `ORIGIN_NOT_ALLOWED`, on every path (13 §3.8). |
 | 5 | `originGuard` | On mutating methods and WS upgrades: `Origin` (or `Sec-Fetch-Site`) must be same-origin (loopback aliases equal, port-aware), or equal to the origin of `--publicUrl` (a reverse proxy that rewrites `Host` to the upstream address still passes, D-37). Missing both headers → allowed only when authenticated by bearer (non-browser client). Failure → 403 `ORIGIN_NOT_ALLOWED`. |
 | 6 | `bodyLimit` | 1 MiB default; 64 KiB on `/auth/login`; 16 MiB on `/vault/import`. Exceeded → 413 `PAYLOAD_TOO_LARGE`. |
@@ -265,6 +265,17 @@ One broker (D-15) backs two resource views; paths stay recognizable.
 | POST | `/blocklist/reload` | S (`blocklist:write`) | — | `{ok:true, patterns, skipped, loaded_at}`; 400 `BLOCKLIST_LOAD_FAILED` (list left unchanged) |
 | GET | `/blocklist/attempts` | S | filters `session_id`, `pattern`, `domain`, `source[]`, `q`, `since`, `until`; sort `ts|domain|pattern|session|source` | `Page<BlockedRequestRow & {session_slug}>` |
 
+### 4.6.1 Saved logins (auth states)
+
+Snapshots agents saved with `save_storage_state` / `save_full_profile` (02 §6). Session artifacts, so they reuse the `sessions:*` scopes. Never expired automatically.
+
+| Method | Path | Auth | Request | Response |
+|---|---|---|---|---|
+| GET | `/auth-states` | S | — | `{data:[{name, kind:'storage'\|'profile', owner, size, saved_at, source_session_id, source_session_slug}], now}` every principal's, newest first; `source_session_slug` is `null` once the session's record is gone |
+| DELETE | `/auth-states/{owner}/{name}` | S (`sessions:write`) | — | `{ok:true, deleted: AuthStateRow}`: payloads, identity seed and manifest; sessions already restored keep running; one `operator_actions` row (`action:'delete'`, `resource_kind:'auth_state'`, `resource_id:'<owner>/<name>'`, details `{owner, name, kind, size, source_session_id}`); 404 `AUTH_STATE_NOT_FOUND`; 400 for a name outside the auth-state name rule |
+
+Every save and delete publishes `auth_state.changed` on the `auth-states` topic (§6.6).
+
 ### 4.7 System, config, logs
 
 | Method | Path | Auth | Request | Response |
@@ -421,6 +432,7 @@ Ordering: `screencast.start`, `screencast.stop` and `screencast.set_size` from o
 | `vault.access` | `vault.access` `{row}` fleet-wide (scope `vault:read`), so the unfiltered vault log updates live; also published on `session:<id>` |
 | `pages` | `page.visited` `{row}` fleet-wide (scope `sessions:read`), so overview and websites views update live; also published on `session:<id>` |
 | `blocklist` | `blocklist.hit` `{row}`, `blocklist.reloaded` `{patterns, skipped}` |
+| `auth-states` | `auth_state.changed` `{owner, name, action:'saved'\|'deleted'}` (scope `sessions:read`); the dashboard refetches `GET /auth-states` |
 | `system` | `system.degraded` `{event: SystemEvent}`, `system.recovered`, `tick`, `capacity` `{live, max, browsers}` (`browsers` from spec 13, D-56), `retention.completed` |
 | `channels` | `channel.changed` `{channel: ChannelView}` (created, edited, paused, resumed, broken, or its stats moved), `channel.removed` `{channel_id}`, `delivery.updated` `{delivery: DeliveryRow}` (a job enqueued or its status changed; the live delivery log), `action.recorded` `{action: ActionRow}` (an act-button press was audited, §9.6) — scope `channels:read`; `channel.changed` also fires when a channel's press listener changes state |
 | `templates` | spec 13 §11.3: `template.changed`, `template.removed`, `template.host`, `template.health`, `template.version` — scope `templates:read` |
@@ -727,9 +739,14 @@ Writes are enqueued (FIFO, one transaction per drain, statements prepared once);
 
 - Hashed assets (`/assets/*`): `Cache-Control: public, max-age=31536000, immutable`, `ETag`, gzip/brotli pre-compressed variants served when accepted.
 - `index.html`: templated per request (CSP nonce, `<meta name="browserhive-version">`), `Cache-Control: no-cache`, `ETag`.
-- SPA fallback: any GET not matching `/api`, `/mcp`, `/health`, `/trace-viewer`, or an existing asset returns `index.html`, including paths with dots (route parameters such as URLs or domains may contain them, so a dot is never taken to mean "file").
+- SPA fallback: any GET not matching a reserved prefix (`NON_SPA_PREFIXES` in the zod-free `@browserhive/contracts/paths`: `/api`, `/mcp`, `/health`, `/trace-viewer`) or an existing asset returns `index.html`, including paths with dots (route parameters such as URLs or domains may contain them, so a dot is never taken to mean "file").
+- Installable-app files (D-59, 04 §18): `/manifest.webmanifest` (`application/manifest+json`), `/sw.js` and `/sw-precache.json`, `/offline.html` and `/icons/*` are ordinary bundle files, served by the same asset path, unauthenticated, `no-cache` (the offline page's hashed assets are under `/assets/`). No route or CSP change is involved; the only new header is the version marker of §2. Because they exist in the bundle they never fall back to `index.html`; a bundle without them (older builds) falls back as before, which a browser rejects as a worker script, harmlessly.
 - Source maps are not shipped in the package (`dashboard` build emits none for production).
-- Without `admin=true`, `/` returns a small server-rendered status page (version, transport, MCP URL, how to enable the dashboard) and every dashboard route 404s.
+- Without `admin=true`:
+  - `/` returns a small server-rendered status page (version, transport, MCP URL, how to enable the dashboard).
+  - A **browser navigation** to any other non-reserved path returns the same page with status **404**. A navigation is a `GET`/`HEAD` with `Sec-Fetch-Mode: navigate`, or `Sec-Fetch-Dest: document`, or, when neither `Sec-Fetch-*` header is present, an `Accept` that lists `text/html` (the dashboard's service worker forwards navigations unchanged, so they keep `Sec-Fetch-Mode: navigate`; 04 §18.5.4). An installed app launched or reloaded on `/sessions` therefore explains itself instead of showing a JSON error (D-59).
+  - Every other request to a dashboard path, including `/sw.js` and `/manifest.webmanifest`, gets the usual JSON 404. A browser that already has the worker keeps it, because the update fetch fails; the marker header on every response tells that worker it is still talking to BrowserHive.
+  - The status page carries `<meta name="viewport">`, light and dark styles through `prefers-color-scheme` (inline `<style>`, allowed by the CSP's `style-src 'unsafe-inline'`), no script, and the sentence "The dashboard is turned off. Restart BrowserHive with `--admin` to use it."
 - The daemon has no development mode for the dashboard: in a source checkout, hot reload comes from a Vite dev server in front of the daemon that proxies API paths to it (06 §2.1).
 - Trace viewer: `patchright-core`'s `lib/vite/traceViewer` (Playwright's viewer, shipped unchanged by Patchright; D-65) located at startup; served under `/trace-viewer/` behind operator auth with the sandboxed CSP; `/trace-viewer/ping` answers `ok`. The viewer loads `trace.zip` through a grant token because its service worker cannot send the cookie.
 

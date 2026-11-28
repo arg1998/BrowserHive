@@ -1,4 +1,4 @@
-/** @module contracts/test/goldens/tools — per-tool wire goldens for the 44-tool catalog (43 frozen by D-12, plus list_templates, D-49) */
+/** @module contracts/test/goldens/tools — per-tool wire goldens for the 46-tool catalog (D-12: additive only; list_templates, D-49) */
 /// <reference types="bun-types" />
 
 import { describe, expect, it } from 'bun:test';
@@ -54,9 +54,9 @@ async function loadErrorCodes(): Promise<readonly string[] | null> {
 }
 
 describe('tool goldens (D-12)', () => {
-  it('has 44 unique tools in registration order (list_templates appended, D-49)', () => {
-    expect(ALL_TOOL_NAMES).toHaveLength(44);
-    expect(new Set(ALL_TOOL_NAMES).size).toBe(44);
+  it('has 46 unique tools in registration order (list_templates appended, D-49)', () => {
+    expect(ALL_TOOL_NAMES).toHaveLength(46);
+    expect(new Set(ALL_TOOL_NAMES).size).toBe(46);
     expect(ALL_TOOL_NAMES).toEqual([
       'launch_session',
       'close_session',
@@ -83,6 +83,7 @@ describe('tool goldens (D-12)', () => {
       'screenshot',
       'snapshot',
       'get_content',
+      'get_text',
       'evaluate',
       'wait_for_selector',
       'wait_for_load_state',
@@ -97,6 +98,7 @@ describe('tool goldens (D-12)', () => {
       'save_storage_state',
       'save_full_profile',
       'list_saved_auths',
+      'delete_saved_auth',
       'request_attention',
       'get_attention_result',
       'vault_list_available',

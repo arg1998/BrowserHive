@@ -1,10 +1,20 @@
-/** @module lib/storage — try/catch Web Storage access (spec 04 §4.6): `localStorage` for per-device conveniences, `sessionStorage` for work in progress that belongs to one tab and one sign-in (gone when the tab closes, cleared on sign-out) */
+/** @module lib/storage — try/catch Web Storage access (spec 04 §4.6, §18.4): `localStorage` for per-device conveniences, `sessionStorage` for work in progress that belongs to one tab and one sign-in (gone when the tab closes, cleared on sign-out) */
 
 /** Which store: `local` (per device, survives restarts) or `session` (this tab only). */
 export type StorageArea = 'local' | 'session';
 
+/** The store of `which`. Reading the global itself can throw (blocked site data), so callers resolve it inside their try. */
 function area(which: StorageArea): Storage {
   return which === 'session' ? globalThis.sessionStorage : globalThis.localStorage;
+}
+
+function writeTo(which: StorageArea, key: string, value: string): boolean {
+  try {
+    area(which).setItem(key, value);
+    return true;
+  } catch {
+    return false;
+  }
 }
 
 /** Read a string; `null` when absent or storage is unavailable. */
@@ -18,11 +28,7 @@ export function readStorage(key: string, which: StorageArea = 'local'): string |
 
 /** Write a string; failures (quota, private mode) are silent by design. */
 export function writeStorage(key: string, value: string, which: StorageArea = 'local'): void {
-  try {
-    area(which).setItem(key, value);
-  } catch {
-    // Persistence is best-effort (spec 04 §4.6).
-  }
+  writeTo(which, key, value);
 }
 
 /** Remove a key; failures are silent. */
@@ -52,6 +58,38 @@ export function readStorageJson<T>(
 /** Write a JSON-serialisable value. */
 export function writeStorageJson(key: string, value: unknown, which: StorageArea = 'local'): void {
   writeStorage(key, JSON.stringify(value), which);
+}
+
+/** Read a string from `sessionStorage` (this tab only); `null` when absent or storage is unavailable. */
+export function readSessionStorage(key: string): string | null {
+  return readStorage(key, 'session');
+}
+
+/**
+ * Write a string to `sessionStorage`. Never throws; returns `false` when the value was not stored
+ * (blocked site data, quota), so a caller that depends on the value (the offline page's reload
+ * guard, 04 §18.6.4) can tell an unusable storage from an empty one.
+ */
+export function writeSessionStorage(key: string, value: string): boolean {
+  return writeTo('session', key, value);
+}
+
+/** Remove a key from `sessionStorage`; failures are silent. */
+export function removeSessionStorage(key: string): void {
+  removeStorage(key, 'session');
+}
+
+/** Read JSON from `sessionStorage` through a validator; `null` when absent, unparsable or invalid. */
+export function readSessionStorageJson<T>(
+  key: string,
+  validate: (raw: unknown) => T | null,
+): T | null {
+  return readStorageJson(key, validate, 'session');
+}
+
+/** Write a JSON-serialisable value to `sessionStorage`; `false` when it was not stored. */
+export function writeSessionStorageJson(key: string, value: unknown): boolean {
+  return writeSessionStorage(key, JSON.stringify(value));
 }
 
 /**

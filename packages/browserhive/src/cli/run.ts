@@ -13,6 +13,7 @@ import { runDbBackup, runDbMigrate, runDbRestore, runDbStatus } from './commands
 import { runDoctor } from './commands/doctor.ts';
 import { runInit } from './commands/init.ts';
 import { runPurge } from './commands/purge.ts';
+import { runSavedLoginsList, runSavedLoginsRemove } from './commands/saved-logins.ts';
 import { runServe } from './commands/serve.ts';
 import { runSitePacks } from './commands/sitepacks.ts';
 import { runSitepacksVerify } from './commands/sitepacks-verify.ts';
@@ -139,6 +140,16 @@ export async function runInvocation(
       return runSitePacks(context, invocation);
     case 'sitepacks-verify':
       return runSitepacksVerify(context, invocation);
+    case 'saved-logins-list':
+      return runSavedLoginsList(context, invocation.remote, invocation.json);
+    case 'saved-logins-rm':
+      return runSavedLoginsRemove(
+        context,
+        invocation.remote,
+        invocation.name,
+        invocation.owner,
+        invocation.json,
+      );
     case 'version':
       return runVersion(context, invocation.json);
   }
