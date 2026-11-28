@@ -146,6 +146,12 @@ The scheme is read the way a browser reads it: case, surrounding whitespace, tab
 
 This is a fixed rule, not configuration. As a backstop for navigations no tool asked for, BrowserHive closes any tab whose page ends up on a non-web URL (anything but `http:`, `https:`, `about:blank`, `about:srcdoc`, `blob:`, `data:` and Chromium's error page) and logs `non-web scheme page closed` with the session id and scheme. Pages a site opens as `blob:` or `data:` documents, and downloads, are unaffected.
 
+## The installed app's service worker
+
+The dashboard registers a small service worker so an installed app (or a tab) can show a help page when BrowserHive isn't running. It stores only that page's own public files: the HTML, script, stylesheet and fonts that ship with BrowserHive. It stores no API responses, sessions, cookies or other operator data, so there is nothing to clear on sign-out. It never handles `/api`, `/mcp`, `/health` or `/trace-viewer`, other origins or anything but `GET`. It removes itself and its cache when a program other than BrowserHive answers on the address. **Forget this address** on the help page, or the browser's site settings, remove it on demand.
+
+A program that takes BrowserHive's port while BrowserHive is stopped can serve its own pages, and register its own service worker, on that address. That was already true before the app existed: an address is only as trustworthy as whatever listens on it. Keep the default `127.0.0.1` bind on shared machines, and install the app from the address the startup banner prints.
+
 ## The blocklist is not an egress firewall
 
 `--blocklist` stops navigations at the tool boundary and aborts document requests in the browser. Subresources still load, and an agent with `evaluate` can `fetch()` a blocked URL. Use it to keep agents off pages, not to contain them. The blocklist covers network schemes only (`http`, `https`, `ws`, `wss`, `ftp`, `ftps`); [the scheme rule above](#agents-open-web-urls-only) keeps agents off every other scheme.
