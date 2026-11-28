@@ -32,6 +32,13 @@ export function shortSha(sha256: string): string {
   return sha256.slice(0, 12);
 }
 
+/** A registry-only pack whose content BrowserHive holds no copy of yet (`content_known: false`, D85). */
+export const NOT_DOWNLOADED_TEXT = 'Not downloaded yet';
+
+/** The detail page's body for such a pack. */
+export const NOT_DOWNLOADED_DETAIL =
+  'Not downloaded yet: the registry index lists this pack’s versions but not its content, so its domains, guards and policies are unknown. Download & review a version to see them.';
+
 /** A source in one word. */
 export const SOURCE_LABEL: { readonly [K in SitePackSourceKind]: string } = {
   bundled: 'Bundled',

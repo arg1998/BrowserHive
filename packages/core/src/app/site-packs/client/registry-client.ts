@@ -19,6 +19,7 @@ import type { Logger } from '../../../ports/logger.ts';
 import type { SitePackProvenanceRecord } from '../../../ports/persistence/site-packs.ts';
 import type { HeldLayoutFile, RegistryFetchResult } from '../../../ports/site-pack-registry.ts';
 import type { SkippedPackVersion } from '../../../ports/site-packs.ts';
+import { inTemplateSpan } from '../../templates/spans.ts';
 import type {
   HeldIndex,
   RegistrySnapshot,
@@ -261,7 +262,19 @@ export class SitePackRegistryClient implements RemoteFacts {
 
   /** **Check now** (`POST /site-packs/check`), or the automatic check (`by` absent). Never throws for a failed fetch. */
   check(by?: string): Promise<SitePackCheckResponse> {
-    return this.#serial(() => this.#check(by));
+    return this.#serial(() =>
+      inTemplateSpan(
+        'site_pack.check',
+        {},
+        () => this.#check(by),
+        (r) => ({
+          'browserhive.outcome': r.outcome,
+          ...(r.status.index_version !== null && {
+            'browserhive.index_version': r.status.index_version,
+          }),
+        }),
+      ),
+    );
   }
 
   async #check(by: string | undefined): Promise<SitePackCheckResponse> {

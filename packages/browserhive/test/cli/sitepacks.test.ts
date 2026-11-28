@@ -116,6 +116,34 @@ describe('sitepacks show', () => {
     expect(result.stdout).toContain('Verified: guards 2026-11-01');
   });
 
+  it('a registry-only pack not downloaded yet says so instead of empty domains and an allow policy (D85)', async () => {
+    const server = fakePackServer();
+    const view = {
+      ...server.view,
+      content_known: false,
+      domains: [],
+      sources: ['remote' as const],
+      approved: null,
+      offer: null,
+      previous: null,
+      human_only: true,
+      write_policy_default: 'allow' as const,
+      stance: 'allowed' as const,
+    };
+    server.routes = (method, path) =>
+      method === 'GET' && path === '/api/v1/site-packs/linkedin.com'
+        ? [200, { view, pack: null, versions: [] }]
+        : undefined;
+    const result = await run(server, ['show', 'linkedin.com', ...URL_FLAGS]);
+    expect(result.code).toBe(0);
+    expect(result.stdout).toContain(
+      'not downloaded yet: `browserhive sitepacks download linkedin.com` fetches and shows it',
+    );
+    expect(result.stdout).not.toContain('allow by default');
+    expect(result.stdout).not.toContain('terms: allowed');
+    expect(result.stdout).not.toContain('a person only');
+  });
+
   it('an unknown pack fails with exit 1 and the server code', async () => {
     const server = fakePackServer();
     server.routes = () => [404, problem(404, 'SITE_PACK_NOT_FOUND', 'No site pack example.com.')];

@@ -270,26 +270,35 @@ async function fetchVerified(
   // or client range are refused (review #100 I2).
   if (held !== null) {
     const again = deps.verifier.verifyListedPack(held.bytes, packId, entry, deps.binaryVersion);
-    if (!again.ok) throw downloadFailed(packId, entry.v, again.error.reason, again.error.detail);
+    if (!again.ok)
+      throw downloadFailed(packId, entry.v, again.error.reason, again.error.detail, 'verification');
     if ('outOfRange' in again.value) throw notListed(packId, entry.v);
     return again.value;
   }
   // A file that failed verification is content-addressed: it never changes, so it is not
   // fetched again (review #100 UI L1).
   const refused = ctx.refusals.get(entry.sha256);
-  if (refused !== undefined) throw downloadFailed(packId, entry.v, refused.reason, refused.detail);
+  if (refused !== undefined)
+    throw downloadFailed(packId, entry.v, refused.reason, refused.detail, 'verification');
   const result = await deps.fetcher.fetch({ path: entry.path, maxBytes: PACK_READ_MAX });
   if (result.kind !== 'ok') {
     const reason = result.kind === 'failed' ? result.reason : 'not_modified';
     const detail = result.kind === 'failed' ? result.detail : 'unexpected 304';
-    if (reason === 'too_large' || reason === 'encoding')
-      ctx.refusals.set(entry.sha256, { reason, detail });
-    throw downloadFailed(packId, entry.v, reason, detail);
+    // An oversized or compressed body is a property of the file served, not of the transfer.
+    const failure = reason === 'too_large' || reason === 'encoding' ? 'verification' : 'network';
+    if (failure === 'verification') ctx.refusals.set(entry.sha256, { reason, detail });
+    throw downloadFailed(packId, entry.v, reason, detail, failure);
   }
   const checked = deps.verifier.verifyListedPack(result.bytes, packId, entry, deps.binaryVersion);
   if (!checked.ok) {
     ctx.refusals.set(entry.sha256, { reason: checked.error.reason, detail: checked.error.detail });
-    throw downloadFailed(packId, entry.v, checked.error.reason, checked.error.detail);
+    throw downloadFailed(
+      packId,
+      entry.v,
+      checked.error.reason,
+      checked.error.detail,
+      'verification',
+    );
   }
   if ('outOfRange' in checked.value) throw notListed(packId, entry.v);
   const copy = checked.value;

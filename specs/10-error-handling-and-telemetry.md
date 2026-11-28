@@ -352,7 +352,7 @@ All spans use `@opentelemetry/api`'s tracer `browserhive`; attributes use the `b
 | `notification.act` (one per act-button press of a known token, 03 §9.6) | `browserhive.channel_kind`, `browserhive.channel_id`, `browserhive.notification_id`, `browserhive.op`, `browserhive.outcome` — never the token or the presser's id |
 | `screencast.frame` (never exported; metrics only) | — |
 
-Session templates and site packs add the spans of spec 13 §11.7 (`template.host.start`, `template.host.stop`, `template.attach`, `template.probe`, `template.checkpoint`, `template.restore`, `site_pack.check`, and `site_pack.guard_decide` under `--otelVerbose`) with the PRs that create them.
+Session templates and site packs add the spans of spec 13 §11.7: as built in 0.3.0, `template.probe`, `template.checkpoint`, `template.restore` and `site_pack.check` (the host start/stop, attach and guard-decision spans listed there are not recorded; spec 13 §11.7 "As built (wrap-up, D83)").
 
 `--otelSampleRatio` (default 1.0) applies a parent-based ratio sampler; `db.query` and `cdp.command` are additionally gated behind `--otelVerbose`.
 

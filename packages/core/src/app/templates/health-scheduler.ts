@@ -1,4 +1,4 @@
-/** @module app/templates/health-scheduler — when templates are probed (spec 13 §8.3): every `health_interval` ±10 %, sites one after another 5–20 s apart, at most two browsers probing at once, a stopped browser started for the check when a browser slot is free; plus every site after each browser start, after a restore or seed, and when an attention request of one of the template's sessions resolves. */
+/** @module app/templates/health-scheduler — when templates are probed (spec 13 §8.3): every `health_interval` ±10 %, a site whose pack sets `keeper.interval_hours` no more often than that (D51: a probe is traffic), sites one after another 5–20 s apart, at most two browsers probing at once, a stopped browser started for the check when a browser slot is free; plus every site after each browser start, after a restore or seed, and when an attention request of one of the template's sessions resolves. */
 
 import { jitteredInterval, siteGapMs } from '../../domain/templates/probe.ts';
 import { serializeError } from '../../kernel/errors/serialize-error.ts';
@@ -16,6 +16,8 @@ import type { ProbeStart, TemplateHealthService } from './template-health.ts';
 export const MAX_PROBING_HOSTS = 2;
 /** A browser start does not probe again when a probe of the template ran this recently. */
 const RECENT_PROBE_MS = 60_000;
+/** A floored site is due once this share of its floor passed (the low end of the ±10 % jitter). */
+const FLOOR_DUE_SHARE = 0.9;
 
 /** Collaborators of {@link HealthScheduler}. */
 export interface HealthSchedulerDeps {
@@ -25,6 +27,11 @@ export interface HealthSchedulerDeps {
   /** Uniform in `[0, 1)` (jitter and gaps; injectable for tests). */
   readonly random: () => number;
   readonly logger: Logger;
+  /**
+   * The probe floor of a site: its pack's `keeper.interval_hours` in ms, or `null` (spec 13 §8.3,
+   * D51). A scheduled run skips a site checked more recently than its floor; absent: no floors.
+   */
+  readonly probeFloorMs?: (site: TemplateSiteRecord) => number | null;
 }
 
 /** The probe schedule of every template. */
@@ -70,8 +77,14 @@ export class HealthScheduler {
         if (enabled.length === 0) continue;
         const due = this.#dueOf(template, enabled, now);
         if (now < due || this.#running.has(template.templateId)) continue;
+        const siteIds = this.#unfloored(template, enabled, now);
+        if (siteIds !== undefined && siteIds.length === 0) {
+          // Every site was checked within its pack's floor: nothing to do until the next interval.
+          this.#reschedule(template);
+          continue;
+        }
         if (this.#running.size >= MAX_PROBING_HOSTS) break;
-        runs.push(this.#scheduled(template));
+        runs.push(this.#scheduled(template, siteIds));
       }
     } catch (err) {
       this.#log.warn('probe schedule failed', { err: serializeError(err) });
@@ -106,7 +119,35 @@ export class HealthScheduler {
       );
   }
 
-  async #scheduled(template: TemplateRecord): Promise<void> {
+  /**
+   * The sites a scheduled run probes when a floor holds one back, else `undefined` (every enabled
+   * site). A site is held back while its last check is younger than its floor (D51).
+   */
+  #unfloored(
+    template: TemplateRecord,
+    enabled: readonly TemplateSiteRecord[],
+    now: number,
+  ): readonly string[] | undefined {
+    const floorOf = this.#deps.probeFloorMs;
+    if (floorOf === undefined) return undefined;
+    const due = enabled.filter((site) => {
+      const floor = floorOf(site);
+      if (floor === null || floor <= template.healthIntervalMs) return true;
+      const checked = site.health.checkedAt;
+      return checked === null || now - checked >= floor * FLOOR_DUE_SHARE;
+    });
+    return due.length === enabled.length ? undefined : due.map((s) => s.siteId);
+  }
+
+  #reschedule(template: TemplateRecord): void {
+    const { clock, random } = this.#deps;
+    this.#due.set(
+      template.templateId,
+      clock.now() + jitteredInterval(template.healthIntervalMs, random()),
+    );
+  }
+
+  async #scheduled(template: TemplateRecord, siteIds?: readonly string[]): Promise<void> {
     const id = template.templateId;
     this.#running.add(id);
     const { clock, random } = this.#deps;
@@ -115,6 +156,7 @@ export class HealthScheduler {
         trigger: 'schedule',
         start: 'if_slot_free',
         gapMs: () => siteGapMs(random()),
+        ...(siteIds !== undefined && { siteIds }),
       });
       if (run === null) this.#log.debug('probe skipped: no slot', { templateId: id });
       this.#last.set(id, clock.now());
@@ -123,7 +165,7 @@ export class HealthScheduler {
     } finally {
       this.#running.delete(id);
       // A skipped or failed run is retried at the next interval (spec 13 §8.3).
-      this.#due.set(id, clock.now() + jitteredInterval(template.healthIntervalMs, random()));
+      this.#reschedule(template);
     }
   }
 

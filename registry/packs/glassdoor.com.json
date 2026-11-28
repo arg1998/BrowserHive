@@ -27,7 +27,7 @@
   ],
   "id": "glassdoor.com",
   "identity_provider": "indeed.com",
-  "min_client": "0.2.3",
+  "min_client": "0.3.0",
   "schema": 1,
   "sign_in": {
     "human_only": false,
@@ -70,7 +70,7 @@
     "signed_in": "2026-11-16",
     "write_policy": "2026-11-16"
   },
-  "version": 2,
+  "version": 3,
   "write_policy": {
     "clause": {
       "checked": "2026-11-16",

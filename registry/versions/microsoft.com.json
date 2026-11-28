@@ -10,6 +10,11 @@
       "notes": "Selects the behaviour strategies keep-alive (D-72).",
       "released": "2026-11-17",
       "sha256": "061e6d27eb272e13f66339eb6dafd806a1c90763121542fba0760d04149339a7"
+    },
+    "3": {
+      "notes": "Needs BrowserHive 0.3.0 or later (min_client), the first release with site packs. The rules are unchanged from version 2.",
+      "released": "2026-11-28",
+      "sha256": "fbce64d545a84ec8556dfe644dbf3b200a876379063fdde93b17206cd83432d5"
     }
   }
 }

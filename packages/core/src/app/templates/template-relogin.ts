@@ -78,7 +78,8 @@ export class TemplateReloginService {
   }
 
   /**
-   * `POST /templates/{id}/relogin`. A window re-login of the site a queued one is for opens that one.
+   * `POST /templates/{id}/relogin`. A window re-login of the site a queued one is for opens that one;
+   * `queue` only queues (as {@link queue}, D37).
    *
    * @throws AppError `TEMPLATE_NOT_FOUND`, `TEMPLATE_DISABLED`, `VALIDATION_FAILED`, `CONFLICT` (a
    *   re-login or recording is running, the template is still being set up), and the start refusals.
@@ -89,9 +90,16 @@ export class TemplateReloginService {
       readonly siteId: string;
       readonly method: 'window' | 'vault';
       readonly letAgentsContinue?: boolean;
+      /** Only queue the window, as the act button does (D37). */
+      readonly queue?: boolean;
     },
     principal: SessionPrincipal,
   ): Promise<ReloginResponse> {
+    if (request.queue === true) {
+      const view = await this.queue(templateId, request.siteId, principal.subject);
+      const run = this.#runs.active(templateId);
+      return run === null ? { session_id: null, relogin: view } : this.#response(run);
+    }
     const { template, site } = await this.#load(templateId, request.siteId);
     this.#assertStartable(template);
     const active = this.#runs.active(templateId);

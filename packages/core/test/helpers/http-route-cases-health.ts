@@ -32,7 +32,7 @@ export const TEMPLATE_HEALTH_CASES: readonly RouteCase[] = [
     invalid: {
       method: 'POST',
       path: tpl('/relogin'),
-      body: { site_id: 'site-a.test', method: 'fax' },
+      body: { site_id: 'site-a.test', method: 'vault', queue: true },
     },
   },
   {

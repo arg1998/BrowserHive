@@ -1,4 +1,4 @@
-/** @module app/templates/health-scheduler.test — the probe schedule on a fake clock with a deterministic `random` (spec 13 §8.3): first ticks, intervals with ±10 % jitter, the 5–20 s site gap, at most two templates probing at once, skipped runs retried, and the host-start, restore and attention triggers. */
+/** @module app/templates/health-scheduler.test — the probe schedule on a fake clock with a deterministic `random` (spec 13 §8.3): first ticks, intervals with ±10 % jitter, the 5–20 s site gap, at most two templates probing at once, skipped runs retried, and the host-start, restore and attention triggers; a pack's `keeper.interval_hours` as a site's probe floor (D51). */
 
 import { beforeEach, describe, expect, it } from 'bun:test';
 import { CollectingLogger } from '../../../test/helpers/collecting-logger.ts';
@@ -9,6 +9,7 @@ import { templateRecord, templateSiteRecord } from '../../../test/persistence/he
 import { UNKNOWN_SITE_HEALTH } from '../../ports/persistence/index.ts';
 import { HealthScheduler, MAX_PROBING_HOSTS } from './health-scheduler.ts';
 import type { ProbeOptions, ProbeRun, TemplateHealthService } from './template-health.ts';
+import { hostTemplatePacks, NO_PACKS } from './template-packs.ts';
 
 const HOUR = 3_600_000;
 const INTERVAL = 6 * HOUR;
@@ -251,5 +252,92 @@ describe('event triggers', () => {
       templateId: 'tp-a',
       trigger: 'restore',
     });
+  });
+});
+
+describe("a pack's keeper interval raises its site's probe floor (spec 13 §8.3, D51)", () => {
+  const FLOOR = 24 * HOUR;
+
+  async function floored(id: string, name: string, checkedAt: number): Promise<void> {
+    await addTemplate(id, name, checkedAt);
+    await repos.templateSites.upsert(
+      templateSiteRecord({
+        templateId: id,
+        siteId: 'site-b.test',
+        packId: 'site-b.test',
+        health: { ...UNKNOWN_SITE_HEALTH, checkedAt },
+      }),
+    );
+  }
+
+  beforeEach(() => {
+    scheduler = new HealthScheduler({
+      repos,
+      health,
+      clock,
+      random: () => random,
+      logger,
+      probeFloorMs: (site) => (site.packId === 'site-b.test' ? FLOOR : null),
+    });
+  });
+
+  it('a site checked within its floor is left out; a template with nothing due waits an interval', async () => {
+    const t0 = clock.now();
+    await floored('tp-a', 'a', t0 - 7 * HOUR);
+    await scheduler.tick();
+    expect(health.calls.map((c) => c.options.siteIds)).toEqual([['site-a.test']]);
+
+    // Only the floored site: no run, the template is due again an interval later.
+    await repos.templateSites.remove('tp-a', 'site-a.test');
+    await clock.advance(INTERVAL);
+    await scheduler.tick();
+    expect(health.calls).toHaveLength(1);
+    expect(scheduler.dueAt('tp-a')).toBe(clock.now() + INTERVAL);
+  });
+
+  it('a site past 90 % of its floor is probed with the rest (every site: no site list)', async () => {
+    const t0 = clock.now();
+    await floored('tp-a', 'a', t0 - FLOOR * 0.9);
+    await scheduler.tick();
+    expect(health.calls).toHaveLength(1);
+    expect(health.calls[0]?.options.siteIds).toBeUndefined();
+  });
+
+  it('a floor at or below the template interval changes nothing; other triggers ignore floors', async () => {
+    scheduler = new HealthScheduler({
+      repos,
+      health,
+      clock,
+      random: () => random,
+      logger,
+      probeFloorMs: () => INTERVAL,
+    });
+    const t0 = clock.now();
+    await floored('tp-a', 'a', t0 - 7 * HOUR);
+    await scheduler.tick();
+    expect(health.calls[0]?.options.siteIds).toBeUndefined();
+    scheduler.restored('tp-a');
+    await until(() => health.calls.length === 2);
+    expect(health.calls[1]?.options).toMatchObject({ trigger: 'restore' });
+    expect(health.calls[1]?.options.siteIds).toBeUndefined();
+  });
+
+  it("hostTemplatePacks reads the floor from the pack in force's keeper.interval_hours", () => {
+    const packs = hostTemplatePacks(
+      {
+        ...NO_PACKS,
+        effectiveById: (id: string) =>
+          (id === 'kept.test'
+            ? { pack: { keeper: { interval_hours: 24 } } }
+            : id === 'plain.test'
+              ? { pack: {} }
+              : null) as never,
+      },
+      'linux',
+    );
+    expect(packs.probeFloorMs?.('kept.test')).toBe(FLOOR);
+    expect(packs.probeFloorMs?.('plain.test')).toBeNull();
+    expect(packs.probeFloorMs?.('absent.test')).toBeNull();
+    expect(packs.probeFloorMs?.(null)).toBeNull();
   });
 });

@@ -45,6 +45,11 @@ export interface TemplatePacks {
    * apply in full on this machine (spec 13 §9.4; D49, D50); absent or `[]` without one.
    */
   strategyNotes?(packId: string | null, settings: StrategyNoteSettings): TemplateStrategyNote[];
+  /**
+   * The pack in force's `keeper.interval_hours` in ms, the probe floor of its site (spec 13 §8.3,
+   * D51), or `null` when the pack sets none.
+   */
+  probeFloorMs?(packId: string | null): number | null;
 }
 
 /** A pack's sign-in cookies as the jar rules read them (`domains`, `cookie_names`). */
@@ -162,6 +167,11 @@ export function hostTemplatePacks(
     strategyNotes: (packId, settings) => {
       const effective = packId === null ? null : registry.effectiveById(packId);
       return effective === null ? [] : strategyNotesOf(effective.pack, settings, platform);
+    },
+    probeFloorMs: (packId) => {
+      const hours =
+        packId === null ? undefined : registry.effectiveById(packId)?.pack.keeper?.interval_hours;
+      return hours === undefined ? null : hours * 3_600_000;
     },
   };
 }

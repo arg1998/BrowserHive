@@ -533,6 +533,56 @@ describe('verification #99: bounded steps, placeholder roots, regular files', ()
   );
 
   it(
+    'index_jump follows at most 1000 past the known floor (D89)',
+    async () => {
+      const far = doctored('jumped-far', join(work, 'signed-3'), (i) => {
+        i['version'] = 3 + 1001;
+      });
+      const last = ['--last-signed', join(work, 'signed-3')];
+      const refused = signed(join(work, 'jump-far-refused'), far, [...last, '--allow-jump']);
+      expect(refused.code).toBe(1);
+      expect(refused.out).toContain('at most 1000');
+      const edge = doctored('jumped-edge', join(work, 'signed-3'), (i) => {
+        i['version'] = 3 + 1000;
+      });
+      const allowed = signed(join(work, 'jump-edge-allowed'), edge, [...last, '--allow-jump']);
+      expect(allowed.code).toBe(0);
+      expect((await verify(join(work, 'jump-edge-allowed'), root)).index?.value.version).toBe(1004);
+    },
+    T,
+  );
+
+  it(
+    'pending: a push asks for a signature only while the published index lags the build (D76)',
+    () => {
+      const live = join(work, 'signed-3');
+      const liveIndex = JSON.parse(readFileSync(join(live, 'index.json'), 'utf8'));
+      const artefact = (name: string, packs: unknown) => {
+        const dir = join(work, name);
+        mkdirSync(dir);
+        writeFileSync(join(dir, 'index.json'), canonicalJson({ packs, schema: 1 }));
+        return dir;
+      };
+      const pending = (art: string, from: string) =>
+        signer(['pending', '--artefact', art, '--from', from]);
+      const same = pending(artefact('pending-same', liveIndex.packs), live);
+      expect([same.code, same.out.split('\n')[0]]).toEqual([0, 'false']);
+      const lagging = pending(artefact('pending-new', liveIndex.packs.slice(1)), live);
+      expect([lagging.code, lagging.out.split('\n')[0]]).toEqual([0, 'true']);
+      expect(lagging.out).toContain('other packs');
+      const nothing = join(work, 'pending-nothing');
+      mkdirSync(nothing);
+      writeFileSync(join(nothing, '.nothing-published'), 'x\n');
+      expect(pending(join(work, 'pending-new'), nothing).out.split('\n')[0]).toBe('false');
+      const partial = join(work, 'pending-partial');
+      mkdirSync(partial);
+      writeFileSync(join(partial, 'index.json'), readFileSync(join(live, 'index.json')));
+      expect(pending(join(work, 'pending-new'), partial).out.split('\n')[0]).toBe('false');
+    },
+    T,
+  );
+
+  it(
     'before the key ceremony a docs deploy ships no registry and succeeds',
     () => {
       const nothing = join(work, 'ceremony-nothing');

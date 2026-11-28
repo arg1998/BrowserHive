@@ -73,6 +73,13 @@ export type SitePackPending = z.infer<typeof SitePackPending>;
 export const SitePackView = z.object({
   pack_id: z.string(),
   title: z.string(),
+  /**
+   * `false` for a pack only the registry lists whose content BrowserHive holds no copy of yet (no
+   * version approved, bundled, local or downloaded; the index lists no content, D85): `domains`,
+   * `identity_provider`, `human_only`, `write_policy_default`, `stance`, `write_guards` and
+   * `verified` are then empty placeholders, shown as "not downloaded yet". `true` otherwise.
+   */
+  content_known: z.boolean(),
   domains: z.array(z.string()),
   identity_provider: z.string().nullable(),
   /** Every source that knows the pack: `bundled`, `remote` (the verified registry index), `import`, `local`. */
