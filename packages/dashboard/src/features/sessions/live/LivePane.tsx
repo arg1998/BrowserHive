@@ -558,7 +558,7 @@ export function LivePane({
           <span className="min-w-0 flex-1 truncate text-muted-foreground" aria-live="polite">
             {takeover.capture
               ? 'Keys and scrolling go to the page. Shift+Esc releases.'
-              : 'Click the page to drive the pointer.'}
+              : 'Click the page to drive the pointer and type.'}
           </span>
           <Button
             type="button"

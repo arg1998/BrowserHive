@@ -91,17 +91,27 @@ export interface KeyEventLike extends ModifierState {
   readonly code: string;
 }
 
-/** Build a key input; printable keys carry `text` on keyDown unless a Ctrl/Meta/Alt shortcut is held. */
+/**
+ * Build a key input; printable keys carry `text` on keyDown, and Enter carries `\r` (Chromium submits
+ * a form and breaks a line on the character), unless a Ctrl/Meta/Alt shortcut is held. `code` is
+ * `KeyboardEvent.code`: the server picks macOS editing commands by it.
+ */
 export function keyInput(action: 'keyDown' | 'keyUp', e: KeyEventLike): KeyInput {
   const vk = virtualKeyCode(e.key);
-  const asText =
-    e.key.length === 1 && action === 'keyDown' && !e.ctrlKey && !e.metaKey && !e.altKey;
+  const plain = action === 'keyDown' && !e.ctrlKey && !e.metaKey && !e.altKey;
+  const text = !plain
+    ? undefined
+    : e.key.length === 1
+      ? e.key
+      : e.key === 'Enter'
+        ? '\r'
+        : undefined;
   return {
     type: 'key',
     action,
     key: e.key.slice(0, 32),
     code: e.code.slice(0, 64),
-    ...(asText && { text: e.key }),
+    ...(text !== undefined && { text }),
     ...(vk !== undefined && { windowsVirtualKeyCode: vk }),
     modifiers: cdpModifiers(e),
   };
