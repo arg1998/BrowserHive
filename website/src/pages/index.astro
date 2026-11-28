@@ -86,6 +86,24 @@ const features = [
   },
   {
     tag: '05',
+    title: 'Session templates',
+    body: 'Sign in once, share with every agent. Each session gets its own windows in one signed-in browser, sealed by default so cookie values never reach the model.',
+    href: `${docs}guide/templates/`,
+    size: 'wide',
+    // Two columns (≤ 64rem): one column here and two for the next card, so no hole opens.
+    md: 'narrow',
+    art: 'template',
+  },
+  {
+    tag: '06',
+    title: 'Site packs',
+    body: 'Per-site guards against sign-outs and account changes. Bundled packs for ten sites; security checks are handed to you. Every version waits for your approval.',
+    href: `${docs}guide/site-packs/`,
+    md: 'wide',
+    art: 'guards',
+  },
+  {
+    tag: '07',
     title: 'Audit trail and trace replay',
     body: 'Every tool call, navigation, vault access and blocked URL lands in SQLite. Replay any session in the built-in Trace Viewer.',
     href: `${docs}guide/dashboard/`,
@@ -333,12 +351,12 @@ function highlight(code: string, lang: string): string {
     <div class="wrap">
       <div class="section-head">
         <p class="eyebrow"><span class="hexdot"></span>What you get</p>
-        <h2>43 MCP tools. One local server.<br /><span class="muted">Every hard part handled.</span></h2>
+        <h2>44 MCP tools. One local server.<br /><span class="muted">Every hard part handled.</span></h2>
       </div>
       <div class="bento">
         {
           features.map((f) => (
-            <a href={f.href} class:list={['card', f.size && `card-${f.size}`]}>
+            <a href={f.href} class:list={['card', f.size && `card-${f.size}`, f.md && `card-md-${f.md}`]}>
               <div class:list={['art', `art-${f.art}`]} aria-hidden="true">
                 {f.art === 'cells' && (
                   <div class="mini-cells">
@@ -387,6 +405,35 @@ function highlight(code: string, lang: string): string {
                     <b>from your host</b>
                     <span>client hints</span>
                     <b>coherent</b>
+                  </div>
+                )}
+                {f.art === 'template' && (
+                  <div class="tpl-art mono">
+                    <div class="tpl-host">
+                      <span class="tpl-k">template</span>
+                      <span class="tpl-v">work · linkedin.com</span>
+                      <span class="tpl-ok">signed in ✓</span>
+                    </div>
+                    <div class="tpl-sessions">
+                      {['research', 'outreach', 'qa'].map((n) => (
+                        <span class="tpl-session">
+                          <em>{n}</em>
+                          <b>own windows</b>
+                        </span>
+                      ))}
+                    </div>
+                  </div>
+                )}
+                {f.art === 'guards' && (
+                  <div class="guards-art mono">
+                    <span>github.com/logout</span>
+                    <b>block</b>
+                    <span>/settings/tokens</span>
+                    <b>block</b>
+                    <span>/login/oauth/authorize</span>
+                    <b>block</b>
+                    <span>security check</span>
+                    <b class="take">you take over</b>
                   </div>
                 )}
                 {f.art === 'audit' && (
@@ -506,7 +553,7 @@ function highlight(code: string, lang: string): string {
   <section class="section stats-sec">
     <div class="wrap">
       <ul class="stats">
-        <li><b>43</b><span>MCP tools with a frozen contract</span></li>
+        <li><b>44</b><span>MCP tools with a frozen contract</span></li>
         <li><b>1</b><span>port for MCP, API, WebSocket and dashboard</span></li>
         <li><b>0</b><span>bytes leave your machine until you turn on telemetry or notifications</span></li>
         <li><b>MIT</b><span>licensed, specified before it is coded</span></li>
@@ -1454,6 +1501,88 @@ function highlight(code: string, lang: string): string {
     text-align: right;
   }
 
+  /* art: session templates */
+  .tpl-art {
+    display: grid;
+    gap: 0.75rem;
+    width: 100%;
+    max-width: 30rem;
+    font-size: 0.75rem;
+  }
+  .tpl-host {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: baseline;
+    gap: 0.25rem 0.75rem;
+    padding: 0.75rem 0.875rem;
+    border-radius: 0.75rem;
+    border: 1px solid color-mix(in srgb, var(--hive-green) 40%, transparent);
+    background: rgb(61 220 151 / 0.07);
+  }
+  .tpl-k {
+    font-size: 0.625rem;
+    letter-spacing: 0.1em;
+    text-transform: uppercase;
+    color: var(--hive-dim);
+  }
+  .tpl-v {
+    color: var(--hive-text);
+  }
+  .tpl-ok {
+    margin-left: auto;
+    color: var(--hive-green);
+  }
+  .tpl-sessions {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 0.5rem;
+  }
+  .tpl-session {
+    display: grid;
+    gap: 0.2rem;
+    padding: 0.625rem 0.75rem;
+    border-radius: 0.75rem;
+    border: 1px solid var(--hive-line);
+    background: var(--hive-bg-3);
+    transition: transform 0.4s cubic-bezier(0.2, 0.8, 0.2, 1);
+  }
+  .tpl-session em {
+    font-style: normal;
+    color: var(--hive-text);
+  }
+  .tpl-session b {
+    font-weight: 400;
+    font-size: 0.6875rem;
+    color: var(--hive-dim);
+  }
+  .card:hover .tpl-session {
+    transform: translateY(-3px);
+  }
+
+  /* art: site-pack guards */
+  .guards-art {
+    display: grid;
+    grid-template-columns: minmax(0, auto) auto;
+    gap: 0.5rem 1.25rem;
+    padding: 1rem 1.25rem;
+    border-radius: 0.875rem;
+    border: 1px solid var(--hive-line);
+    background: var(--hive-bg-3);
+    font-size: 0.75rem;
+  }
+  .guards-art span {
+    color: var(--hive-dim);
+    overflow-wrap: anywhere;
+  }
+  .guards-art b {
+    font-weight: 500;
+    color: var(--hive-honey-text);
+    text-align: right;
+  }
+  .guards-art b.take {
+    color: var(--hive-green);
+  }
+
   /* art: audit timeline */
   .timeline {
     position: relative;
@@ -1762,6 +1891,12 @@ function highlight(code: string, lang: string): string {
     .bento {
       grid-template-columns: repeat(2, minmax(0, 1fr));
     }
+    .card-md-narrow {
+      grid-column: span 1;
+    }
+    .card-md-wide {
+      grid-column: span 2;
+    }
     .card-tall {
       grid-row: span 1;
     }
@@ -1790,7 +1925,8 @@ function highlight(code: string, lang: string): string {
       grid-template-columns: 1fr;
     }
     .card-wide,
-    .card-full {
+    .card-full,
+    .card-md-wide {
       grid-column: span 1;
     }
     .call {
