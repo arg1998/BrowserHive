@@ -109,7 +109,7 @@ REGISTRY_DIR=/tmp/registry bun run website:deploy
 - **Environment.** Create `registry-signing` with these settings:
   - **Required reviewers**: you. Leave **Prevent self-review** off: you are the only maintainer.
   - **Deployment branches and tags**: selected branches, `main` only.
-  - **Secret**: `REGISTRY_ONLINE_KEY`. Store it in this environment only, never as a repository secret.
+  - **Secret**: `REGISTRY_ONLINE_KEY`. Store it in this environment only, never as a repository secret. The `secret-scope-canary` job in `ci.yml` names no environment and fails on every run while a repository or organisation secret of that name exists.
 - **Cloudflare token.** Keep the production `CLOUDFLARE_API_TOKEN` in the `website` environment (which is limited to `main`), and give previews a separate token or none. A token that pull-request code can read can replace what browserhive.ai serves. It cannot forge the registry, but it can withhold it.
 
 ## Key operations (the owner)
