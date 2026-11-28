@@ -97,8 +97,9 @@ jobs:
           BASE: ${{ github.event.pull_request.base.sha }}
         run: bun scripts/registry-build.ts --check --base "$BASE" --summary "$GITHUB_STEP_SUMMARY"
 
-  # actionlint over every workflow, pinned and checksum-verified. Its shellcheck pass is off so the
-  # job gives exactly what a local run gives (`actionlint -shellcheck=`).
+  # actionlint over every workflow, with its shellcheck pass on (D70); both tools pinned and
+  # checksum-verified, so the job gives exactly what a local run with the same two binaries gives
+  # (`actionlint -shellcheck=<shellcheck 0.11.0> -pyflakes=`).
   workflow-lint:
     needs: changes
     if: needs.changes.outputs.workflows == 'true'
@@ -109,12 +110,18 @@ jobs:
         env:
           VERSION: 1.7.12
           SHA256: 8aca8db96f1b94770f1b0d72b6dddcb1ebb8123cb3712530b08cc387b349a3d8
+          SHELLCHECK_VERSION: 0.11.0
+          SHELLCHECK_SHA256: 8c3be12b05d5c177a04c29e3c78ce89ac86f1595681cab149b65b97c4e227198
         run: |
           archive="actionlint_${VERSION}_linux_amd64.tar.gz"
           curl -fsSL -o "$RUNNER_TEMP/$archive" "https://github.com/rhysd/actionlint/releases/download/v${VERSION}/${archive}"
           echo "$SHA256  $RUNNER_TEMP/$archive" | sha256sum -c -
           tar -xzf "$RUNNER_TEMP/$archive" -C "$RUNNER_TEMP" actionlint
-          "$RUNNER_TEMP/actionlint" -color -shellcheck=
+          sc="shellcheck-v${SHELLCHECK_VERSION}.linux.x86_64.tar.xz"
+          curl -fsSL -o "$RUNNER_TEMP/$sc" "https://github.com/koalaman/shellcheck/releases/download/v${SHELLCHECK_VERSION}/${sc}"
+          echo "$SHELLCHECK_SHA256  $RUNNER_TEMP/$sc" | sha256sum -c -
+          tar -xJf "$RUNNER_TEMP/$sc" -C "$RUNNER_TEMP"
+          "$RUNNER_TEMP/actionlint" -color -shellcheck="$RUNNER_TEMP/shellcheck-v${SHELLCHECK_VERSION}/shellcheck" -pyflakes=
 
   typecheck:
     needs: changes
