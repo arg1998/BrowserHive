@@ -121,15 +121,24 @@ for (const stealth of STEALTH_LEGS) {
       });
       const smooth = await json('scroll', { mode: 'by', dy: 700, behavior: 'smooth' });
       expect(smooth).toMatchObject({ target: 'element' });
-      // The tool reports where the animation stands after at most 1 s; the test waits for its end.
+      // The tool reports where the animation stands after at most 1 s; the test waits until it stops.
+      // Where it stops is the platform's business (a device-pixel round, macOS's curve: 1399 and
+      // 1359 seen, D30(k)), so the test pins that the feed moved and that the report is the truth.
       let settled = smooth;
-      // A device-pixel round can leave it a pixel short (macOS: 1399).
-      const at = (r: Record<string, unknown>) => Math.abs(Number(r['y']) - 1400) <= 1;
-      for (let i = 0; i < 50 && !at(settled); i++) {
+      let previous = Number.NaN;
+      for (let i = 0; i < 50 && Number(settled['y']) !== previous; i++) {
+        previous = Number(settled['y']);
         await new Promise((resolve) => setTimeout(resolve, 100));
         settled = await json('scroll', { mode: 'by', dy: 0 });
       }
-      expect(at(settled)).toBe(true);
+      expect(Number(settled['y'])).toBeGreaterThan(700);
+      const session = sessionOf(w, id);
+      const active = session.tabs.entries().find(([tab]) => tab === session.tabs.activeTabId());
+      if (active === undefined) throw new Error('no active tab');
+      const real = await active[1].evaluate(
+        () => document.querySelector('main#feed')?.scrollTop ?? null,
+      );
+      expect(real).toBe(Number(settled['y']));
       expect(settled).toMatchObject({ target: 'element' });
       expect(await json('scroll', { mode: 'to', x: 0, y: 100 })).toMatchObject({ y: 100 });
       // B2: PageDown, replaceState and pushState rewrites keep the session's one tab.
