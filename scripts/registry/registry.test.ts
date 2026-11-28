@@ -103,6 +103,17 @@ function setPack(version: number, title: string): void {
   writeNotes();
 }
 
+/** `root-1.pub` and `root-2.pub` placeholders in `dir`. */
+function writePlaceholderRoots(dir: string): void {
+  mkdirSync(dir, { recursive: true });
+  for (const slot of [1, 2]) {
+    writeFileSync(
+      join(dir, `root-${slot}.pub`),
+      canonicalJson({ schema: 1, role: 'root', slot, placeholder: true, note: 'test placeholder' }),
+    );
+  }
+}
+
 function setState(version: number): void {
   writeFileSync(
     join(repo, 'registry', 'state.json'),
@@ -157,7 +168,8 @@ beforeAll(() => {
   work = mkdtempSync(join(tmpdir(), 'bh-registry-'));
   repo = join(work, 'repo');
   mkdirSync(join(repo, 'registry', 'packs'), { recursive: true });
-  cpSync(join(REPO, 'registry', 'keys'), join(repo, 'registry', 'keys'), { recursive: true });
+  // Placeholder roots, as before a key ceremony, whatever the repository pins: the suite makes its own.
+  writePlaceholderRoots(join(repo, 'registry', 'keys'));
   mkdirSync(join(repo, TRUST_ROOT, '..'), { recursive: true });
   cpSync(join(REPO, TRUST_ROOT), join(repo, TRUST_ROOT));
   setState(0);
@@ -529,8 +541,12 @@ describe('verification #99: bounded steps, placeholder roots, regular files', ()
       const empty = join(work, 'ceremony-last');
       mkdirSync(empty);
       const tool = join(REPO, 'scripts', 'registry-sign.mjs');
+      // A tree before the ceremony: placeholder roots and nothing else.
+      const before = join(work, 'before-ceremony');
+      writePlaceholderRoots(join(before, 'registry', 'keys'));
       const args = [
-        'carry',
+        '--repo',
+        before,
         '--from',
         nothing,
         '--last-signed',
@@ -538,12 +554,14 @@ describe('verification #99: bounded steps, placeholder roots, regular files', ()
         '--out',
         join(work, 'ceremony-out'),
       ];
-      const ok = run(NODE, [tool, ...args]); // the real tree: placeholder root keys
+      const ok = run(NODE, [tool, 'carry', ...args]);
       expect(ok.code).toBe(0);
       expect(ok.out).toContain('the key ceremony has not run');
       const served = run(NODE, [
         tool,
         'carry',
+        '--repo',
+        before,
         '--from',
         join(work, 'signed-3'),
         '--last-signed',

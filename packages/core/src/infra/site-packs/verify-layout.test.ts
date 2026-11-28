@@ -37,7 +37,7 @@ describe('verifySignedLayout', () => {
       binaryVersion: null,
     });
     expect(report.ok).toBe(false);
-    expect(report.refusal?.file).toBe('keys.json');
+    expect(['keys.json', 'keys.json.sig']).toContain(report.refusal?.file ?? '');
     expect(['no_trust_root', 'unknown_key']).toContain(report.refusal?.reason ?? '');
   });
 

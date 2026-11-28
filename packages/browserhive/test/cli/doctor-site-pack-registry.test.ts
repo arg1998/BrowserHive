@@ -1,5 +1,6 @@
 /** @module test/cli/doctor-site-pack-registry.test — the registry part of `doctor`'s `site packs` row (spec 13 §10.3, §10.9, §11.9, D-55): the update check's disclosure (on, off, no pinned keys), a stale or unreadable held index, repeated failures and clock skew from the client's `meta` row, and the release snapshot (verifies, aged, tampered, refused by a root that pins nothing). Offline: layouts are signed at run time with throwaway keys (registry-kit). */
 import { describe, expect, it } from 'bun:test';
+import { PINNED_TRUST_ROOT, trustsNothing } from '@browserhive/core/server';
 import { buildLayout, iso } from '@browserhive/core/test/registry-kit';
 import { z } from 'zod';
 import type { CliDeps } from '../../src/cli/deps.ts';
@@ -17,6 +18,8 @@ const DISCLOSURE =
 const Row = z.object({ check: z.string(), status: z.string(), detail: z.string() });
 
 const layout = buildLayout({ now: NOW });
+/** A root that trusts nothing: a build before the key ceremony. */
+const NO_ROOT = { keys: [] };
 
 async function row(
   options: {
@@ -25,12 +28,18 @@ async function row(
     meta?: Record<string, string>;
     trust?: boolean;
     trustRoot?: CliDeps['sitePacksTrustRoot'];
+    /** The root keys this build pins, instead of a root that trusts nothing. */
+    pinned?: boolean;
   } = {},
 ) {
   const fs = new MemoryFs({ [`${DATA_DIR}/browserhive.db`]: 'db' });
   fs.ensureDir(BUNDLED);
   for (const [path, data] of Object.entries(options.files ?? {})) fs.put(path, data);
-  const trustRoot = options.trustRoot ?? (options.trust === true ? layout.trustRoot : undefined);
+  // Without `trust` or `pinned`, a root that trusts nothing (the state before the key ceremony),
+  // whatever this build pins.
+  const trustRoot =
+    options.trustRoot ??
+    (options.trust === true ? layout.trustRoot : options.pinned === true ? undefined : NO_ROOT);
   const run = await cliHarness({
     argv: ['doctor', '--json', ...(options.argv ?? [])],
     fs,
@@ -51,11 +60,17 @@ function snapshotFiles(files: ReadonlyMap<string, Uint8Array> = layout.files) {
 }
 
 describe('doctor: the update check disclosure (D-55)', () => {
-  it('while this build pins no root keys: no update check runs', async () => {
+  it('a build that pins no root keys: no update check runs', async () => {
     const found = await row();
     expect(found.status).toBe('ok');
     expect(found.detail).toContain(NO_KEYS);
     expect(found.detail).not.toContain('every 24 h');
+  });
+
+  it("this build's own pinned roots give the disclosure that matches them", async () => {
+    const found = await row({ pinned: true });
+    expect(found.status).toBe('ok');
+    expect(found.detail).toContain(trustsNothing(PINNED_TRUST_ROOT) ? NO_KEYS : DISCLOSURE);
   });
 
   it('with root keys and the check on: what it fetches, how often, that it sends nothing', async () => {
@@ -175,7 +190,7 @@ describe('doctor: the release snapshot (spec 13 §10.9)', () => {
     expect(found.detail).toContain('the bundled registry snapshot does not verify: index.json');
   });
 
-  it('a snapshot this build cannot check (no pinned root) is ✗', async () => {
+  it('a snapshot a build without root keys cannot check is ✗', async () => {
     const found = await row({ files: snapshotFiles() });
     expect(found.status).toBe('fail');
     expect(found.detail).toContain('no_trust_root');
