@@ -707,7 +707,7 @@ The daemon serves all of these as ordinary bundle files: unauthenticated, `no-ca
   ],
   "shortcuts": [
     { "name": "Sessions", "url": "/sessions" },
-    { "name": "Attention", "url": "/attention" },
+    { "name": "Attentions", "url": "/attention" },
     { "name": "Logs", "url": "/logs" }
   ]
 }
@@ -1083,7 +1083,7 @@ The automated suites are in 09 §3.4–§3.6 (marked D-59). The manual gate belo
    - The launcher icon is right.
    - The app opens standalone.
    - The title bar follows light and dark.
-   - The shortcuts open Sessions, Attention and Logs.
+   - The shortcuts open Sessions, Attentions and Logs.
 2. **Chrome, daemon stopped.**
    - Launch the app: `not-running`, the right port, Copy works.
    - Start the daemon: the dashboard returns within about 5 s.
