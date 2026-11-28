@@ -64,6 +64,45 @@ for (const stealth of STEALTH_LEGS) {
       expect(image(ok(await call('screenshot')))).toBe(true);
     });
 
+    it('go_back and go_forward settle on a page restored from the back/forward cache with a cross-site frame (D59)', async () => {
+      world = await templateMcp(stealth, { unseal: { evaluate: true } });
+      const w = world;
+      const id = await launch(w);
+      const call = (name: string, args: Record<string, unknown> = {}) =>
+        w.harness.call(name, { session_id: id, ...args });
+      const json = async (name: string, args: Record<string, unknown> = {}) =>
+        JSON.parse(textOf(ok(await call(name, args)))) as Record<string, unknown>;
+      // A page with an out-of-process frame (cdn-a.test), kept in the cache when the tab leaves.
+      ok(await call('navigate', { url: w.sites.url('site-a.test', '/embed-set') }));
+      ok(
+        await call('evaluate', {
+          expression:
+            "window.__mark = 'kept'; addEventListener('pageshow', (e) => { window.__persisted = e.persisted ? 'yes' : 'no'; }); 1",
+        }),
+      );
+      ok(await call('navigate', { url: w.sites.url('site-a.test', '/landing') }));
+      // Patchright 1.63 never reports `load` for such a restore: before D59 both ran to their timeout.
+      let started = Date.now();
+      expect(await json('go_back', { timeout: 10_000 })).toMatchObject({
+        url: w.sites.url('site-a.test', '/embed-set'),
+      });
+      expect(Date.now() - started).toBeLessThan(5_000);
+      // The document from before (a restore, not a new load), and the page still answers.
+      expect(
+        await json('evaluate', {
+          expression: '[window.__mark ?? null, window.__persisted ?? null, document.readyState]',
+        }),
+      ).toMatchObject({ result: ['kept', 'yes', 'complete'] });
+      started = Date.now();
+      expect(await json('go_forward', { timeout: 10_000 })).toMatchObject({
+        url: w.sites.url('site-a.test', '/landing'),
+      });
+      expect(Date.now() - started).toBeLessThan(5_000);
+      expect(await json('go_back', { wait_until: 'networkidle', timeout: 10_000 })).toMatchObject({
+        url: w.sites.url('site-a.test', '/embed-set'),
+      });
+    });
+
     it('an inner-scroll feed: scroll moves it, the tab survives PageDown, URL rewrites and a prerender, screenshots report their size (workload test B2-B4)', async () => {
       world = await templateMcp(stealth);
       const w = world;
