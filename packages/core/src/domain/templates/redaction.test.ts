@@ -171,3 +171,110 @@ describe('escaped and encoded forms (review H-2, L-1)', () => {
     );
   });
 });
+
+describe('every per-character encoding of a value (review of PR #105, F1)', () => {
+  /** A base64-like token with `/`, `+` and `=` padding, a space-free value. */
+  const B64 = j('AbCdEf/GhIj+KlMn', 'OpQr/StUv', '==');
+  /** Every HTML-special character, a space and a non-ASCII letter between letters. */
+  const MIXED = j('tok&en"Zq9x', "W2'vB<7m>K4 ", 'caf\u00e9-end');
+  const lowerHex = (s: string): string => s.replace(/%[0-9A-F]{2}/g, (m) => m.toLowerCase());
+  const uEscape = (s: string, upper: boolean): string =>
+    [...s]
+      .map((c) => {
+        if (/[A-Za-z0-9]/.test(c)) return c;
+        const hex = c.charCodeAt(0).toString(16).padStart(4, '0');
+        return `\\u${upper ? hex.toUpperCase() : hex}`;
+      })
+      .join('');
+  const entity = (s: string, kind: 'dec' | 'hex' | 'HEX' | 'named'): string =>
+    s.replace(/[&"'<>]/g, (c) => {
+      const cp = c.charCodeAt(0);
+      if (kind === 'dec') return `&#${cp};`;
+      if (kind === 'hex') return `&#x${cp.toString(16)};`;
+      if (kind === 'HEX') return `&#X${cp.toString(16).toUpperCase()};`;
+      return { '&': '&amp;', '"': '&quot;', "'": '&apos;', '<': '&lt;', '>': '&gt;' }[c] ?? c;
+    });
+
+  const cases: [string, string, string][] = [
+    ['percent-encoding, upper hex', B64, encodeURIComponent(B64)],
+    ['percent-encoding, lower hex', B64, lowerHex(encodeURIComponent(B64))],
+    [
+      'percent-encoding of a non-ASCII letter, lower hex',
+      MIXED,
+      lowerHex(encodeURIComponent(MIXED)),
+    ],
+    ['form encoding, + for a space', MIXED, encodeURIComponent(MIXED).replace(/%20/g, '+')],
+    ['JSON \\/ for /', B64, B64.replace(/\//g, '\\/')],
+    ['JSON \\u003d for =, unpadded side', B64, B64.replace(/=/g, '\\u003d')],
+    ['JSON \\uXXXX for every other character, lower hex', MIXED, uEscape(MIXED, false)],
+    ['JSON \\uXXXX for every other character, upper hex', MIXED, uEscape(MIXED, true)],
+    ['JSON-escaped twice, with \\/', B64, jsonOf(jsonOf(B64).replace(/\//g, '\\/'))],
+    ['HTML named entities', MIXED, entity(MIXED, 'named')],
+    ['HTML decimal references', MIXED, entity(MIXED, 'dec')],
+    ['HTML hex references, lower', MIXED, entity(MIXED, 'hex')],
+    ['HTML hex references, upper', MIXED, entity(MIXED, 'HEX')],
+    ["PHP's zero-padded &#039;", MIXED, MIXED.replace(/'/g, '&#039;')],
+    [
+      'Chromium text node: & < > escaped, quotes not',
+      MIXED,
+      MIXED.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;'),
+    ],
+    [
+      'Chromium attribute: & " escaped, < > and \' not',
+      MIXED,
+      MIXED.replace(/&/g, '&amp;').replace(/"/g, '&quot;'),
+    ],
+    ['HTML-escaped JSON in an attribute', MIXED, entity(jsonOf(MIXED), 'named')],
+  ];
+
+  for (const [name, value, form] of cases) {
+    it(name, () => {
+      expect(form).not.toBe(value);
+      expect(redactSealed(`<x>${form}</x>`, sealedValues([value]))).toBe(`<x>${SEALED_MARK}</x>`);
+    });
+  }
+
+  it('every whole form of sealedForms is redacted, only the matching text', () => {
+    for (const value of [B64, MIXED]) {
+      for (const form of sealedForms(value)) {
+        expect(redactSealed(`a ${form} b ${form}`, sealedValues([value]))).toBe(
+          `a ${SEALED_MARK} b ${SEALED_MARK}`,
+        );
+      }
+    }
+  });
+
+  it('a value without a letter or digit is matched in its whole forms', () => {
+    const value = '/-+-/-+-/-+-/';
+    const values = sealedValues([value]);
+    for (const form of sealedForms(value)) {
+      expect(redactSealed(`x${form}y`, values)).toBe(`x${SEALED_MARK}y`);
+    }
+  });
+
+  it('stays fast on a page of backslashes against a value of backslashes (no backtracking)', () => {
+    const value = j('\\'.repeat(200), 'Zq9xW2vB');
+    const page = `${'\\'.repeat(20_000)}Zq9xW2vX`;
+    const started = performance.now();
+    expect(redactSealed(page, sealedValues([value]))).toBe(page);
+    expect(redactSealed(`${'\\'.repeat(400)}Zq9xW2vB`, sealedValues([value]))).toBe(SEALED_MARK);
+    expect(performance.now() - started).toBeLessThan(2_000);
+  });
+
+  it('text that only resembles the value stays', () => {
+    const values = sealedValues([B64]);
+    for (const text of [
+      B64.replace('KlMn', 'KlMm'),
+      B64.toLowerCase(),
+      B64.replace(/\//g, '%2G'),
+      B64.replace(/\//g, '-'),
+    ]) {
+      expect(redactSealed(text, values)).toBe(text);
+    }
+  });
+});
+
+/** `value` inside a JSON string. */
+function jsonOf(value: string): string {
+  return JSON.stringify(value).slice(1, -1);
+}
