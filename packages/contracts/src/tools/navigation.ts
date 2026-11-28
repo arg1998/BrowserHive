@@ -1,6 +1,14 @@
 /** @module contracts/tools/navigation — navigate, go_back, go_forward, reload, wait_for_url contracts */
 import { z } from 'zod';
-import { annotations, SESSION_ERRORS, SINCE, TabId, Timeout, WaitUntil } from './shared.ts';
+import {
+  annotations,
+  SavedDownload,
+  SESSION_ERRORS,
+  SINCE,
+  TabId,
+  Timeout,
+  WaitUntil,
+} from './shared.ts';
 import { defineTool } from './types.ts';
 
 /** `go_back` / `go_forward` / `reload` share one argument shape. */
@@ -21,13 +29,20 @@ const HISTORY_ERRORS = [
   'NAVIGATION_FAILED',
 ] as const;
 
-/** `navigate`: `page.goto`; the blocklist is checked before the browser is touched. */
+/** `navigate`: `page.goto`; the URL scheme, then the blocklist, are checked before the browser is touched. */
 export const NAVIGATE = defineTool({
   name: 'navigate',
   title: 'Navigate',
   description:
-    'Navigate a tab to a URL (defaults to the active tab). The operator may maintain a URL ' +
-    'blocklist; a blocked target fails with URL_BLOCKED and must not be retried.',
+    'Navigate a tab to a URL (defaults to the active tab). Only web URLs can be opened: http://, ' +
+    'https://, about:blank and data:. Other schemes (file:, chrome:, view-source:, javascript:, ' +
+    'app links) and URLs without a scheme fail with URL_SCHEME_NOT_ALLOWED; pass a full https:// ' +
+    'URL instead. The operator may maintain a URL blocklist; a blocked target fails with ' +
+    'URL_BLOCKED and must not be retried. A URL that ' +
+    'answers with a download (Content-Disposition: attachment) saves the file into the managed ' +
+    'downloads dir (<data-dir>/sessions/<id>/downloads/) within the same timeout: the tab keeps ' +
+    'its page, status is null, and download holds saved_to, suggested_name and size, as ' +
+    'download_file returns them. A download that fails or runs out of time is DOWNLOAD_FAILED.',
   input: z.object({
     session_id: z.string(),
     url: z.string(),
@@ -35,16 +50,23 @@ export const NAVIGATE = defineTool({
     timeout: Timeout,
     tab_id: TabId,
   }),
-  output: z.object({ session_id: z.string(), url: z.string(), status: z.number().nullable() }),
+  output: z.object({
+    session_id: z.string(),
+    url: z.string(),
+    status: z.number().nullable(),
+    download: SavedDownload.optional(),
+  }),
   annotations: annotations(false, false, false, true),
   pack: 'navigation',
   capability: 'navigate',
   errors: [
     ...SESSION_ERRORS,
+    'URL_SCHEME_NOT_ALLOWED',
     'URL_BLOCKED',
     'TAB_NOT_FOUND',
     'NAVIGATION_TIMEOUT',
     'NAVIGATION_FAILED',
+    'DOWNLOAD_FAILED',
   ],
   since: SINCE,
 });
