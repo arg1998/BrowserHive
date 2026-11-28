@@ -33,6 +33,7 @@ export function packView(overrides: Partial<SitePackView> = {}): SitePackView {
   return {
     pack_id: 'linkedin.com',
     title: 'LinkedIn',
+    content_known: true,
     domains: ['linkedin.com', 'licdn.com'],
     identity_provider: null,
     sources: ['bundled'],

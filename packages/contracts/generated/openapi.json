@@ -28136,6 +28136,9 @@
                 "title": {
                   "type": "string"
                 },
+                "content_known": {
+                  "type": "boolean"
+                },
                 "domains": {
                   "type": "array",
                   "items": {
@@ -28859,6 +28862,7 @@
               "required": [
                 "pack_id",
                 "title",
+                "content_known",
                 "domains",
                 "identity_provider",
                 "sources",
@@ -30501,6 +30505,9 @@
               "title": {
                 "type": "string"
               },
+              "content_known": {
+                "type": "boolean"
+              },
               "domains": {
                 "type": "array",
                 "items": {
@@ -31224,6 +31231,7 @@
             "required": [
               "pack_id",
               "title",
+              "content_known",
               "domains",
               "identity_provider",
               "sources",
@@ -32361,6 +32369,9 @@
               "title": {
                 "type": "string"
               },
+              "content_known": {
+                "type": "boolean"
+              },
               "domains": {
                 "type": "array",
                 "items": {
@@ -33084,6 +33095,7 @@
             "required": [
               "pack_id",
               "title",
+              "content_known",
               "domains",
               "identity_provider",
               "sources",
@@ -33260,6 +33272,9 @@
               "title": {
                 "type": "string"
               },
+              "content_known": {
+                "type": "boolean"
+              },
               "domains": {
                 "type": "array",
                 "items": {
@@ -33983,6 +33998,7 @@
             "required": [
               "pack_id",
               "title",
+              "content_known",
               "domains",
               "identity_provider",
               "sources",

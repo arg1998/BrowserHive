@@ -161,6 +161,22 @@ describe('Download & review, Apply, Revert', () => {
     expect(view.pending[0]?.state).toBe('downloaded');
   });
 
+  it('a registry-only pack reports content_known false until downloaded (D85)', async () => {
+    const other = 'other.test';
+    const { kit } = await kitWith([{ pack: tighter(2) }, { pack: sitePack(other, 1) }]);
+    await kit.client.check();
+    await kit.registry.setFollow(other, true, 'admin');
+    const before = kit.registry.get(other);
+    expect(before).toEqual(
+      expect.objectContaining({ content_known: false, domains: [], approved: null }),
+    );
+    // The bundled pack's content is known.
+    expect(kit.registry.get(PACK)?.content_known).toBe(true);
+    const { view } = await kit.client.download(other, 1, 'admin');
+    expect(view.content_known).toBe(true);
+    expect(view.domains).toEqual(sitePack(other, 1).domains);
+  });
+
   it('refuses a version the index does not list as available', async () => {
     const { kit } = await kitWith([{ pack: tighter(2) }]);
     await kit.client.check();

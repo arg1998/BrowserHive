@@ -106,6 +106,26 @@ describe('SitePacksPage', () => {
     await expectNoA11yViolations(view.container, AXE);
   });
 
+  it('a registry-only pack not downloaded yet says so instead of empty domains (D85)', async () => {
+    mount({
+      'GET /site-packs': packsResponse([
+        packView({
+          pack_id: 'example.com',
+          title: 'Example',
+          content_known: false,
+          domains: [],
+          sources: ['remote'],
+          approved: null,
+          offer: null,
+          previous: null,
+          pending: [],
+        }),
+      ]),
+    });
+    const table = await screen.findByRole('region', { name: 'Site packs' });
+    expect(await within(table).findByText('Not downloaded yet')).toBeDefined();
+  });
+
   it('Apply asks first, then applies the version; Reject and Pin send theirs', async () => {
     const view = mount({
       'POST /site-packs/linkedin.com/apply': { view: packView({ pending: [] }) },

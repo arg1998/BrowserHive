@@ -265,8 +265,17 @@ function pendingLines(view: SitePackView): string[] {
   });
 }
 
+/** What `show` prints for content a registry-only pack's index does not list (D85). */
+export function notDownloadedText(packId: string): string {
+  return `not downloaded yet: \`browserhive sitepacks download ${packId}\` fetches and shows it`;
+}
+
 function viewPairs(view: SitePackView): [string, string][] {
-  const pairs: [string, string][] = [['domains', view.domains.join(', ')]];
+  // A registry-only pack before its first download: the index lists no content (D85).
+  const known = view.content_known;
+  const pairs: [string, string][] = [
+    ['domains', known ? view.domains.join(', ') : notDownloadedText(view.pack_id)],
+  ];
   if (view.identity_provider !== null) pairs.push(['sign-in', `through ${view.identity_provider}`]);
   if (view.approved === null) {
     pairs.push(['approved', 'not approved: its sites are generic']);
@@ -313,9 +322,12 @@ function viewPairs(view: SitePackView): [string, string][] {
   pairs.push(['templates', view.used_by.length === 0 ? 'none' : view.used_by.join(', ')]);
   pairs.push([
     'write policy',
-    `${view.write_policy_default} by default · terms: ${view.stance.replace('_', ' ')}`,
+    known
+      ? `${view.write_policy_default} by default · terms: ${view.stance.replace('_', ' ')}`
+      : notDownloadedText(view.pack_id),
   ]);
-  if (view.human_only) pairs.push(['sign-in by', 'a person only (never filled by the vault)']);
+  if (known && view.human_only)
+    pairs.push(['sign-in by', 'a person only (never filled by the vault)']);
   if (view.skipped !== undefined) {
     const s = view.skipped;
     const version = s.version === null ? '' : `v${s.version} `;
