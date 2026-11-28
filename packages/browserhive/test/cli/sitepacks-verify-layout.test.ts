@@ -81,7 +81,7 @@ describe('sitepacks verify <signed layout>', () => {
     const run = await verify(layout, { pinned: true, json: true });
     expect(run.code).toBe(1);
     const report = Report.parse(JSON.parse(run.stdout));
-    expect(report.refusal?.file).toBe('keys.json');
+    expect(['keys.json', 'keys.json.sig']).toContain(report.refusal?.file ?? '');
     expect(['no_trust_root', 'unknown_key']).toContain(report.refusal?.reason ?? '');
   });
 

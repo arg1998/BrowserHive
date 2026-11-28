@@ -43,6 +43,9 @@ async function row(
   const run = await cliHarness({
     argv: ['doctor', '--json', ...(options.argv ?? [])],
     fs,
+    // A root that trusts nothing (before the key ceremony), whatever this build pins: these cases
+    // are about packs; the update check's disclosure is doctor-site-pack-registry.test.ts.
+    overrides: { sitePacksTrustRoot: { keys: [] } },
     storage: storageState({
       sitePackStates: [
         ...(options.approvals ?? []).map((a) => ({

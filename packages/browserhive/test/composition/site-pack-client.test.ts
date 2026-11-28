@@ -3,6 +3,7 @@
 import { afterAll, afterEach, describe, expect, it } from 'bun:test';
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
+import { PINNED_TRUST_ROOT, trustsNothing } from '@browserhive/core/server';
 import { signRegistry } from '@browserhive/core/test/registry-client-kit';
 import { sitePack } from '@browserhive/core/test/site-pack-kit';
 import type { BootContext } from '../../src/composition/context.ts';
@@ -107,7 +108,7 @@ describe('the registry client in a server', () => {
     }
   });
 
-  it('with the pinned root (no keys before the ceremony) no request reaches the registry', async () => {
+  it('with the pinned root: no request before the key ceremony; afterwards a test-signed layout is never trusted', async () => {
     const fake = serve(registry.files, true);
     const seen: { ctx: BootContext | null } = { ctx: null };
     const server = await bootServer(
@@ -119,8 +120,19 @@ describe('the registry client in a server', () => {
     );
     try {
       await Bun.sleep(300);
-      expect(fake.paths).toEqual([]);
-      expect(seen.ctx?.domain?.sitePacks.status().check_off).toBe('no_trust_root');
+      if (trustsNothing(PINNED_TRUST_ROOT)) {
+        expect(fake.paths).toEqual([]);
+        expect(seen.ctx?.domain?.sitePacks.status().check_off).toBe('no_trust_root');
+      } else {
+        // Real roots are pinned: the check runs, refuses the layout at keys.json and fetches
+        // nothing past the signed index files.
+        const allowed = ['keys.json', 'keys.json.sig', 'index.json', 'index.json.sig'];
+        expect(fake.paths.length).toBeGreaterThan(0);
+        expect(fake.paths.every((p) => allowed.some((f) => p.endsWith(`/registry/v1/${f}`)))).toBe(
+          true,
+        );
+        expect(seen.ctx?.domain?.sitePacks.status().check_off).not.toBe('no_trust_root');
+      }
     } finally {
       await server.stop();
     }

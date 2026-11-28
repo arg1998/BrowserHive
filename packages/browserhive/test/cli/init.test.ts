@@ -1,6 +1,7 @@
 /** @module test/cli/init — `browserhive init`: steps with ✓/✗, idempotent re-run ("already installed"), download failure exits 1 naming the retry command, the site-pack update check's disclosure (D-55) */
 import { describe, expect, it } from 'bun:test';
 import { configFileJsonSchema } from '@browserhive/contracts/config';
+import { PINNED_TRUST_ROOT, trustsNothing } from '@browserhive/core/server';
 import { buildLayout } from '@browserhive/core/test/registry-kit';
 import { cliHarness, DATA_DIR, MemoryFs, probeState, storageState } from './helpers.ts';
 
@@ -80,9 +81,19 @@ describe('init', () => {
     expect(off.stdout).toContain(
       'Site-pack update check off (sitePacksUpdateCheck=false): BrowserHive makes no request to the registry.',
     );
-    // This build pins no root keys until the key ceremony (D71): it says no request is made.
+    // A build that pins no root keys (before the key ceremony, D71) says no request is made.
+    const none = await cliHarness({
+      argv: ['init'],
+      overrides: { sitePacksTrustRoot: { keys: [] } },
+    });
+    expect(none.stdout).toContain('this build pins no registry keys yet, so it makes no request');
+    // This build's own pinned roots give the line that matches them.
     const pinned = await cliHarness({ argv: ['init'] });
-    expect(pinned.stdout).toContain('this build pins no registry keys yet, so it makes no request');
+    expect(pinned.stdout).toContain(
+      trustsNothing(PINNED_TRUST_ROOT)
+        ? 'this build pins no registry keys yet, so it makes no request'
+        : 'Site-pack update check: every 24 h BrowserHive fetches the signed index from https://browserhive.ai/registry/v1/',
+    );
     const packsOff = await cliHarness({
       argv: ['init'],
       env: { BROWSERHIVE_SITE_PACKS: 'false' },
