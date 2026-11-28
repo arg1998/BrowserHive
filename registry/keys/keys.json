@@ -1,0 +1,12 @@
+{
+  "expires": "2027-03-28T20:15:30Z",
+  "online": [
+    {
+      "key_id": "0d34273c6b9052bb",
+      "not_after": "2027-02-26T20:15:30Z",
+      "public_key": "xaMHkgRAokvHhOLlnWzUBgvSZzPvjvBhUBpjbnfwV2Y="
+    }
+  ],
+  "schema": 1,
+  "version": 1
+}
