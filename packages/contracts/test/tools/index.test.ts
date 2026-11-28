@@ -18,7 +18,7 @@ describe('tool catalog', () => {
     expect(ALL_TOOL_NAMES).toHaveLength(45);
     expect(new Set(ALL_TOOL_NAMES).size).toBe(45);
     expect(ALL_TOOL_NAMES[0]).toBe('launch_session');
-    expect(ALL_TOOL_NAMES[43]).toBe('vault_fill');
+    expect(ALL_TOOL_NAMES[44]).toBe('vault_fill');
     expect(Object.keys(TOOL_CONTRACTS)).toEqual([...ALL_TOOL_NAMES]);
     for (const name of ALL_TOOL_NAMES) expect(TOOL_CONTRACTS[name].name).toBe(name);
   });
