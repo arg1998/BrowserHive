@@ -324,6 +324,32 @@ describe('failures', () => {
     expect(auth.deliveries()[0]?.lastError).toBe('auth: Unauthorized');
   });
 
+  it("is dead at once when the platform asks to wait past the job's 24 h lifetime", async () => {
+    const t = await setup();
+    // A Retry-After of ~3 years (seconds) or an HTTP date far ahead: never a job parked for years.
+    t.fake.script(
+      new ChannelSendError('rate_limited', 'slow down', { retryAfterMs: 99_999_999_000 }),
+    );
+    await attention(t);
+    await t.outbox.tick();
+    expect(t.deliveries()[0]).toMatchObject({
+      status: 'dead',
+      reason: 'expired',
+      attempts: 1,
+      nextAttemptAt: null,
+    });
+    // A wait that still fits in the lifetime is honoured.
+    const ok = await setup();
+    ok.fake.script(new ChannelSendError('rate_limited', 'slow down', { retryAfterMs: 3_600_000 }));
+    await attention(ok);
+    const start = ok.clock.now();
+    await ok.outbox.tick();
+    expect(ok.deliveries()[0]).toMatchObject({
+      status: 'retrying',
+      nextAttemptAt: start + 3_600_000,
+    });
+  });
+
   it('recovers jobs a crash left sending', async () => {
     const t = await setup();
     await attention(t);

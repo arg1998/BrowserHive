@@ -619,12 +619,11 @@ export class NotificationOutbox {
         return { ...base, status: 'dead', reason: 'max_attempts' };
       if (now - job.createdAt >= this.opts.maxAgeMs)
         return { ...base, status: 'dead', reason: 'expired' };
-      return {
-        ...base,
-        status: 'retrying',
-        reason: e.code,
-        nextAttemptAt: now + this.backoff(attempts, e.retryAfterMs),
-      };
+      const nextAttemptAt = now + this.backoff(attempts, e.retryAfterMs);
+      // A platform wait past the job's lifetime (a huge `Retry-After`) would park it for good.
+      if (nextAttemptAt - job.createdAt > this.opts.maxAgeMs)
+        return { ...base, status: 'dead', reason: 'expired' };
+      return { ...base, status: 'retrying', reason: e.code, nextAttemptAt };
     })();
     const health = e.code !== 'too_old';
     const failures = await this.deps.uow.transaction(async (r) => {
