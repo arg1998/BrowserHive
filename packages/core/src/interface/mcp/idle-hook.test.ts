@@ -2,8 +2,8 @@
 
 import { afterEach, describe, expect, it } from 'bun:test';
 import { createToolHarness, type ToolHarness } from '../../../test/helpers/fake-transport.ts';
+import { spyPageActions } from '../../../test/helpers/tool-fakes.ts';
 import { executeTool } from '../../../test/helpers/tool-run.ts';
-import { createPlaywrightPageActions } from '../../infra/browsers/page-actions.ts';
 import type { IdleArm, PageActions } from '../../ports/page-actions.ts';
 import { IDLE_TRANSPARENT_TOOLS, idleArmFor } from './idle-hook.ts';
 import type { SiteActionsLike } from './services.ts';
@@ -15,7 +15,7 @@ afterEach(async () => {
 });
 
 function recordingIdle(log: string[]): { actions: PageActions; arms: (IdleArm | null)[] } {
-  const real = createPlaywrightPageActions();
+  const real = spyPageActions().actions;
   const arms: (IdleArm | null)[] = [];
   return {
     arms,

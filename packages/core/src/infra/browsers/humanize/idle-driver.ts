@@ -26,6 +26,7 @@
  */
 
 import { z } from 'zod';
+import { serializeError } from '../../../kernel/errors/serialize-error.ts';
 import type { Vector } from './bezier.ts';
 import type { CursorTracker, Size } from './cursor.ts';
 import {
@@ -238,7 +239,7 @@ export class IdleController {
       done: this.run(sessionId, s, hostKey, next, controller.signal)
         .catch((err: unknown) => {
           if (!controller.signal.aborted)
-            this.deps.debug?.('idle stopped', { reason: String(err) });
+            this.deps.debug?.('idle stopped', { err: serializeError(err) });
         })
         .finally(() => {
           if (this.hostGlance.get(hostKey) === sessionId) this.hostGlance.delete(hostKey);
@@ -265,7 +266,7 @@ export class IdleController {
       try {
         await this.restore(sessionId, s, page, controller.signal);
       } catch (err) {
-        this.deps.debug?.('idle restore incomplete', { reason: String(err) });
+        this.deps.debug?.('idle restore incomplete', { err: serializeError(err) });
       } finally {
         done.abort();
       }
