@@ -138,7 +138,10 @@ export class OperatorRequestBroker {
     try {
       await this.deps.requests.insert(record);
     } catch (error) {
-      leaseCall(this.deps.leases, this.log, 'resume', record.sessionId, this.deps.clock.now());
+      // Another open request of the session keeps it paused.
+      if (this.openIdsFor(record.sessionId).length === 0) {
+        leaseCall(this.deps.leases, this.log, 'resume', record.sessionId, this.deps.clock.now());
+      }
       throw error;
     } finally {
       // The entry is pending (synchronously below) or the open failed: the slot goes back.
@@ -346,7 +349,10 @@ export class OperatorRequestBroker {
     entry.detach();
 
     const resolvedAt = this.deps.clock.now();
-    if (input.resumeLease !== false) {
+    // The lease stays paused while any other request of the session is open (an attention request
+    // beside a vault confirm or a security intercept): the last one to settle resumes it.
+    const lastOpen = this.openIdsFor(entry.record.sessionId).length === 0;
+    if (input.resumeLease !== false && lastOpen) {
       leaseCall(this.deps.leases, this.log, 'resume', entry.record.sessionId, resolvedAt);
     }
 
