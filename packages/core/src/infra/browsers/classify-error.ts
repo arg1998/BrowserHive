@@ -93,6 +93,32 @@ const ROWS: readonly Row[] = [
     },
   },
   {
+    // The agent's selector does not parse (1.63: `click: Unexpected token "" while parsing css
+    // selector "div[". Did you mean to CSS.escape it?`, `click: Unknown engine "foo" while parsing
+    // selector foo=bar`). Every selector a driver call parses came from the tool's arguments.
+    test: /while parsing (?:css )?selector/,
+    build: (_m, message) => invalidArgument('selector', withoutMethod(message)),
+  },
+  {
+    // `press: Unknown key: "NoSuchKey"` (1.63, `keyboard.press` and `locator.press` alike).
+    test: /\bpress: (?<detail>Unknown key: .*)/,
+    build: (m) => invalidArgument('key', firstLine(m.groups?.['detail'] ?? 'Unknown key')),
+  },
+  {
+    // `screenshot: Expected options.clip.width to be greater than 0.` (1.63).
+    test: /\bscreenshot: (?<detail>Expected options\.clip\.(?<field>\w+) .*)/,
+    build: (m) =>
+      invalidArgument(
+        `clip.${m.groups?.['field'] ?? ''}`,
+        firstLine(m.groups?.['detail'] ?? 'invalid clip'),
+      ),
+  },
+  {
+    // `screenshot: Clipped area is either empty or outside the resulting image` (1.63).
+    test: /\bscreenshot: (?<detail>Clipped area is either empty or outside the resulting image.*)/,
+    build: (m) => invalidArgument('clip', firstLine(m.groups?.['detail'] ?? 'invalid clip')),
+  },
+  {
     test: /strict mode violation: .*resolved to (?<count>\d+) elements/s,
     build: (m, _message, ctx) => {
       const details = { selector: ctx.selector ?? '', count: Number(m.groups?.['count'] ?? 0) };
@@ -194,6 +220,23 @@ const ROWS: readonly Row[] = [
     },
   },
 ];
+
+/** The first line of a driver message without its method prefix (`click: `, `async setInputFiles: `). */
+function withoutMethod(message: string): string {
+  return firstLine(message).replace(/^(?:async )?[\w.]+:\s*/, '');
+}
+
+/**
+ * `INVALID_ARGUMENTS` on one tool argument the driver refused (`selector`, `key`, `clip.width`), in
+ * the dispatcher's own text format (`<path>: <message>`).
+ */
+function invalidArgument(path: string, message: string): AppError {
+  return new AppError(
+    'INVALID_ARGUMENTS',
+    { issues: [{ path, message }] },
+    { publicMessage: `${path}: ${message}` },
+  );
+}
 
 function actionability(message: string, ctx: ClassifyContext): AppError {
   const detail = firstLine(message);
