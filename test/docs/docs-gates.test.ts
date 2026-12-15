@@ -158,6 +158,16 @@ describe('generated references', () => {
     expect(WS_STATIC_TOPICS.filter((topic) => !ws.includes(`\`${topic}\``))).toEqual([]);
   });
 
+  it('write the example URLs of config grammars as code, so the site does not link them', () => {
+    // A bare URL in a table cell is autolinked; https://browserhive.ai/registry/v1/ is a folder with no page (404).
+    const typeRows = read(join(REFERENCE, 'configuration.md'))
+      .split('\n')
+      .filter((line) => line.startsWith('| Type |'));
+    expect(typeRows.length).toBe(CONFIG_KEYS.length);
+    const bare = typeRows.filter((row) => /https?:\/\//.test(row.replace(/`[^`]*`/g, '')));
+    expect(bare).toEqual([]);
+  });
+
   it('ship the config file JSON Schema', () => {
     const schema: unknown = JSON.parse(read(join(REFERENCE, 'config.schema.json')));
     expect(schema).toMatchObject({ title: 'BrowserHive configuration file' });
