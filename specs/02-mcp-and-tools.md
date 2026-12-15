@@ -392,7 +392,7 @@ Rules the dispatcher and tools enforce on top of the shapes in §3. They are par
 ## 5. Attention model (agent view)
 
 - `request_attention` **blocks** until resolved/rejected by an operator, times out, or is cancelled. Effective wait: `max_wait_seconds` `undefined`/`0` ⇒ server cap (`attentionTimeout`, default 6h); positive ⇒ `max(value, minAttentionWait)` seconds (floor default 30 min; `0` disables the floor), never above the cap.
-- While open, the session lease is frozen; operator input on the live view is permitted only during this window.
+- While open, the session lease is frozen; operator input on the live view is permitted only during this window. The freeze holds while **any** operator request of the session is open (attention requests, vault confirms, security intercepts): the last one to settle resumes the lease, so settling one of two open requests never restarts the countdown under the other (before 2026-12 the first settlement resumed it).
 - Heartbeats: `notifications/progress` every 25 s. Cancellation: `signal` abort ⇒ `cancelled` with message `Client cancelled the attention request.`
 - Session close/crash/reap/shutdown ⇒ `rejected` with the per-reason messages (`session_closed`, `session_dead`, `lease_expired`, `server_shutdown`, `interrupted`). Restart ⇒ pending rows become `rejected` ("Attention request was lost when the server restarted.").
 - `get_attention_result` re-attaches by id (same principal), returns immediately when settled.
