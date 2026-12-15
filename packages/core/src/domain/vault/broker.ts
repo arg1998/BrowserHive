@@ -22,10 +22,11 @@ import { decideFill, evaluateEnabledFor } from './decide-fill.ts';
 import { publishVaultAccess } from './events.ts';
 import { listAvailable } from './list.ts';
 import {
+  checkFillTargets,
   clearInputs,
   type FillTargetRefusal,
-  fillTargetRefusal,
   formActionAllowed,
+  releaseTargets,
   safeUrl,
 } from './page-actions.ts';
 import { PolicySet } from './policies.ts';
@@ -36,6 +37,7 @@ import type {
   ListAvailableResult,
   ResolvedEntry,
   VaultEvents,
+  VaultField,
   VaultFillContext,
   VaultFillRequest,
   VaultFillResult,
@@ -94,7 +96,8 @@ interface ConfirmDecision {
  * gate (D-58: one password input, one text input) →
  * 5. dashboard confirm (D-15 broker) → 6. fetch credential → 7. arm redaction BEFORE typing →
  * 8. form-action defence, pause the trace chunk (D-13), re-run the fill-target gate immediately
- * before each value is typed, type → 9. optional submit (re-check action) → wait → optional
+ * before each value is typed and type into the element that check pinned (never a fresh
+ * resolution of the selector) → 9. optional submit (re-check action) → wait → optional
  * clear → resume the chunk (finally) → 10. `{ status: 'success', redacted: true }`.
  *
  * Throws only `VAULT_NOT_CONFIGURED` and `VAULT_LOCKED` (states unrelated to *this* fill; the
@@ -247,11 +250,26 @@ export class VaultBroker {
     }
     const resolved = decision.entry;
 
-    /** Audits a refused fill target (D-58); the agent sees only `password_target_invalid`. */
+    /**
+     * Audits a refused fill target (D-58); the agent sees only `password_target_invalid`, or
+     * `origin_mismatch` when the page or the field is not on an allowed origin (a frame, or a page
+     * that navigated after gate 4). The row's `page_url` is the URL gate 4 read; `field_origin`
+     * names where the page or the field actually was.
+     */
     const refuseTarget = async (
       refusal: FillTargetRefusal,
       phase: 'pre_fetch' | 'pre_fill',
     ): Promise<VaultFillResult> => {
+      if (refusal.problem === 'off_origin') {
+        await audit('origin_mismatch', 'fail', {
+          reason: 'origin_mismatch',
+          phase,
+          field: refusal.field,
+          problem: refusal.problem,
+          field_origin: refusal.origin ?? '',
+        });
+        return { status: 'origin_mismatch', redacted: true, reason: 'origin_mismatch' };
+      }
       await audit('blocked', 'pass', {
         reason: 'password_target_invalid',
         phase,
@@ -276,8 +294,10 @@ export class VaultBroker {
     }
 
     // 4b. Fill-target gate (D-58), before anyone is asked to confirm and before the fetch.
-    const preFetch = await fillTargetRefusal(page, request, 'if_present');
-    if (preFetch !== null) return refuseTarget(preFetch, 'pre_fetch');
+    const preFetch = await checkFillTargets(page, request, 'if_present', resolved.origins);
+    if (!preFetch.ok) return refuseTarget(preFetch.refusal, 'pre_fetch');
+    // Released: the confirm and the fetch can take long, and the pre-fill checks pin afresh.
+    await releaseTargets(preFetch);
 
     // 5. Dashboard confirmation before the credential is fetched.
     if (decision.confirmRequired) {
@@ -320,30 +340,47 @@ export class VaultBroker {
     }
     await this.pauseTrace(ctx);
     try {
-      // D-58: the page may have swapped an element since 4b, so re-check right before each value.
+      // D-58: the page may have swapped an element or navigated since 4b, so re-check right before
+      // each value, and type into the very element that check pinned: a navigation after the check
+      // makes the pinned handle reject (`fill_failed`) instead of the selector finding the field of
+      // the new document.
       const typeUsername = credential.username.length > 0;
-      const preUsername = await fillTargetRefusal(
+      const preUsername = await checkFillTargets(
         page,
         request,
         typeUsername ? 'required' : 'skip',
+        resolved.origins,
       );
-      if (preUsername !== null) return await refuseTarget(preUsername, 'pre_fill');
+      if (!preUsername.ok) return await refuseTarget(preUsername.refusal, 'pre_fill');
+      const pinned: (VaultField | null)[] = [preUsername.password, preUsername.username];
       try {
-        if (typeUsername) {
-          await this.enterValue(ctx, request.usernameSelector, credential.username, rearm);
-          const prePassword = await fillTargetRefusal(page, request, 'skip');
-          if (prePassword !== null) {
-            await page.fill(request.usernameSelector, '', { timeout: 1000 }).catch(() => undefined);
-            return await refuseTarget(prePassword, 'pre_fill');
+        let password = preUsername.password;
+        if (preUsername.username !== null) {
+          const username = preUsername.username;
+          await this.enterValue(
+            ctx,
+            username,
+            request.usernameSelector,
+            credential.username,
+            rearm,
+          );
+          const prePassword = await checkFillTargets(page, request, 'skip', resolved.origins);
+          if (!prePassword.ok) {
+            await username.fill('', { timeout: 1000 }).catch(() => undefined);
+            return await refuseTarget(prePassword.refusal, 'pre_fill');
           }
+          pinned.push(prePassword.password);
+          password = prePassword.password;
         }
-        await this.enterValue(ctx, request.passwordSelector, credential.password, rearm);
+        await this.enterValue(ctx, password, request.passwordSelector, credential.password, rearm);
       } catch (err) {
         await audit('auth_failed', 'pass', {
           reason: 'fill_failed',
           detail: this.detail(ctx, err),
         });
         return { status: 'auth_failed', redacted: true, reason: 'fill_failed' };
+      } finally {
+        await Promise.all(pinned.map((field) => field?.dispose().catch(() => undefined)));
       }
 
       // 9. Optional submit — re-validate the action first, click, wait, best-effort clear.
@@ -406,19 +443,31 @@ export class VaultBroker {
     }
   }
 
+  /**
+   * Types `value` into the pinned `field` only (`selector` is what the agent named it, for the
+   * typer). The humanize typer gets a page whose every `fill` goes to that field, so it falls back
+   * to filling it: keystroke typing goes through the page's keyboard, which follows focus into
+   * whatever document is current, and stays off until it can be bound to the field (handle-bound
+   * focus, stop on `framenavigated`; spec 02 §3.13).
+   */
   private async enterValue(
     ctx: VaultFillContext,
+    field: VaultField,
     selector: string,
     value: string,
     rearm: () => void,
   ): Promise<void> {
     const typer = this.deps.typer;
     if (ctx.session.humanize === true && typer !== undefined) {
+      const pinnedPage = {
+        fill: (_selector: string, text: string, options?: { timeout?: number }) =>
+          field.fill(text, options),
+      };
       // Clear first: typing appends to whatever the field holds, where `fill` replaces it.
-      await ctx.page.fill(selector, '', { timeout: this.fieldTimeoutMs });
-      await typer(ctx.page, selector, value, { timeoutMs: this.fieldTimeoutMs });
+      await field.fill('', { timeout: this.fieldTimeoutMs });
+      await typer(pinnedPage, selector, value, { timeoutMs: this.fieldTimeoutMs });
     } else {
-      await ctx.page.fill(selector, value, { timeout: this.fieldTimeoutMs });
+      await field.fill(value, { timeout: this.fieldTimeoutMs });
     }
     rearm();
   }

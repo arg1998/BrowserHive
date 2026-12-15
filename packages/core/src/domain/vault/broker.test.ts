@@ -246,9 +246,7 @@ describe('VaultBroker.fill — form-action mutation defence', () => {
   it('re-checks the action before submit', async () => {
     await bindLinkedin();
     const page = new FakePage('https://linkedin.com/login');
-    const original = page.fill.bind(page);
-    page.fill = async (selector: string, value: string): Promise<void> => {
-      await original(selector, value);
+    page.onFill = (selector) => {
       if (selector === '#p') page.formAction = 'https://attacker.com/steal';
     };
     const r = await h.broker().fill({ ...FILL, submitSelector: '#go' }, h.ctx(page));
@@ -417,12 +415,12 @@ describe('VaultBroker.fill — trace chunk exclusion (D-13)', () => {
     await bindLinkedin();
     const tracing = new FakeTracing();
     const page = new FakePage('https://linkedin.com/');
-    const original = page.fill.bind(page);
-    page.fill = async (s: string, v: string): Promise<void> => {
-      expect(tracing.calls).toEqual(['pause']);
-      await original(s, v);
+    const atFill: string[][] = [];
+    page.onFill = () => {
+      atFill.push([...tracing.calls]);
     };
     await h.broker().fill({ ...FILL, submitSelector: '#go' }, h.ctx(page, { tracing }));
+    expect(atFill).toEqual([['pause'], ['pause']]);
     expect(tracing.calls).toEqual(['pause', 'resume']);
     expect(page.clicks).toEqual(['#go']);
   });

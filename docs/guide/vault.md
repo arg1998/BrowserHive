@@ -129,6 +129,8 @@ The selectors must name the real login fields, because the password is typed onl
 
 A `textarea`, a `contenteditable` element, a search box as the password field, or a selector that matches several elements is refused with `blocked` / `password_target_invalid`, before the credential is fetched from the backend. The check runs again immediately before each value is typed, so a page that swaps the field after the first check is refused too.
 
+Both fields, and the page itself, must also be on the entry's allowed origins at that moment. A selector that reaches into a frame from another site, or a page that moved to another site while `vault_fill` waited for the field, the confirmation or the vault, returns `origin_mismatch` and nothing is typed. Each value is typed into the very element that the check just accepted: if the page navigates between the check and the typing, that element is gone, the fill returns `auth_failed` / `fill_failed`, and the value is not typed into the new page.
+
 Before the check, `vault_fill` waits up to 30 seconds for the password field to become visible, so a login form that a single-page app renders after the page loads still fills. A password field that never becomes visible (missing, or hidden) returns `auth_failed` / `fill_failed`, as earlier versions did after their 30-second fill timeout; nothing is fetched from the vault.
 
 Failures are returned, not thrown:
@@ -149,7 +151,7 @@ A confirmation that nobody answers within `--attentionTimeout` (default 6 h) is 
 
 ## 7. Audit
 
-Every fill and every rejected listing writes one row to the **Vault log**: time, entry, result, origin check, whether `evaluate` was enabled, session, page URL and the reason. A fill refused by a harness list says `harness_not_allowed`, with the session's harness, its declared name and whether the binding or the folder refused it. A fill refused with `password_target_invalid` records which field (`username` or `password`), what was wrong (`not_password_input`, `not_text_input`, `multiple_matches`, `no_match`, `hidden`, `disabled`, `readonly`, or `unverifiable` when the page could not be inspected) and whether it was caught before the fetch (`pre_fetch`) or just before typing (`pre_fill`). It never contains credentials.
+Every fill and every rejected listing writes one row to the **Vault log**: time, entry, result, origin check, whether `evaluate` was enabled, session, page URL and the reason. A fill refused by a harness list says `harness_not_allowed`, with the session's harness, its declared name and whether the binding or the folder refused it. A fill refused with `password_target_invalid` records which field (`username` or `password`), what was wrong (`not_password_input`, `not_text_input`, `multiple_matches`, `no_match`, `hidden`, `disabled`, `readonly`, or `unverifiable` when the page could not be inspected) and whether it was caught before the fetch (`pre_fetch`) or just before typing (`pre_fill`). A fill refused because the page or a field was on another site records `off_origin`, which one (`page`, `username` or `password`), and that site's origin (`field_origin`); the row's page URL is where the page was when the fill started. It never contains credentials.
 
 ## Signing template sites in again
 
