@@ -180,7 +180,7 @@ User-visible errors are returned as an MCP tool result with `isError: true`, one
 
 ## 3. Frozen tool catalog
 
-Conventions: `Timeout` = `int ≥ 0, default 30000` ms (`0` = no timeout); `TabId` = optional string, omitted ⇒ active tab, unknown ⇒ `TAB_NOT_FOUND` (omitted with no open tab ⇒ `TAB_NOT_FOUND` with `tab_id: '<active>'`, whose message adds "The session has no open tab; open one with new_tab.", and `session_info.current_url` is `null` while the session has no tab: workload test B2, 2026-11-17); `Selector` = non-empty string; `WaitUntil` = `load|domcontentloaded|networkidle|commit`. "Session errors" = `SESSION_NOT_FOUND`, `SESSION_DEAD`, `SESSION_ACCESS_DENIED` (only under `auth=token`). Annotation columns: **RO** readOnlyHint, **D** destructiveHint, **I** idempotentHint, **OW** openWorldHint. All results are JSON text (+ `structuredContent`) unless stated.
+Conventions: `Timeout` = `int ≥ 0, default 30000` ms (`0` = no timeout); `TabId` = optional string, omitted ⇒ active tab, unknown ⇒ `TAB_NOT_FOUND` (omitted with no open tab ⇒ `TAB_NOT_FOUND` with `tab_id: '<active>'`, whose message adds "The session has no open tab; open one with new_tab.", and `session_info.current_url` is `null` while the session has no tab: workload test B2, 2026-11-17); `Selector` = non-empty string; `WaitUntil` = `load|domcontentloaded|networkidle|commit`. "Session errors" = `SESSION_NOT_FOUND`, `SESSION_DEAD`, `SESSION_ACCESS_DENIED` (only under `auth=token`). "Page errors" = `PAGE_CLOSED` (the tab closed under the call) and `BROWSER_CRASHED` (the browser is gone, or a target closed with no tab resolved), from the driver-error classifier (spec 10 §1.5): every tool whose driver calls on a tab are classified can return both, and `launch_session`, `get_cookies`, `set_cookies` and `set_extra_http_headers` (context calls, no tab) can return `BROWSER_CRASHED`. The rows below leave them out; the contracts' `errors` arrays (`PAGE_ERRORS`) and the generated tool reference list them. Annotation columns: **RO** readOnlyHint, **D** destructiveHint, **I** idempotentHint, **OW** openWorldHint. All results are JSON text (+ `structuredContent`) unless stated.
 
 ### 3.1 Lifecycle
 
@@ -310,7 +310,7 @@ One-shot `page.once('dialog')`, auto-disarmed after 60 000 ms (`unref` timer).
 | Tool | Input | Output | Errors | RO/D/I/OW |
 |---|---|---|---|---|
 | `upload_file` | `session_id` · `selector` · `paths: string[]` (each min 1; min 1 item, msg 'paths must include at least one file'; each must resolve under `<data-dir>/uploads/`) · `timeout` · `tab_id?` | `{ session_id, selector, ok: true }` | session, `TAB_NOT_FOUND`, `PATH_NOT_ALLOWED`, `UPLOAD_FAILED` | no/no/yes/no |
-| `download_file` | `session_id` · `trigger_selector` · `timeout` · `tab_id?` · `save_as?: string` (basename only) — download listener armed **before** the click | `{ session_id, saved_to, suggested_name, size }` | session, `TAB_NOT_FOUND`, `DOWNLOAD_FAILED` (incl. click failure) | no/no/no/yes |
+| `download_file` | `session_id` · `trigger_selector` · `timeout` · `tab_id?` · `save_as?: string` (basename only) — download listener armed **before** the click | `{ session_id, saved_to, suggested_name, size }` | session, `TAB_NOT_FOUND`, `DOWNLOAD_FAILED` (incl. click failure: the click is awaited before the download event, so a trigger that matches nothing reports `could not click "<selector>": …`, not the download wait) | no/no/no/yes |
 
 ### 3.11 Auth states
 
