@@ -96,17 +96,61 @@ export function hostFacts(): HostFactsReport {
   };
 }
 
-/** Command lines of every running process (best effort, per OS). */
+/** A process as `/proc` lists it: its id, its parent's id and its command line. */
+export interface ProcEntry {
+  readonly pid: number;
+  readonly ppid: number;
+  readonly line: string;
+}
+
+/** The parent id from `/proc/<pid>/stat` (the 4th field, read after the `)` closing the name). */
+export function parentPidOfStat(stat: string): number | null {
+  const fields = stat.slice(stat.lastIndexOf(')') + 2).split(' ');
+  const ppid = Number(fields[1]);
+  return Number.isInteger(ppid) ? ppid : null;
+}
+
+/** The entries descended from `root` (its children, theirs, and so on; `root` itself excluded). */
+export function descendantsOf(entries: readonly ProcEntry[], root: number): ProcEntry[] {
+  const byParent = new Map<number, ProcEntry[]>();
+  for (const entry of entries) {
+    const siblings = byParent.get(entry.ppid) ?? [];
+    siblings.push(entry);
+    byParent.set(entry.ppid, siblings);
+  }
+  const found: ProcEntry[] = [];
+  const queue = [root];
+  const seen = new Set<number>([root]);
+  for (let next = queue.shift(); next !== undefined; next = queue.shift()) {
+    for (const child of byParent.get(next) ?? []) {
+      if (seen.has(child.pid)) continue;
+      seen.add(child.pid);
+      found.push(child);
+      queue.push(child.pid);
+    }
+  }
+  return found;
+}
+
+/**
+ * Command lines of the running processes (best effort, per OS). On Linux only the processes this
+ * process started (its descendants): the browsers of other BrowserHive daemons or test runs on the
+ * same machine (most run with `--no-sandbox`) made a sandboxed launch read as unsandboxed. macOS
+ * and Windows still list every process (their CI runners run one job at a time).
+ */
 export function processCommandLines(): readonly string[] | null {
   const os = platform();
   if (os === 'linux') {
-    const lines: string[] = [];
+    const entries: ProcEntry[] = [];
     for (const entry of readdirSync('/proc')) {
       if (!/^\d+$/.test(entry)) continue;
       const raw = readTrimmed(`/proc/${entry}/cmdline`);
-      if (raw !== null && raw !== '') lines.push(raw.split('\0').join(' '));
+      const stat = readTrimmed(`/proc/${entry}/stat`);
+      const ppid = stat === null ? null : parentPidOfStat(stat);
+      if (raw === null || raw === '' || ppid === null) continue;
+      entries.push({ pid: Number(entry), ppid, line: raw.split('\0').join(' ') });
     }
-    return lines;
+    return descendantsOf(entries, process.pid).map((entry) => entry.line);
   }
   const run =
     os === 'win32'
