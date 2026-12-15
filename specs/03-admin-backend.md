@@ -414,7 +414,8 @@ Ordering: `screencast.start`, `screencast.stop` and `screencast.set_size` from o
 - Feed guarantees: ordered by `seq`, at-least-once within the buffer, buffer bounded by count 10 000 / 8 MiB / 5 minutes (whichever first). Screencast: latest-wins, never buffered. The `logs` topic is live only: no replay or resume, droppable under backpressure, and its frame envelope `seq` is the feed head (use `record.seq`, the ring sequence); clients fill a reconnect gap with `GET /logs?dir=desc&after_seq=<max record.seq>`.
 - Heartbeat: client pings every 20 s; server reaps sockets silent for 60 s (close 1001); server also sends `event {topic:'system', payload:{type:'tick'}}` every 30 s so proxies keep the socket open.
 - Backpressure: feed sends check the raw socket's send status; if `bufferedAmount > 4 MiB` for 10 s the connection is closed with 1013 and a `system.degraded` is recorded; screencast frames are dropped while `bufferedAmount > 1 MiB`.
-- Close codes: 4401 unauthenticated/expired, 4403 password change required, 4400 protocol error, 4406 bad subprotocol, 1013 overloaded, 1001 going away/stale.
+- Credentials are re-checked after the upgrade: an operator session on every command (§3.3: logout and revocation close its sockets at once), an API token by revocation (`auth.token_revoked` closes every socket it opened, at once) and by expiry (its `expires_at` closes the socket at the next command or the next sweep, every 15 s). Each closes with 4401.
+- Close codes: 4401 unauthenticated/expired/revoked, 4403 password change required, 4400 protocol error, 4406 bad subprotocol, 1013 overloaded, 1001 going away/stale.
 
 ### 6.5 Screencast binary frame
 

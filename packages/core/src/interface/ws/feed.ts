@@ -23,6 +23,8 @@ export interface FeedTarget {
   publish(topic: string, event: FeedEvent): void;
   publishLog(entry: LogEntry): void;
   closeAuthSession(authSessionId: string): void;
+  /** Closes every socket authenticated by this API token (revocation). */
+  closeCredential(credentialId: string): void;
 }
 
 /** Dependencies of {@link wireFeed}. */
@@ -79,7 +81,7 @@ function sessionIdOfPayload(event: FeedEvent): string | null {
 /**
  * Subscribes the hub to the bus. Every event with a WS payload schema is validated (internal keys
  * stripped) and published on its topics; `session.updated` is coalesced per session; auth logout
- * and revocation close the affected sockets with 4401. Returns an unsubscribe.
+ * and revocation (an operator session or an API token) close the affected sockets with 4401. Returns an unsubscribe.
  */
 export function wireFeed(deps: FeedDeps): () => void {
   const log = deps.logger.child({ module: 'ws.feed' });
@@ -93,8 +95,13 @@ export function wireFeed(deps: FeedDeps): () => void {
     const name: string = published.name;
     const payload: unknown = published.payload;
     if (name === 'auth.logout' || name === 'auth.session_revoked') {
-      const id = authSessionIdOf(payload);
+      const id = detailOf(payload, 'auth_session_id');
       if (id !== null) deps.target.closeAuthSession(id);
+      return;
+    }
+    if (name === 'auth.token_revoked') {
+      const id = detailOf(payload, 'credential_id');
+      if (id !== null) deps.target.closeCredential(id);
       return;
     }
     const parsed = WsFeedEvent.safeParse(payload);
@@ -128,11 +135,11 @@ export function wireFeed(deps: FeedDeps): () => void {
   };
 }
 
-function authSessionIdOf(payload: unknown): string | null {
+/** A string field of an `auth.*` audit event's `details`, or `null`. */
+function detailOf(payload: unknown, key: 'auth_session_id' | 'credential_id'): string | null {
   if (typeof payload !== 'object' || payload === null || !('details' in payload)) return null;
   const details: unknown = payload.details;
-  if (typeof details !== 'object' || details === null || !('auth_session_id' in details))
-    return null;
-  const id: unknown = details.auth_session_id;
+  if (typeof details !== 'object' || details === null || !(key in details)) return null;
+  const id: unknown = Reflect.get(details, key);
   return typeof id === 'string' ? id : null;
 }
