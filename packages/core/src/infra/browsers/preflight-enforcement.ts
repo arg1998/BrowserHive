@@ -11,7 +11,7 @@ import { z } from 'zod';
  * `test/integration/cors-preflights.test.ts` passes on it; `preflight-enforcement.test.ts` fails
  * while the installed version is missing.
  */
-export const VERIFIED_DRIVER_VERSIONS: readonly string[] = Object.freeze(['1.63.0']);
+export const VERIFIED_DRIVER_VERSIONS: readonly string[] = Object.freeze(['1.66.0']);
 
 /** Whether `version` (of `patchright-core`) is one the preflight hook was verified against. */
 export function isVerifiedDriverVersion(version: string | null): boolean {

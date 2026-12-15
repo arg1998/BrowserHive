@@ -47,8 +47,10 @@ export function driverVersion(): string | null {
  * Network Access check blocks every request it makes to loopback or private addresses; the route
  * also turns request interception on, which answers CORS preflights in the driver, disables the
  * HTTP cache and buffers navigation downloads (a broken one is saved truncated). Patchright skips
- * the route when the context's `routeInjecting` flag is already set. Pinned by
- * `test/integration/init-script-delivery.test.ts`; re-check on every Patchright bump.
+ * the route when the context's `routeInjecting` flag is already set. Patchright 1.66 removed the
+ * route and the flag (measured: neither is in its bundle), so there this is a no-op returning
+ * `false`. Pinned by `test/integration/init-script-delivery.test.ts`; re-check on every Patchright
+ * bump.
  *
  * @returns Whether the flag existed before (`false` means the driver no longer has it).
  */

@@ -2,7 +2,8 @@
 /**
  * @module test/integration/init-script-delivery — the D40 contract on real Chromium: BrowserHive turns
  * Patchright's client-side document route off on every context (`suppressInjectRoute`), and init
- * scripts still reach the main frame, a popup's first document and a cross-site (out-of-process)
+ * scripts still reach the main frame, a popup's first document (a `window.open('')` popup's too, read
+ * by the opener in the same task: D-88) and a cross-site (out-of-process)
  * iframe, while the side effects of that route are gone: loopback cross-origin requests work (Local
  * Network Access keeps the document's address space), CORS preflights reach the site, and the HTTP
  * cache is kept. Run for stealth off and on, and with tracing on (tracing also installs the route).
@@ -102,6 +103,20 @@ describe('init-script delivery without Patchright document route (D40, real Chro
       await popup.waitForLoadState('domcontentloaded');
       expect(await evaluateMainWorld(popup, true, seen)).toBe('number');
       await popup.close();
+
+      // A `window.open('')` popup's first document already ran the init script when the opener's
+      // next statement reads it, in the same task (D-88; Patchright 1.64+ without the hook: never).
+      for (let i = 0; i < 3; i++) {
+        const marker = await evalMain(session, () => {
+          const w = window.open('', `d88-${Math.random()}`, 'popup') as
+            | (Window & { __bhMarker?: number })
+            | null;
+          const value = w === null ? 'blocked' : (w.__bhMarker ?? null);
+          w?.close();
+          return value;
+        });
+        expect(marker).toBe(1);
+      }
     });
 
     it(`[${name}] loopback cross-origin requests work and preflights reach the site`, async () => {

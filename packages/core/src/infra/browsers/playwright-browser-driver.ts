@@ -30,6 +30,7 @@ import {
   type ChromiumResolverDeps,
 } from './chromium-resolver.ts';
 import { DRIVER_NAME, driverChromium, suppressInjectRoute } from './driver.ts';
+import { orderInitScripts } from './driver-init-order.ts';
 import {
   capabilitiesFor,
   defaultSandboxPolicy,
@@ -265,6 +266,8 @@ export class PlaywrightBrowserDriver implements BrowserDriver, TemplateHostLaunc
           if (scriptPayload !== null)
             await context.addInitScript(installNativeGetters, scriptPayload);
           const page = context.pages()[0] ?? (await context.newPage());
+          // Before any page script runs: popups get the init scripts in their first document (D-88).
+          orderInitScripts(context, log);
           const browser = context.browser();
           const windows =
             minimized && browser !== null
@@ -289,6 +292,8 @@ export class PlaywrightBrowserDriver implements BrowserDriver, TemplateHostLaunc
         // Before `newPage()`, so the first tab is covered like every later one.
         if (scriptPayload !== null)
           await context.addInitScript(installNativeGetters, scriptPayload);
+        // On the first page, before it navigates: popups get the init scripts in their first document (D-88).
+        orderInitScripts(context, log);
         const windows = minimized
           ? await ExclusiveWindows.open(browser, log, emulatedViewport)
           : null;

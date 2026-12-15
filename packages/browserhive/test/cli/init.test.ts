@@ -58,7 +58,7 @@ describe('init', () => {
     expect(run.code).toBe(0);
     expect(run.runs).toEqual([]);
     expect(run.stdout).toContain('already exists');
-    expect(run.stdout).toContain('✓ Chromium for Patchright 1.63.0  already installed');
+    expect(run.stdout).toContain('✓ Chromium for Patchright 1.66.0  already installed');
     expect(run.stdout).toContain('✓ database schema v1  up to date');
   });
 
