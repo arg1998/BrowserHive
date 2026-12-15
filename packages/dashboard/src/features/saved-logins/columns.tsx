@@ -112,7 +112,8 @@ export function savedLoginColumns(options: {
     {
       id: 'source',
       header: 'Source session',
-      priority: 2,
+      // From 1280px: below that its width would push the delete button out of view.
+      priority: 3,
       className: 'min-w-60',
       cell: (r) => <SourceSession row={r} />,
     },
