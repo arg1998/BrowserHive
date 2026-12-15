@@ -275,7 +275,7 @@ Columns: key · type / grammar · default · validation · consumer · boot/runt
 | `recordToolResults` | enum `full` \| `shape` \| `none` | `full` | D-20; `shape` stores key names and sizes, `none` stores sizes only | recorder | boot |
 | `retentionDays` | integer ≥ 1 | `7` | `0` is rejected: zero reads as "keep forever" to some operators and as "delete immediately" to others, so "keep longer" is expressed as a large number. Audit-class rows have their own retention (03) | retention | boot |
 | `retentionBytes` | bytes ≥ `64MiB` | `1GiB` | | retention | boot |
-| `backupsKeep` | integer ≥ 1 | `5` | pre-migration backups to retain (D-04) | migration runner | boot |
+| `backupsKeep` | integer ≥ 1 | `5` | pre-migration backups to retain (D-04); the server applies it to the backup its boot migration takes and to every backup it writes (the newest pre-upgrade backup below each reader floor is always kept). The `db` commands resolve only `dataDir`, `config` and `color` (they never fail on an unrelated key), so `db backup` and `db migrate` prune to the default 5 | migration runner, maintenance | boot |
 | `otel` | boolean | `false` | installs the OTel SDK, exporters and context manager | telemetry | boot |
 | `otelEndpoint` | url | `http://127.0.0.1:4318` | OTLP/HTTP base; `/v1/traces`, `/v1/metrics`, `/v1/logs` appended | telemetry | boot |
 | `otelProtocol` | enum `http/protobuf` \| `http/json` | `http/protobuf` | | telemetry | boot |

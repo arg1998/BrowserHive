@@ -24,7 +24,7 @@ export interface VirtualLaunchContext {
   readonly strategies: AdmissionStrategies;
   readonly pending: PendingLaunches;
   readonly health: SupervisorHealth;
-  /** Live agent virtual sessions of the template. */
+  /** Agent virtual sessions of the template whose launch finished (launches in flight are `pending`). */
   readonly liveSessions: number;
   /** What the launch already spent waiting for an open sign-in window (D-60). */
   readonly waitedMs: number;
@@ -37,7 +37,7 @@ export interface VirtualLaunchContext {
  * @throws AppError `TEMPLATE_UNAVAILABLE`, `TEMPLATE_DISABLED`, `TEMPLATE_BUSY`, and the launch
  *   codes of the pipeline.
  */
-export function launchVirtual(
+export async function launchVirtual(
   ctx: VirtualLaunchContext,
   request: TemplateLaunchRequest,
   signal?: AbortSignal,
@@ -62,12 +62,12 @@ export function launchVirtual(
   const session = sessionTemplateOf(template, request.sites, 'live', request.sealing);
   const prelaunch = ctx.health.prelaunch;
   let checked: PrelaunchOutcome | null = null;
-  return ctx.pending.run(
+  const created = await ctx.pending.run(
     id,
     async (budget) => {
       // The `launch-spacing` turn: an ordinary-looking delay inside the launch budget.
       if (turnMs > 0) await deps.clock.sleep(turnMs, budget);
-      const created = await deps.sessions.createVirtual(
+      return deps.sessions.createVirtual(
         virtualSessionInput(request),
         request.principal,
         virtualLauncher({
@@ -85,12 +85,12 @@ export function launchVirtual(
         }),
         { signal: budget, deadlineMs: TEMPLATE_LAUNCH_BUDGET_MS },
       );
-      if (checked !== null) reportPrelaunch(deps.sessions, created, checked);
-      const at = deps.clock.now();
-      await deps.templates.touchLastUsed(id, at).catch(() => undefined);
-      return created;
     },
     signal,
     budgetMs,
   );
+  // Out of `pending`: the session is live now and counts toward the cap as such, not twice.
+  if (checked !== null) reportPrelaunch(deps.sessions, created, checked);
+  await deps.templates.touchLastUsed(id, deps.clock.now()).catch(() => undefined);
+  return created;
 }

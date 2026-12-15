@@ -87,6 +87,8 @@ export async function gotoCapturingDownload(
       return { kind: 'page', response };
     } catch (err) {
       // The goto either reported the download, or failed (net::ERR_ABORTED) after one started.
+      // Any other failure is the navigation's own and keeps its classification: only the save
+      // below is a `DOWNLOAD_FAILED`.
       const reported = err instanceof Error && DOWNLOAD_STARTING_RE.test(err.message);
       if (!reported && listener.first() === undefined) throw err;
     }
@@ -94,11 +96,19 @@ export async function gotoCapturingDownload(
       target.timeoutMs === 0
         ? null
         : Math.max(0, target.timeoutMs - (ctx.services.clock.now() - startedAt));
-    const download = await saveWithinBudget(ctx, session.id, listener, budgetMs, target.timeoutMs);
-    return { kind: 'download', download };
-  } catch (err) {
-    if (isAppError(err)) throw err;
-    throw registryError('DOWNLOAD_FAILED', { reason: firstLine(err) }, err);
+    try {
+      const download = await saveWithinBudget(
+        ctx,
+        session.id,
+        listener,
+        budgetMs,
+        target.timeoutMs,
+      );
+      return { kind: 'download', download };
+    } catch (err) {
+      if (isAppError(err)) throw err;
+      throw registryError('DOWNLOAD_FAILED', { reason: firstLine(err) }, err);
+    }
   } finally {
     page.off('download', listener.onDownload);
   }
