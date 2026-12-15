@@ -35,17 +35,19 @@ const FONTS = [
   },
 ];
 
-const C = {
+/** The dark theme's colours: bg, muted, dim, blue, honey and honeyText equal their `--hive-*` variables in `styles/theme.css` (og-image.test.ts). */
+export const OG_COLORS = {
   bg: '#07090d',
   panel: '#0e131d',
   line: 'rgba(148,170,210,0.16)',
   text: '#eef2f8',
   muted: '#97a1b4',
-  dim: '#626c7e',
+  dim: '#7f899b',
   blue: '#5b95f5',
   honey: '#ffb224',
   honeyText: '#ffc55c',
 };
+const C = OG_COLORS;
 
 type Style = Record<string, string | number>;
 interface Node {
