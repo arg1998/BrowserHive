@@ -448,6 +448,20 @@ describe('review fixes (PR #76)', () => {
     expect(await second).toBe('TEMPLATE_BUSY:capacity');
     await first;
   });
+
+  it('a launch past its reserve counts once toward the template cap, not twice', async () => {
+    const { supervisor, launcher } = setup();
+    const template = templateRecord({ maxConcurrent: 2 });
+    launcher.hold = true;
+    // The first launch reserves its registry row, then waits for the host start.
+    const first = supervisor.launch(request(template, 'one'));
+    await flush();
+    expect(supervisor.liveSessions(template.templateId)).toHaveLength(1);
+    const second = supervisor.launch(request(template, 'two'));
+    launcher.release();
+    expect(await codeOf(second)).toBe('ok');
+    await first;
+  });
 });
 
 describe('T1b: holds, checkpoints and memory (spec 13 §3.2, §3.9, §3.12)', () => {
