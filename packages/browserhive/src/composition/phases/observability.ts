@@ -1,7 +1,12 @@
 /** @module composition/phases/observability — phase 2: logger (sinks per transport/TTY), ring buffer, redaction registry, OpenTelemetry and the stdio console guard (spec 10 §4.3, §8). */
 
 import { hostname } from 'node:os';
-import type { LogSink, Telemetry } from '@browserhive/core/runtime';
+import type {
+  DegradationReporter,
+  LogSink,
+  Telemetry,
+  TelemetryDegradation,
+} from '@browserhive/core/runtime';
 import {
   createLogger,
   createOtelLogSink,
@@ -49,6 +54,35 @@ export function lineStream(write: (line: string) => void): { write(chunk: string
   };
 }
 
+/** `system_events` code of a failing OTLP exporter (spec 10 §8). */
+export const OTEL_EXPORT_FAILED = 'OTEL_EXPORT_FAILED';
+
+/**
+ * Turns per-signal exporter reports into degradations: one row per failing signal, resolved only
+ * once every failing signal has recovered. `recovered(code)` resolves every row of the code, so
+ * resolving on the first signal to recover would also close the row of a signal still failing
+ * (traces back after a collector restart, logs still refused), and that signal never reports again.
+ */
+export function otelDegradationHandler(
+  reporter: Pick<DegradationReporter, 'report' | 'recovered'>,
+): (event: TelemetryDegradation) => void {
+  const failing = new Set<TelemetryDegradation['signal']>();
+  return (event) => {
+    if (event.recovered) {
+      failing.delete(event.signal);
+      if (failing.size === 0) reporter.recovered(OTEL_EXPORT_FAILED);
+      return;
+    }
+    failing.add(event.signal);
+    reporter.report({
+      code: OTEL_EXPORT_FAILED,
+      severity: 'warn',
+      message: `OpenTelemetry ${event.signal} export failing`,
+      details: { signal: event.signal },
+    });
+  };
+}
+
 /** Phase `observability`. */
 export async function observabilityPhase(ctx: BootContext): Promise<PhaseHandle> {
   const { config, input } = ctx;
@@ -81,17 +115,7 @@ export async function observabilityPhase(ctx: BootContext): Promise<PhaseHandle>
       metrics: config.otelSignals.includes('metrics'),
       logs: config.otelSignals.includes('logs'),
     },
-    onDegraded: (event) => {
-      const code = 'OTEL_EXPORT_FAILED';
-      if (event.recovered) ctx.relay.recovered(code);
-      else
-        ctx.relay.report({
-          code,
-          severity: 'warn',
-          message: `OpenTelemetry ${event.signal} export failing`,
-          details: { signal: event.signal },
-        });
-    },
+    onDegraded: otelDegradationHandler(ctx.relay),
   });
 
   const sinks: LogSink[] = [];
