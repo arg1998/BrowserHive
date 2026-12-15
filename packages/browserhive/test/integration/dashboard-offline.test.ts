@@ -32,6 +32,11 @@ let impostor: { stop(): void } | null = null;
 const recorded: RecordedRequest[] = [];
 /** Responses to reserved paths that the worker answered: there must be none (04 §18.5.5). */
 const answeredByWorker: string[] = [];
+/**
+ * Delay of the daemon's `/assets/` answers (0 = none). Step 2 sets it so the dashboard's lazy route
+ * chunks are still loading when `goto` resolves at `load`, as on a slow runner.
+ */
+let assetDelayMs = 0;
 
 /** `Bun.serve` that records every request the daemon receives. */
 const recordingServe: Serve = (options) =>
@@ -45,6 +50,9 @@ const recordingServe: Serve = (options) =>
         path: url.pathname,
         headers: Object.fromEntries(request.headers),
       });
+      if (assetDelayMs > 0 && url.pathname.startsWith('/assets/')) {
+        return Bun.sleep(assetDelayMs).then(() => options.fetch(request, bunServer));
+      }
       return options.fetch(request, bunServer);
     },
     websocket: options.websocket,
@@ -143,6 +151,19 @@ async function waitForHeading(pattern: RegExp, timeout: number): Promise<string>
   }
 }
 
+/**
+ * Waits until the signed-out dashboard settled on `/login` and loads nothing more. `goto` resolves
+ * at `load`, while the router still fetches the lazy chunks of the route it was sent to. A chunk
+ * that fails because the next step stopped the daemon makes the router reload the page once
+ * (TanStack Router's `lazyRouteComponent` on a failed dynamic import), and that page-initiated
+ * reload aborts the next step's `goto` (`net::ERR_ABORTED`).
+ */
+async function settledOnLogin(): Promise<void> {
+  await page.waitForURL(/\/login$/, { timeout: 20_000 });
+  await page.getByRole('heading', { level: 1, name: 'Sign in' }).waitFor({ timeout: 20_000 });
+  await page.waitForLoadState('networkidle', { timeout: 20_000 });
+}
+
 /** The page's worker registrations and `bh-offline-*` caches. */
 function workerState(): Promise<{ registrations: number; caches: string[] }> {
   return page.evaluate(`(async () => ({
@@ -206,11 +227,17 @@ describe('installed dashboard: service worker and offline page (D-59)', () => {
     '2. navigations reach the daemon unchanged (Sec-Fetch-Mode: navigate)',
     async () => {
       recorded.length = 0;
-      await page.goto(`${base}/sessions`);
-      // A controlled page's in-scope navigation always goes through the worker's fetch handler.
-      expect(await page.evaluate<boolean>('navigator.serviceWorker.controller !== null')).toBe(
-        true,
-      );
+      assetDelayMs = 250;
+      try {
+        await page.goto(`${base}/sessions`);
+        // A controlled page's in-scope navigation always goes through the worker's fetch handler.
+        expect(await page.evaluate<boolean>('navigator.serviceWorker.controller !== null')).toBe(
+          true,
+        );
+        await settledOnLogin();
+      } finally {
+        assetDelayMs = 0;
+      }
       const navigation = recorded.find((r) => r.method === 'GET' && r.path === '/sessions');
       expect(navigation?.headers['sec-fetch-mode']).toBe('navigate');
       // Chromium sends `Sec-Fetch-Dest: empty` for a worker's `fetch(event.request)` (measured
@@ -224,8 +251,8 @@ describe('installed dashboard: service worker and offline page (D-59)', () => {
     '3. stopped: the offline page says it is not running, on the same URL',
     async () => {
       await stopEverything();
-      // Navigate explicitly: a reload would reuse whatever URL the signed-out dashboard redirected
-      // to (`/login`), and on slower runners that redirect lands before this step starts.
+      // Navigate explicitly: a reload would reuse the URL the signed-out dashboard redirected to
+      // (`/login`, step 2 waits for it and for its chunks, see `settledOnLogin`).
       await page.goto(`${base}/sessions`);
       await waitForHeading(/^BrowserHive isn't running$/, 10_000);
       expect(new URL(page.url()).pathname).toBe('/sessions');

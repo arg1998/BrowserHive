@@ -13,6 +13,7 @@ import type {
   PointerActionInput,
 } from '../../ports/page-actions.ts';
 import { classifyDriverError } from './classify-error.ts';
+import { MAIN_WORLD_OPTIONS } from './evaluate.ts';
 import {
   type ActionPage,
   approachPoint,
@@ -46,12 +47,11 @@ export interface PlaywrightPageActionsDeps {
   readonly logger?: Logger;
 }
 
-/** Patchright's `evaluate` signature: a fourth positional `isolatedContext` after the options bag. */
+/** Patchright's `evaluate` with `isolatedContext` in its options bag (1.66, {@link MAIN_WORLD_OPTIONS}). */
 type DriverEvaluate = (
   expression: string,
   arg: undefined,
-  options?: { exposeFunctions?: boolean },
-  isolatedContext?: boolean,
+  options?: { exposeFunctions?: boolean; isolatedContext?: boolean },
 ) => Promise<unknown>;
 
 interface SessionState {
@@ -149,7 +149,7 @@ export function createPlaywrightPageActions(deps: PlaywrightPageActionsDeps = {}
       // not on a payload (Playwright's overloads cannot express the Patchright extension).
       const driver = page as unknown as { evaluate: DriverEvaluate };
       return isolatedEvaluate
-        ? driver.evaluate(expression, undefined, undefined, false)
+        ? driver.evaluate(expression, undefined, { ...MAIN_WORLD_OPTIONS })
         : driver.evaluate(expression, undefined);
     },
     readPage(page, isolatedEvaluate, request) {

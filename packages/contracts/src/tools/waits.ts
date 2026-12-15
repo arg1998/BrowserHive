@@ -1,6 +1,6 @@
 /** @module contracts/tools/waits — wait_for_selector and wait_for_load_state contracts */
 import { z } from 'zod';
-import { annotations, SESSION_ERRORS, SINCE, TabId, Timeout } from './shared.ts';
+import { annotations, PAGE_ERRORS, SESSION_ERRORS, SINCE, TabId, Timeout } from './shared.ts';
 import { defineTool } from './types.ts';
 
 /** Element states `wait_for_selector` can wait for. */
@@ -8,7 +8,7 @@ export const SelectorState = z.enum(['attached', 'detached', 'visible', 'hidden'
 /** Load states `wait_for_load_state` can wait for (no `commit`, unlike `WaitUntil`). */
 export const LoadState = z.enum(['load', 'domcontentloaded', 'networkidle']);
 
-const WAIT_ERRORS = [...SESSION_ERRORS, 'TAB_NOT_FOUND', 'WAIT_TIMEOUT'] as const;
+const WAIT_ERRORS = [...SESSION_ERRORS, 'TAB_NOT_FOUND', 'WAIT_TIMEOUT', ...PAGE_ERRORS] as const;
 
 /** `wait_for_selector`: `page.waitForSelector(selector, { state, timeout })`. */
 export const WAIT_FOR_SELECTOR = defineTool({

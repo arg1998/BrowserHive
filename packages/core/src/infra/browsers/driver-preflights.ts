@@ -46,8 +46,9 @@ import {
  * `test/integration/cors-preflights.test.ts`): `BrowserContext._connection.toImpl` (the in-process
  * connection's client-to-server lookup), the server `Page.delegate._networkManager`,
  * `CRNetworkManager.prototype._onRequest(requestWillBeSentSessionInfo, requestWillBeSentEvent,
- * requestPausedSessionInfo, requestPausedEvent)`, its `_page`/`_serviceWorker`/
- * `_alreadyTrackedNetworkIds`, and `CRSession._sendMayFail`/`on`.
+ * requestPausedSessionInfo, requestPausedEvent)`, its `_page`/`_serviceWorker` (and, up to
+ * Patchright 1.65, `_alreadyTrackedNetworkIds`: {@link hasTrackedIdsShape}), and
+ * `CRSession._sendMayFail`/`on`.
  *
  * Fail closed (review F1). The hook is armed only for a `patchright-core` version in
  * `VERIFIED_DRIVER_VERSIONS` whose `_onRequest` source still holds the preflight branch it replaces
@@ -90,6 +91,25 @@ export function isVerifiedOnRequest(fn: unknown): boolean {
     return false;
   }
   return PREFLIGHT_BRANCH_MARKERS.every((marker) => source.includes(marker));
+}
+
+/**
+ * Patchright up to 1.65 returned early from `_onRequest` for a request id in the manager's
+ * `_alreadyTrackedNetworkIds` (requests its own document route had continued); {@link takeOver}
+ * repeats that check, so such a driver must have the set. Patchright 1.66 dropped the document
+ * route, the early return and the set (measured: `coreBundle.js`), so an `_onRequest` that never
+ * names the set needs none.
+ */
+export function hasTrackedIdsShape(onRequest: unknown, manager: unknown): boolean {
+  if (typeof onRequest !== 'function') return false;
+  let source: string;
+  try {
+    source = Function.prototype.toString.call(onRequest);
+  } catch {
+    return false;
+  }
+  if (!source.includes('_alreadyTrackedNetworkIds')) return true;
+  return field(manager, '_alreadyTrackedNetworkIds') instanceof Set;
 }
 
 /** The hook of a server-side context, from the registry every module copy shares. */
@@ -139,7 +159,7 @@ function patchFrom(serverPage: unknown): boolean {
   }
   const original = proto['_onRequest'];
   if (!isVerifiedOnRequest(original)) return refuse('driver_shape');
-  if (!(field(manager, '_alreadyTrackedNetworkIds') instanceof Set)) return refuse('driver_shape');
+  if (!hasTrackedIdsShape(original, manager)) return refuse('driver_shape');
   const wrapped = function (this: unknown, ...args: unknown[]): unknown {
     if (takeOver(this, args)) return undefined;
     return Reflect.apply(original as Fn, this, args);
