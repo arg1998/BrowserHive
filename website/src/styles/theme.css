@@ -14,7 +14,7 @@
   --hive-line-strong: rgb(148 170 210 / 0.2);
   --hive-text: #e7ecf5;
   --hive-muted: #97a1b4;
-  --hive-dim: #626c7e;
+  --hive-dim: #7f899b; /* >= 4.5:1 on --hive-bg..--hive-bg-4 (WCAG AA) */
   --hive-blue: #5b95f5;
   --hive-blue-strong: #3b7af0;
   --hive-blue-soft: rgb(91 149 245 / 0.14);
@@ -79,14 +79,14 @@
   --hive-line-strong: rgb(24 32 50 / 0.17);
   --hive-text: #0c1220;
   --hive-muted: #515b6d;
-  --hive-dim: #7d8595;
+  --hive-dim: #666e80; /* >= 4.5:1 on --hive-bg..--hive-bg-3 (WCAG AA) */
   --hive-blue: #1f63db;
   --hive-blue-strong: #174fb5;
   --hive-blue-soft: rgb(31 99 219 / 0.1);
   --hive-honey: #e89a00;
   --hive-honey-soft: rgb(232 154 0 / 0.14);
   --hive-honey-text: #9a5d00;
-  --hive-green: #0f9d63;
+  --hive-green: #0b8556;
   --hive-red: #d6334a;
   --hive-glow: 0 0 0 1px rgb(31 99 219 / 0.25), 0 8px 30px -10px rgb(31 99 219 / 0.35);
   --hive-grid: rgb(24 32 50 / 0.045);

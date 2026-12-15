@@ -2,6 +2,7 @@
 import { z } from 'zod';
 import {
   annotations,
+  PAGE_ERRORS,
   SESSION_ERRORS,
   Selector,
   SelectorAck,
@@ -26,6 +27,7 @@ const INTERACTION_ERRORS = [
   'TAB_NOT_FOUND',
   'ELEMENT_NOT_ACTIONABLE',
   ...TEMPLATE_SITE_ERRORS,
+  ...PAGE_ERRORS,
 ] as const;
 /** The tools checked against a site pack's element guards (spec 13 §9.3) also answer `SITE_ACTION_BLOCKED`. */
 const ELEMENT_ERRORS = [...INTERACTION_ERRORS, 'SITE_ACTION_BLOCKED'] as const;

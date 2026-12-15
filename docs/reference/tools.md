@@ -111,7 +111,7 @@ Result (JSON text block, mirrored in `structuredContent`):
 | `proxy_label` | `string` or `null` | yes |
 | `template` | `object` | no |
 
-Errors: [`INVALID_SLUG`](errors.md#INVALID_SLUG), [`UNKNOWN_CHANNEL`](errors.md#UNKNOWN_CHANNEL), [`SESSION_LIMIT_REACHED`](errors.md#SESSION_LIMIT_REACHED), [`SESSION_ALREADY_EXISTS`](errors.md#SESSION_ALREADY_EXISTS), [`UNSAFE_LAUNCH_ARG`](errors.md#UNSAFE_LAUNCH_ARG), [`INVALID_PERSISTENCE_CONFIG`](errors.md#INVALID_PERSISTENCE_CONFIG), [`AUTH_STATE_NOT_FOUND`](errors.md#AUTH_STATE_NOT_FOUND), [`BROWSER_NOT_INSTALLED`](errors.md#BROWSER_NOT_INSTALLED), [`SANDBOX_UNAVAILABLE`](errors.md#SANDBOX_UNAVAILABLE), [`TEMPLATE_NOT_FOUND`](errors.md#TEMPLATE_NOT_FOUND), [`TEMPLATE_BUSY`](errors.md#TEMPLATE_BUSY), [`TEMPLATE_UNAVAILABLE`](errors.md#TEMPLATE_UNAVAILABLE), [`TEMPLATE_DISABLED`](errors.md#TEMPLATE_DISABLED), [`TEMPLATE_NEEDS_LOGIN`](errors.md#TEMPLATE_NEEDS_LOGIN). Any tool may also return [`INVALID_ARGUMENTS`](errors.md#INVALID_ARGUMENTS) and [`INTERNAL_ERROR`](errors.md#INTERNAL_ERROR).
+Errors: [`INVALID_SLUG`](errors.md#INVALID_SLUG), [`UNKNOWN_CHANNEL`](errors.md#UNKNOWN_CHANNEL), [`SESSION_LIMIT_REACHED`](errors.md#SESSION_LIMIT_REACHED), [`SESSION_ALREADY_EXISTS`](errors.md#SESSION_ALREADY_EXISTS), [`UNSAFE_LAUNCH_ARG`](errors.md#UNSAFE_LAUNCH_ARG), [`INVALID_PERSISTENCE_CONFIG`](errors.md#INVALID_PERSISTENCE_CONFIG), [`AUTH_STATE_NOT_FOUND`](errors.md#AUTH_STATE_NOT_FOUND), [`BROWSER_NOT_INSTALLED`](errors.md#BROWSER_NOT_INSTALLED), [`SANDBOX_UNAVAILABLE`](errors.md#SANDBOX_UNAVAILABLE), [`TEMPLATE_NOT_FOUND`](errors.md#TEMPLATE_NOT_FOUND), [`TEMPLATE_BUSY`](errors.md#TEMPLATE_BUSY), [`TEMPLATE_UNAVAILABLE`](errors.md#TEMPLATE_UNAVAILABLE), [`TEMPLATE_DISABLED`](errors.md#TEMPLATE_DISABLED), [`TEMPLATE_NEEDS_LOGIN`](errors.md#TEMPLATE_NEEDS_LOGIN), [`BROWSER_CRASHED`](errors.md#BROWSER_CRASHED). Any tool may also return [`INVALID_ARGUMENTS`](errors.md#INVALID_ARGUMENTS) and [`INTERNAL_ERROR`](errors.md#INTERNAL_ERROR).
 
 <a id="close_session"></a>
 ### `close_session`
@@ -261,7 +261,7 @@ Result (JSON text block, mirrored in `structuredContent`):
 | `status` | `number` or `null` | yes |
 | `download` | `object` | no |
 
-Errors: [`SESSION_NOT_FOUND`](errors.md#SESSION_NOT_FOUND), [`SESSION_DEAD`](errors.md#SESSION_DEAD), [`SESSION_ACCESS_DENIED`](errors.md#SESSION_ACCESS_DENIED), [`URL_SCHEME_NOT_ALLOWED`](errors.md#URL_SCHEME_NOT_ALLOWED), [`URL_BLOCKED`](errors.md#URL_BLOCKED), [`TAB_NOT_FOUND`](errors.md#TAB_NOT_FOUND), [`NAVIGATION_TIMEOUT`](errors.md#NAVIGATION_TIMEOUT), [`NAVIGATION_FAILED`](errors.md#NAVIGATION_FAILED), [`DOWNLOAD_FAILED`](errors.md#DOWNLOAD_FAILED), [`SITE_OPERATOR_PENDING`](errors.md#SITE_OPERATOR_PENDING), [`TEMPLATE_BUSY`](errors.md#TEMPLATE_BUSY), [`TEMPLATE_UNAVAILABLE`](errors.md#TEMPLATE_UNAVAILABLE). Any tool may also return [`INVALID_ARGUMENTS`](errors.md#INVALID_ARGUMENTS) and [`INTERNAL_ERROR`](errors.md#INTERNAL_ERROR).
+Errors: [`SESSION_NOT_FOUND`](errors.md#SESSION_NOT_FOUND), [`SESSION_DEAD`](errors.md#SESSION_DEAD), [`SESSION_ACCESS_DENIED`](errors.md#SESSION_ACCESS_DENIED), [`URL_SCHEME_NOT_ALLOWED`](errors.md#URL_SCHEME_NOT_ALLOWED), [`URL_BLOCKED`](errors.md#URL_BLOCKED), [`TAB_NOT_FOUND`](errors.md#TAB_NOT_FOUND), [`NAVIGATION_TIMEOUT`](errors.md#NAVIGATION_TIMEOUT), [`NAVIGATION_FAILED`](errors.md#NAVIGATION_FAILED), [`DOWNLOAD_FAILED`](errors.md#DOWNLOAD_FAILED), [`SITE_OPERATOR_PENDING`](errors.md#SITE_OPERATOR_PENDING), [`TEMPLATE_BUSY`](errors.md#TEMPLATE_BUSY), [`TEMPLATE_UNAVAILABLE`](errors.md#TEMPLATE_UNAVAILABLE), [`PAGE_CLOSED`](errors.md#PAGE_CLOSED), [`BROWSER_CRASHED`](errors.md#BROWSER_CRASHED). Any tool may also return [`INVALID_ARGUMENTS`](errors.md#INVALID_ARGUMENTS) and [`INTERNAL_ERROR`](errors.md#INTERNAL_ERROR).
 
 <a id="go_back"></a>
 ### `go_back`
@@ -288,7 +288,7 @@ Result (JSON text block, mirrored in `structuredContent`):
 | `session_id` | `string` | yes |
 | `url` | `string` | yes |
 
-Errors: [`SESSION_NOT_FOUND`](errors.md#SESSION_NOT_FOUND), [`SESSION_DEAD`](errors.md#SESSION_DEAD), [`SESSION_ACCESS_DENIED`](errors.md#SESSION_ACCESS_DENIED), [`TAB_NOT_FOUND`](errors.md#TAB_NOT_FOUND), [`NAVIGATION_TIMEOUT`](errors.md#NAVIGATION_TIMEOUT), [`NAVIGATION_FAILED`](errors.md#NAVIGATION_FAILED), [`SITE_OPERATOR_PENDING`](errors.md#SITE_OPERATOR_PENDING), [`TEMPLATE_BUSY`](errors.md#TEMPLATE_BUSY), [`TEMPLATE_UNAVAILABLE`](errors.md#TEMPLATE_UNAVAILABLE). Any tool may also return [`INVALID_ARGUMENTS`](errors.md#INVALID_ARGUMENTS) and [`INTERNAL_ERROR`](errors.md#INTERNAL_ERROR).
+Errors: [`SESSION_NOT_FOUND`](errors.md#SESSION_NOT_FOUND), [`SESSION_DEAD`](errors.md#SESSION_DEAD), [`SESSION_ACCESS_DENIED`](errors.md#SESSION_ACCESS_DENIED), [`TAB_NOT_FOUND`](errors.md#TAB_NOT_FOUND), [`NAVIGATION_TIMEOUT`](errors.md#NAVIGATION_TIMEOUT), [`NAVIGATION_FAILED`](errors.md#NAVIGATION_FAILED), [`SITE_OPERATOR_PENDING`](errors.md#SITE_OPERATOR_PENDING), [`TEMPLATE_BUSY`](errors.md#TEMPLATE_BUSY), [`TEMPLATE_UNAVAILABLE`](errors.md#TEMPLATE_UNAVAILABLE), [`PAGE_CLOSED`](errors.md#PAGE_CLOSED), [`BROWSER_CRASHED`](errors.md#BROWSER_CRASHED). Any tool may also return [`INVALID_ARGUMENTS`](errors.md#INVALID_ARGUMENTS) and [`INTERNAL_ERROR`](errors.md#INTERNAL_ERROR).
 
 <a id="go_forward"></a>
 ### `go_forward`
@@ -315,7 +315,7 @@ Result (JSON text block, mirrored in `structuredContent`):
 | `session_id` | `string` | yes |
 | `url` | `string` | yes |
 
-Errors: [`SESSION_NOT_FOUND`](errors.md#SESSION_NOT_FOUND), [`SESSION_DEAD`](errors.md#SESSION_DEAD), [`SESSION_ACCESS_DENIED`](errors.md#SESSION_ACCESS_DENIED), [`TAB_NOT_FOUND`](errors.md#TAB_NOT_FOUND), [`NAVIGATION_TIMEOUT`](errors.md#NAVIGATION_TIMEOUT), [`NAVIGATION_FAILED`](errors.md#NAVIGATION_FAILED), [`SITE_OPERATOR_PENDING`](errors.md#SITE_OPERATOR_PENDING), [`TEMPLATE_BUSY`](errors.md#TEMPLATE_BUSY), [`TEMPLATE_UNAVAILABLE`](errors.md#TEMPLATE_UNAVAILABLE). Any tool may also return [`INVALID_ARGUMENTS`](errors.md#INVALID_ARGUMENTS) and [`INTERNAL_ERROR`](errors.md#INTERNAL_ERROR).
+Errors: [`SESSION_NOT_FOUND`](errors.md#SESSION_NOT_FOUND), [`SESSION_DEAD`](errors.md#SESSION_DEAD), [`SESSION_ACCESS_DENIED`](errors.md#SESSION_ACCESS_DENIED), [`TAB_NOT_FOUND`](errors.md#TAB_NOT_FOUND), [`NAVIGATION_TIMEOUT`](errors.md#NAVIGATION_TIMEOUT), [`NAVIGATION_FAILED`](errors.md#NAVIGATION_FAILED), [`SITE_OPERATOR_PENDING`](errors.md#SITE_OPERATOR_PENDING), [`TEMPLATE_BUSY`](errors.md#TEMPLATE_BUSY), [`TEMPLATE_UNAVAILABLE`](errors.md#TEMPLATE_UNAVAILABLE), [`PAGE_CLOSED`](errors.md#PAGE_CLOSED), [`BROWSER_CRASHED`](errors.md#BROWSER_CRASHED). Any tool may also return [`INVALID_ARGUMENTS`](errors.md#INVALID_ARGUMENTS) and [`INTERNAL_ERROR`](errors.md#INTERNAL_ERROR).
 
 <a id="reload"></a>
 ### `reload`
@@ -342,7 +342,7 @@ Result (JSON text block, mirrored in `structuredContent`):
 | `session_id` | `string` | yes |
 | `url` | `string` | yes |
 
-Errors: [`SESSION_NOT_FOUND`](errors.md#SESSION_NOT_FOUND), [`SESSION_DEAD`](errors.md#SESSION_DEAD), [`SESSION_ACCESS_DENIED`](errors.md#SESSION_ACCESS_DENIED), [`TAB_NOT_FOUND`](errors.md#TAB_NOT_FOUND), [`NAVIGATION_TIMEOUT`](errors.md#NAVIGATION_TIMEOUT), [`NAVIGATION_FAILED`](errors.md#NAVIGATION_FAILED), [`SITE_OPERATOR_PENDING`](errors.md#SITE_OPERATOR_PENDING), [`TEMPLATE_BUSY`](errors.md#TEMPLATE_BUSY), [`TEMPLATE_UNAVAILABLE`](errors.md#TEMPLATE_UNAVAILABLE). Any tool may also return [`INVALID_ARGUMENTS`](errors.md#INVALID_ARGUMENTS) and [`INTERNAL_ERROR`](errors.md#INTERNAL_ERROR).
+Errors: [`SESSION_NOT_FOUND`](errors.md#SESSION_NOT_FOUND), [`SESSION_DEAD`](errors.md#SESSION_DEAD), [`SESSION_ACCESS_DENIED`](errors.md#SESSION_ACCESS_DENIED), [`TAB_NOT_FOUND`](errors.md#TAB_NOT_FOUND), [`NAVIGATION_TIMEOUT`](errors.md#NAVIGATION_TIMEOUT), [`NAVIGATION_FAILED`](errors.md#NAVIGATION_FAILED), [`SITE_OPERATOR_PENDING`](errors.md#SITE_OPERATOR_PENDING), [`TEMPLATE_BUSY`](errors.md#TEMPLATE_BUSY), [`TEMPLATE_UNAVAILABLE`](errors.md#TEMPLATE_UNAVAILABLE), [`PAGE_CLOSED`](errors.md#PAGE_CLOSED), [`BROWSER_CRASHED`](errors.md#BROWSER_CRASHED). Any tool may also return [`INVALID_ARGUMENTS`](errors.md#INVALID_ARGUMENTS) and [`INTERNAL_ERROR`](errors.md#INTERNAL_ERROR).
 
 <a id="wait_for_url"></a>
 ### `wait_for_url`
@@ -369,7 +369,7 @@ Result (JSON text block, mirrored in `structuredContent`):
 | `session_id` | `string` | yes |
 | `url` | `string` | yes |
 
-Errors: [`SESSION_NOT_FOUND`](errors.md#SESSION_NOT_FOUND), [`SESSION_DEAD`](errors.md#SESSION_DEAD), [`SESSION_ACCESS_DENIED`](errors.md#SESSION_ACCESS_DENIED), [`TAB_NOT_FOUND`](errors.md#TAB_NOT_FOUND), [`WAIT_TIMEOUT`](errors.md#WAIT_TIMEOUT), [`SITE_OPERATOR_PENDING`](errors.md#SITE_OPERATOR_PENDING), [`TEMPLATE_BUSY`](errors.md#TEMPLATE_BUSY), [`TEMPLATE_UNAVAILABLE`](errors.md#TEMPLATE_UNAVAILABLE). Any tool may also return [`INVALID_ARGUMENTS`](errors.md#INVALID_ARGUMENTS) and [`INTERNAL_ERROR`](errors.md#INTERNAL_ERROR).
+Errors: [`SESSION_NOT_FOUND`](errors.md#SESSION_NOT_FOUND), [`SESSION_DEAD`](errors.md#SESSION_DEAD), [`SESSION_ACCESS_DENIED`](errors.md#SESSION_ACCESS_DENIED), [`TAB_NOT_FOUND`](errors.md#TAB_NOT_FOUND), [`WAIT_TIMEOUT`](errors.md#WAIT_TIMEOUT), [`SITE_OPERATOR_PENDING`](errors.md#SITE_OPERATOR_PENDING), [`TEMPLATE_BUSY`](errors.md#TEMPLATE_BUSY), [`TEMPLATE_UNAVAILABLE`](errors.md#TEMPLATE_UNAVAILABLE), [`PAGE_CLOSED`](errors.md#PAGE_CLOSED), [`BROWSER_CRASHED`](errors.md#BROWSER_CRASHED). Any tool may also return [`INVALID_ARGUMENTS`](errors.md#INVALID_ARGUMENTS) and [`INTERNAL_ERROR`](errors.md#INTERNAL_ERROR).
 
 ## Tabs
 
@@ -400,7 +400,7 @@ Result (JSON text block, mirrored in `structuredContent`):
 | `url` | `string` | yes |
 | `download` | `object` | no |
 
-Errors: [`SESSION_NOT_FOUND`](errors.md#SESSION_NOT_FOUND), [`SESSION_DEAD`](errors.md#SESSION_DEAD), [`SESSION_ACCESS_DENIED`](errors.md#SESSION_ACCESS_DENIED), [`URL_SCHEME_NOT_ALLOWED`](errors.md#URL_SCHEME_NOT_ALLOWED), [`URL_BLOCKED`](errors.md#URL_BLOCKED), [`NAVIGATION_TIMEOUT`](errors.md#NAVIGATION_TIMEOUT), [`NAVIGATION_FAILED`](errors.md#NAVIGATION_FAILED), [`DOWNLOAD_FAILED`](errors.md#DOWNLOAD_FAILED), [`TEMPLATE_BUSY`](errors.md#TEMPLATE_BUSY), [`SITE_OPERATOR_PENDING`](errors.md#SITE_OPERATOR_PENDING), [`TEMPLATE_UNAVAILABLE`](errors.md#TEMPLATE_UNAVAILABLE). Any tool may also return [`INVALID_ARGUMENTS`](errors.md#INVALID_ARGUMENTS) and [`INTERNAL_ERROR`](errors.md#INTERNAL_ERROR).
+Errors: [`SESSION_NOT_FOUND`](errors.md#SESSION_NOT_FOUND), [`SESSION_DEAD`](errors.md#SESSION_DEAD), [`SESSION_ACCESS_DENIED`](errors.md#SESSION_ACCESS_DENIED), [`URL_SCHEME_NOT_ALLOWED`](errors.md#URL_SCHEME_NOT_ALLOWED), [`URL_BLOCKED`](errors.md#URL_BLOCKED), [`NAVIGATION_TIMEOUT`](errors.md#NAVIGATION_TIMEOUT), [`NAVIGATION_FAILED`](errors.md#NAVIGATION_FAILED), [`DOWNLOAD_FAILED`](errors.md#DOWNLOAD_FAILED), [`TEMPLATE_BUSY`](errors.md#TEMPLATE_BUSY), [`SITE_OPERATOR_PENDING`](errors.md#SITE_OPERATOR_PENDING), [`TEMPLATE_UNAVAILABLE`](errors.md#TEMPLATE_UNAVAILABLE), [`PAGE_CLOSED`](errors.md#PAGE_CLOSED), [`BROWSER_CRASHED`](errors.md#BROWSER_CRASHED). Any tool may also return [`INVALID_ARGUMENTS`](errors.md#INVALID_ARGUMENTS) and [`INTERNAL_ERROR`](errors.md#INTERNAL_ERROR).
 
 <a id="close_tab"></a>
 ### `close_tab`
@@ -452,7 +452,7 @@ Result (JSON text block, mirrored in `structuredContent`):
 | `tab_id` | `string` | yes |
 | `url` | `string` | yes |
 
-Errors: [`SESSION_NOT_FOUND`](errors.md#SESSION_NOT_FOUND), [`SESSION_DEAD`](errors.md#SESSION_DEAD), [`SESSION_ACCESS_DENIED`](errors.md#SESSION_ACCESS_DENIED), [`TAB_NOT_FOUND`](errors.md#TAB_NOT_FOUND). Any tool may also return [`INVALID_ARGUMENTS`](errors.md#INVALID_ARGUMENTS) and [`INTERNAL_ERROR`](errors.md#INTERNAL_ERROR).
+Errors: [`SESSION_NOT_FOUND`](errors.md#SESSION_NOT_FOUND), [`SESSION_DEAD`](errors.md#SESSION_DEAD), [`SESSION_ACCESS_DENIED`](errors.md#SESSION_ACCESS_DENIED), [`TAB_NOT_FOUND`](errors.md#TAB_NOT_FOUND), [`PAGE_CLOSED`](errors.md#PAGE_CLOSED), [`BROWSER_CRASHED`](errors.md#BROWSER_CRASHED). Any tool may also return [`INVALID_ARGUMENTS`](errors.md#INVALID_ARGUMENTS) and [`INTERNAL_ERROR`](errors.md#INTERNAL_ERROR).
 
 <a id="list_tabs"></a>
 ### `list_tabs`
@@ -512,7 +512,7 @@ Result (JSON text block, mirrored in `structuredContent`):
 | `selector` | `string` | yes |
 | `ok` | `true` | yes |
 
-Errors: [`SESSION_NOT_FOUND`](errors.md#SESSION_NOT_FOUND), [`SESSION_DEAD`](errors.md#SESSION_DEAD), [`SESSION_ACCESS_DENIED`](errors.md#SESSION_ACCESS_DENIED), [`TAB_NOT_FOUND`](errors.md#TAB_NOT_FOUND), [`ELEMENT_NOT_ACTIONABLE`](errors.md#ELEMENT_NOT_ACTIONABLE), [`SITE_OPERATOR_PENDING`](errors.md#SITE_OPERATOR_PENDING), [`TEMPLATE_BUSY`](errors.md#TEMPLATE_BUSY), [`TEMPLATE_UNAVAILABLE`](errors.md#TEMPLATE_UNAVAILABLE), [`SITE_ACTION_BLOCKED`](errors.md#SITE_ACTION_BLOCKED). Any tool may also return [`INVALID_ARGUMENTS`](errors.md#INVALID_ARGUMENTS) and [`INTERNAL_ERROR`](errors.md#INTERNAL_ERROR).
+Errors: [`SESSION_NOT_FOUND`](errors.md#SESSION_NOT_FOUND), [`SESSION_DEAD`](errors.md#SESSION_DEAD), [`SESSION_ACCESS_DENIED`](errors.md#SESSION_ACCESS_DENIED), [`TAB_NOT_FOUND`](errors.md#TAB_NOT_FOUND), [`ELEMENT_NOT_ACTIONABLE`](errors.md#ELEMENT_NOT_ACTIONABLE), [`SITE_OPERATOR_PENDING`](errors.md#SITE_OPERATOR_PENDING), [`TEMPLATE_BUSY`](errors.md#TEMPLATE_BUSY), [`TEMPLATE_UNAVAILABLE`](errors.md#TEMPLATE_UNAVAILABLE), [`PAGE_CLOSED`](errors.md#PAGE_CLOSED), [`BROWSER_CRASHED`](errors.md#BROWSER_CRASHED), [`SITE_ACTION_BLOCKED`](errors.md#SITE_ACTION_BLOCKED). Any tool may also return [`INVALID_ARGUMENTS`](errors.md#INVALID_ARGUMENTS) and [`INTERNAL_ERROR`](errors.md#INTERNAL_ERROR).
 
 <a id="type_text"></a>
 ### `type_text`
@@ -542,7 +542,7 @@ Result (JSON text block, mirrored in `structuredContent`):
 | `selector` | `string` | yes |
 | `ok` | `true` | yes |
 
-Errors: [`SESSION_NOT_FOUND`](errors.md#SESSION_NOT_FOUND), [`SESSION_DEAD`](errors.md#SESSION_DEAD), [`SESSION_ACCESS_DENIED`](errors.md#SESSION_ACCESS_DENIED), [`TAB_NOT_FOUND`](errors.md#TAB_NOT_FOUND), [`ELEMENT_NOT_ACTIONABLE`](errors.md#ELEMENT_NOT_ACTIONABLE), [`SITE_OPERATOR_PENDING`](errors.md#SITE_OPERATOR_PENDING), [`TEMPLATE_BUSY`](errors.md#TEMPLATE_BUSY), [`TEMPLATE_UNAVAILABLE`](errors.md#TEMPLATE_UNAVAILABLE), [`SITE_ACTION_BLOCKED`](errors.md#SITE_ACTION_BLOCKED). Any tool may also return [`INVALID_ARGUMENTS`](errors.md#INVALID_ARGUMENTS) and [`INTERNAL_ERROR`](errors.md#INTERNAL_ERROR).
+Errors: [`SESSION_NOT_FOUND`](errors.md#SESSION_NOT_FOUND), [`SESSION_DEAD`](errors.md#SESSION_DEAD), [`SESSION_ACCESS_DENIED`](errors.md#SESSION_ACCESS_DENIED), [`TAB_NOT_FOUND`](errors.md#TAB_NOT_FOUND), [`ELEMENT_NOT_ACTIONABLE`](errors.md#ELEMENT_NOT_ACTIONABLE), [`SITE_OPERATOR_PENDING`](errors.md#SITE_OPERATOR_PENDING), [`TEMPLATE_BUSY`](errors.md#TEMPLATE_BUSY), [`TEMPLATE_UNAVAILABLE`](errors.md#TEMPLATE_UNAVAILABLE), [`PAGE_CLOSED`](errors.md#PAGE_CLOSED), [`BROWSER_CRASHED`](errors.md#BROWSER_CRASHED), [`SITE_ACTION_BLOCKED`](errors.md#SITE_ACTION_BLOCKED). Any tool may also return [`INVALID_ARGUMENTS`](errors.md#INVALID_ARGUMENTS) and [`INTERNAL_ERROR`](errors.md#INTERNAL_ERROR).
 
 <a id="fill"></a>
 ### `fill`
@@ -571,7 +571,7 @@ Result (JSON text block, mirrored in `structuredContent`):
 | `selector` | `string` | yes |
 | `ok` | `true` | yes |
 
-Errors: [`SESSION_NOT_FOUND`](errors.md#SESSION_NOT_FOUND), [`SESSION_DEAD`](errors.md#SESSION_DEAD), [`SESSION_ACCESS_DENIED`](errors.md#SESSION_ACCESS_DENIED), [`TAB_NOT_FOUND`](errors.md#TAB_NOT_FOUND), [`ELEMENT_NOT_ACTIONABLE`](errors.md#ELEMENT_NOT_ACTIONABLE), [`SITE_OPERATOR_PENDING`](errors.md#SITE_OPERATOR_PENDING), [`TEMPLATE_BUSY`](errors.md#TEMPLATE_BUSY), [`TEMPLATE_UNAVAILABLE`](errors.md#TEMPLATE_UNAVAILABLE), [`SITE_ACTION_BLOCKED`](errors.md#SITE_ACTION_BLOCKED). Any tool may also return [`INVALID_ARGUMENTS`](errors.md#INVALID_ARGUMENTS) and [`INTERNAL_ERROR`](errors.md#INTERNAL_ERROR).
+Errors: [`SESSION_NOT_FOUND`](errors.md#SESSION_NOT_FOUND), [`SESSION_DEAD`](errors.md#SESSION_DEAD), [`SESSION_ACCESS_DENIED`](errors.md#SESSION_ACCESS_DENIED), [`TAB_NOT_FOUND`](errors.md#TAB_NOT_FOUND), [`ELEMENT_NOT_ACTIONABLE`](errors.md#ELEMENT_NOT_ACTIONABLE), [`SITE_OPERATOR_PENDING`](errors.md#SITE_OPERATOR_PENDING), [`TEMPLATE_BUSY`](errors.md#TEMPLATE_BUSY), [`TEMPLATE_UNAVAILABLE`](errors.md#TEMPLATE_UNAVAILABLE), [`PAGE_CLOSED`](errors.md#PAGE_CLOSED), [`BROWSER_CRASHED`](errors.md#BROWSER_CRASHED), [`SITE_ACTION_BLOCKED`](errors.md#SITE_ACTION_BLOCKED). Any tool may also return [`INVALID_ARGUMENTS`](errors.md#INVALID_ARGUMENTS) and [`INTERNAL_ERROR`](errors.md#INTERNAL_ERROR).
 
 <a id="press_key"></a>
 ### `press_key`
@@ -600,7 +600,7 @@ Result (JSON text block, mirrored in `structuredContent`):
 | `key` | `string` | yes |
 | `ok` | `true` | yes |
 
-Errors: [`SESSION_NOT_FOUND`](errors.md#SESSION_NOT_FOUND), [`SESSION_DEAD`](errors.md#SESSION_DEAD), [`SESSION_ACCESS_DENIED`](errors.md#SESSION_ACCESS_DENIED), [`TAB_NOT_FOUND`](errors.md#TAB_NOT_FOUND), [`ELEMENT_NOT_ACTIONABLE`](errors.md#ELEMENT_NOT_ACTIONABLE), [`SITE_OPERATOR_PENDING`](errors.md#SITE_OPERATOR_PENDING), [`TEMPLATE_BUSY`](errors.md#TEMPLATE_BUSY), [`TEMPLATE_UNAVAILABLE`](errors.md#TEMPLATE_UNAVAILABLE), [`SITE_ACTION_BLOCKED`](errors.md#SITE_ACTION_BLOCKED). Any tool may also return [`INVALID_ARGUMENTS`](errors.md#INVALID_ARGUMENTS) and [`INTERNAL_ERROR`](errors.md#INTERNAL_ERROR).
+Errors: [`SESSION_NOT_FOUND`](errors.md#SESSION_NOT_FOUND), [`SESSION_DEAD`](errors.md#SESSION_DEAD), [`SESSION_ACCESS_DENIED`](errors.md#SESSION_ACCESS_DENIED), [`TAB_NOT_FOUND`](errors.md#TAB_NOT_FOUND), [`ELEMENT_NOT_ACTIONABLE`](errors.md#ELEMENT_NOT_ACTIONABLE), [`SITE_OPERATOR_PENDING`](errors.md#SITE_OPERATOR_PENDING), [`TEMPLATE_BUSY`](errors.md#TEMPLATE_BUSY), [`TEMPLATE_UNAVAILABLE`](errors.md#TEMPLATE_UNAVAILABLE), [`PAGE_CLOSED`](errors.md#PAGE_CLOSED), [`BROWSER_CRASHED`](errors.md#BROWSER_CRASHED), [`SITE_ACTION_BLOCKED`](errors.md#SITE_ACTION_BLOCKED). Any tool may also return [`INVALID_ARGUMENTS`](errors.md#INVALID_ARGUMENTS) and [`INTERNAL_ERROR`](errors.md#INTERNAL_ERROR).
 
 <a id="hover"></a>
 ### `hover`
@@ -628,7 +628,7 @@ Result (JSON text block, mirrored in `structuredContent`):
 | `selector` | `string` | yes |
 | `ok` | `true` | yes |
 
-Errors: [`SESSION_NOT_FOUND`](errors.md#SESSION_NOT_FOUND), [`SESSION_DEAD`](errors.md#SESSION_DEAD), [`SESSION_ACCESS_DENIED`](errors.md#SESSION_ACCESS_DENIED), [`TAB_NOT_FOUND`](errors.md#TAB_NOT_FOUND), [`ELEMENT_NOT_ACTIONABLE`](errors.md#ELEMENT_NOT_ACTIONABLE), [`SITE_OPERATOR_PENDING`](errors.md#SITE_OPERATOR_PENDING), [`TEMPLATE_BUSY`](errors.md#TEMPLATE_BUSY), [`TEMPLATE_UNAVAILABLE`](errors.md#TEMPLATE_UNAVAILABLE), [`SITE_ACTION_BLOCKED`](errors.md#SITE_ACTION_BLOCKED). Any tool may also return [`INVALID_ARGUMENTS`](errors.md#INVALID_ARGUMENTS) and [`INTERNAL_ERROR`](errors.md#INTERNAL_ERROR).
+Errors: [`SESSION_NOT_FOUND`](errors.md#SESSION_NOT_FOUND), [`SESSION_DEAD`](errors.md#SESSION_DEAD), [`SESSION_ACCESS_DENIED`](errors.md#SESSION_ACCESS_DENIED), [`TAB_NOT_FOUND`](errors.md#TAB_NOT_FOUND), [`ELEMENT_NOT_ACTIONABLE`](errors.md#ELEMENT_NOT_ACTIONABLE), [`SITE_OPERATOR_PENDING`](errors.md#SITE_OPERATOR_PENDING), [`TEMPLATE_BUSY`](errors.md#TEMPLATE_BUSY), [`TEMPLATE_UNAVAILABLE`](errors.md#TEMPLATE_UNAVAILABLE), [`PAGE_CLOSED`](errors.md#PAGE_CLOSED), [`BROWSER_CRASHED`](errors.md#BROWSER_CRASHED), [`SITE_ACTION_BLOCKED`](errors.md#SITE_ACTION_BLOCKED). Any tool may also return [`INVALID_ARGUMENTS`](errors.md#INVALID_ARGUMENTS) and [`INTERNAL_ERROR`](errors.md#INTERNAL_ERROR).
 
 <a id="select_option"></a>
 ### `select_option`
@@ -657,7 +657,7 @@ Result (JSON text block, mirrored in `structuredContent`):
 | `selector` | `string` | yes |
 | `selected` | `string[]` | yes |
 
-Errors: [`SESSION_NOT_FOUND`](errors.md#SESSION_NOT_FOUND), [`SESSION_DEAD`](errors.md#SESSION_DEAD), [`SESSION_ACCESS_DENIED`](errors.md#SESSION_ACCESS_DENIED), [`TAB_NOT_FOUND`](errors.md#TAB_NOT_FOUND), [`ELEMENT_NOT_ACTIONABLE`](errors.md#ELEMENT_NOT_ACTIONABLE), [`SITE_OPERATOR_PENDING`](errors.md#SITE_OPERATOR_PENDING), [`TEMPLATE_BUSY`](errors.md#TEMPLATE_BUSY), [`TEMPLATE_UNAVAILABLE`](errors.md#TEMPLATE_UNAVAILABLE), [`SITE_ACTION_BLOCKED`](errors.md#SITE_ACTION_BLOCKED). Any tool may also return [`INVALID_ARGUMENTS`](errors.md#INVALID_ARGUMENTS) and [`INTERNAL_ERROR`](errors.md#INTERNAL_ERROR).
+Errors: [`SESSION_NOT_FOUND`](errors.md#SESSION_NOT_FOUND), [`SESSION_DEAD`](errors.md#SESSION_DEAD), [`SESSION_ACCESS_DENIED`](errors.md#SESSION_ACCESS_DENIED), [`TAB_NOT_FOUND`](errors.md#TAB_NOT_FOUND), [`ELEMENT_NOT_ACTIONABLE`](errors.md#ELEMENT_NOT_ACTIONABLE), [`SITE_OPERATOR_PENDING`](errors.md#SITE_OPERATOR_PENDING), [`TEMPLATE_BUSY`](errors.md#TEMPLATE_BUSY), [`TEMPLATE_UNAVAILABLE`](errors.md#TEMPLATE_UNAVAILABLE), [`PAGE_CLOSED`](errors.md#PAGE_CLOSED), [`BROWSER_CRASHED`](errors.md#BROWSER_CRASHED), [`SITE_ACTION_BLOCKED`](errors.md#SITE_ACTION_BLOCKED). Any tool may also return [`INVALID_ARGUMENTS`](errors.md#INVALID_ARGUMENTS) and [`INTERNAL_ERROR`](errors.md#INTERNAL_ERROR).
 
 <a id="scroll"></a>
 ### `scroll`
@@ -693,7 +693,7 @@ Result (JSON text block, mirrored in `structuredContent`):
 | `target` | one of `window`, `element` | no |
 | `element` | `string` | no |
 
-Errors: [`SESSION_NOT_FOUND`](errors.md#SESSION_NOT_FOUND), [`SESSION_DEAD`](errors.md#SESSION_DEAD), [`SESSION_ACCESS_DENIED`](errors.md#SESSION_ACCESS_DENIED), [`TAB_NOT_FOUND`](errors.md#TAB_NOT_FOUND), [`ELEMENT_NOT_ACTIONABLE`](errors.md#ELEMENT_NOT_ACTIONABLE), [`SITE_OPERATOR_PENDING`](errors.md#SITE_OPERATOR_PENDING), [`TEMPLATE_BUSY`](errors.md#TEMPLATE_BUSY), [`TEMPLATE_UNAVAILABLE`](errors.md#TEMPLATE_UNAVAILABLE). Any tool may also return [`INVALID_ARGUMENTS`](errors.md#INVALID_ARGUMENTS) and [`INTERNAL_ERROR`](errors.md#INTERNAL_ERROR).
+Errors: [`SESSION_NOT_FOUND`](errors.md#SESSION_NOT_FOUND), [`SESSION_DEAD`](errors.md#SESSION_DEAD), [`SESSION_ACCESS_DENIED`](errors.md#SESSION_ACCESS_DENIED), [`TAB_NOT_FOUND`](errors.md#TAB_NOT_FOUND), [`ELEMENT_NOT_ACTIONABLE`](errors.md#ELEMENT_NOT_ACTIONABLE), [`SITE_OPERATOR_PENDING`](errors.md#SITE_OPERATOR_PENDING), [`TEMPLATE_BUSY`](errors.md#TEMPLATE_BUSY), [`TEMPLATE_UNAVAILABLE`](errors.md#TEMPLATE_UNAVAILABLE), [`PAGE_CLOSED`](errors.md#PAGE_CLOSED), [`BROWSER_CRASHED`](errors.md#BROWSER_CRASHED). Any tool may also return [`INVALID_ARGUMENTS`](errors.md#INVALID_ARGUMENTS) and [`INTERNAL_ERROR`](errors.md#INTERNAL_ERROR).
 
 <a id="drag_and_drop"></a>
 ### `drag_and_drop`
@@ -721,7 +721,7 @@ Result (JSON text block, mirrored in `structuredContent`):
 | `session_id` | `string` | yes |
 | `ok` | `true` | yes |
 
-Errors: [`SESSION_NOT_FOUND`](errors.md#SESSION_NOT_FOUND), [`SESSION_DEAD`](errors.md#SESSION_DEAD), [`SESSION_ACCESS_DENIED`](errors.md#SESSION_ACCESS_DENIED), [`TAB_NOT_FOUND`](errors.md#TAB_NOT_FOUND), [`ELEMENT_NOT_ACTIONABLE`](errors.md#ELEMENT_NOT_ACTIONABLE), [`SITE_OPERATOR_PENDING`](errors.md#SITE_OPERATOR_PENDING), [`TEMPLATE_BUSY`](errors.md#TEMPLATE_BUSY), [`TEMPLATE_UNAVAILABLE`](errors.md#TEMPLATE_UNAVAILABLE), [`SITE_ACTION_BLOCKED`](errors.md#SITE_ACTION_BLOCKED). Any tool may also return [`INVALID_ARGUMENTS`](errors.md#INVALID_ARGUMENTS) and [`INTERNAL_ERROR`](errors.md#INTERNAL_ERROR).
+Errors: [`SESSION_NOT_FOUND`](errors.md#SESSION_NOT_FOUND), [`SESSION_DEAD`](errors.md#SESSION_DEAD), [`SESSION_ACCESS_DENIED`](errors.md#SESSION_ACCESS_DENIED), [`TAB_NOT_FOUND`](errors.md#TAB_NOT_FOUND), [`ELEMENT_NOT_ACTIONABLE`](errors.md#ELEMENT_NOT_ACTIONABLE), [`SITE_OPERATOR_PENDING`](errors.md#SITE_OPERATOR_PENDING), [`TEMPLATE_BUSY`](errors.md#TEMPLATE_BUSY), [`TEMPLATE_UNAVAILABLE`](errors.md#TEMPLATE_UNAVAILABLE), [`PAGE_CLOSED`](errors.md#PAGE_CLOSED), [`BROWSER_CRASHED`](errors.md#BROWSER_CRASHED), [`SITE_ACTION_BLOCKED`](errors.md#SITE_ACTION_BLOCKED). Any tool may also return [`INVALID_ARGUMENTS`](errors.md#INVALID_ARGUMENTS) and [`INTERNAL_ERROR`](errors.md#INTERNAL_ERROR).
 
 ## Inspection
 
@@ -754,7 +754,7 @@ Result (JSON text block, mirrored in `structuredContent`):
 | `height` | `number` | yes |
 | `bytes` | `number` | yes |
 
-Errors: [`SESSION_NOT_FOUND`](errors.md#SESSION_NOT_FOUND), [`SESSION_DEAD`](errors.md#SESSION_DEAD), [`SESSION_ACCESS_DENIED`](errors.md#SESSION_ACCESS_DENIED), [`TAB_NOT_FOUND`](errors.md#TAB_NOT_FOUND), [`PATH_NOT_ALLOWED`](errors.md#PATH_NOT_ALLOWED). Any tool may also return [`INVALID_ARGUMENTS`](errors.md#INVALID_ARGUMENTS) and [`INTERNAL_ERROR`](errors.md#INTERNAL_ERROR).
+Errors: [`SESSION_NOT_FOUND`](errors.md#SESSION_NOT_FOUND), [`SESSION_DEAD`](errors.md#SESSION_DEAD), [`SESSION_ACCESS_DENIED`](errors.md#SESSION_ACCESS_DENIED), [`TAB_NOT_FOUND`](errors.md#TAB_NOT_FOUND), [`PATH_NOT_ALLOWED`](errors.md#PATH_NOT_ALLOWED), [`PAGE_CLOSED`](errors.md#PAGE_CLOSED), [`BROWSER_CRASHED`](errors.md#BROWSER_CRASHED). Any tool may also return [`INVALID_ARGUMENTS`](errors.md#INVALID_ARGUMENTS) and [`INTERNAL_ERROR`](errors.md#INTERNAL_ERROR).
 
 <a id="snapshot"></a>
 ### `snapshot`
@@ -786,7 +786,7 @@ Result (JSON text block, mirrored in `structuredContent`):
 | `truncated` | `boolean` | yes |
 | `next_offset` | `integer` or `null` | yes |
 
-Errors: [`SESSION_NOT_FOUND`](errors.md#SESSION_NOT_FOUND), [`SESSION_DEAD`](errors.md#SESSION_DEAD), [`SESSION_ACCESS_DENIED`](errors.md#SESSION_ACCESS_DENIED), [`TAB_NOT_FOUND`](errors.md#TAB_NOT_FOUND), [`ELEMENT_NOT_FOUND`](errors.md#ELEMENT_NOT_FOUND), [`INVALID_ARGUMENTS`](errors.md#INVALID_ARGUMENTS), [`WAIT_TIMEOUT`](errors.md#WAIT_TIMEOUT). Any tool may also return [`INVALID_ARGUMENTS`](errors.md#INVALID_ARGUMENTS) and [`INTERNAL_ERROR`](errors.md#INTERNAL_ERROR).
+Errors: [`SESSION_NOT_FOUND`](errors.md#SESSION_NOT_FOUND), [`SESSION_DEAD`](errors.md#SESSION_DEAD), [`SESSION_ACCESS_DENIED`](errors.md#SESSION_ACCESS_DENIED), [`TAB_NOT_FOUND`](errors.md#TAB_NOT_FOUND), [`ELEMENT_NOT_FOUND`](errors.md#ELEMENT_NOT_FOUND), [`INVALID_ARGUMENTS`](errors.md#INVALID_ARGUMENTS), [`WAIT_TIMEOUT`](errors.md#WAIT_TIMEOUT), [`PAGE_CLOSED`](errors.md#PAGE_CLOSED), [`BROWSER_CRASHED`](errors.md#BROWSER_CRASHED). Any tool may also return [`INVALID_ARGUMENTS`](errors.md#INVALID_ARGUMENTS) and [`INTERNAL_ERROR`](errors.md#INTERNAL_ERROR).
 
 <a id="get_content"></a>
 ### `get_content`
@@ -818,7 +818,7 @@ Result (JSON text block, mirrored in `structuredContent`):
 | `truncated` | `boolean` | yes |
 | `next_offset` | `integer` or `null` | yes |
 
-Errors: [`SESSION_NOT_FOUND`](errors.md#SESSION_NOT_FOUND), [`SESSION_DEAD`](errors.md#SESSION_DEAD), [`SESSION_ACCESS_DENIED`](errors.md#SESSION_ACCESS_DENIED), [`TAB_NOT_FOUND`](errors.md#TAB_NOT_FOUND), [`ELEMENT_NOT_FOUND`](errors.md#ELEMENT_NOT_FOUND), [`INVALID_ARGUMENTS`](errors.md#INVALID_ARGUMENTS), [`WAIT_TIMEOUT`](errors.md#WAIT_TIMEOUT). Any tool may also return [`INVALID_ARGUMENTS`](errors.md#INVALID_ARGUMENTS) and [`INTERNAL_ERROR`](errors.md#INTERNAL_ERROR).
+Errors: [`SESSION_NOT_FOUND`](errors.md#SESSION_NOT_FOUND), [`SESSION_DEAD`](errors.md#SESSION_DEAD), [`SESSION_ACCESS_DENIED`](errors.md#SESSION_ACCESS_DENIED), [`TAB_NOT_FOUND`](errors.md#TAB_NOT_FOUND), [`ELEMENT_NOT_FOUND`](errors.md#ELEMENT_NOT_FOUND), [`INVALID_ARGUMENTS`](errors.md#INVALID_ARGUMENTS), [`WAIT_TIMEOUT`](errors.md#WAIT_TIMEOUT), [`PAGE_CLOSED`](errors.md#PAGE_CLOSED), [`BROWSER_CRASHED`](errors.md#BROWSER_CRASHED). Any tool may also return [`INVALID_ARGUMENTS`](errors.md#INVALID_ARGUMENTS) and [`INTERNAL_ERROR`](errors.md#INTERNAL_ERROR).
 
 <a id="get_text"></a>
 ### `get_text`
@@ -850,7 +850,7 @@ Result (JSON text block, mirrored in `structuredContent`):
 | `truncated` | `boolean` | yes |
 | `next_offset` | `integer` or `null` | yes |
 
-Errors: [`SESSION_NOT_FOUND`](errors.md#SESSION_NOT_FOUND), [`SESSION_DEAD`](errors.md#SESSION_DEAD), [`SESSION_ACCESS_DENIED`](errors.md#SESSION_ACCESS_DENIED), [`TAB_NOT_FOUND`](errors.md#TAB_NOT_FOUND), [`ELEMENT_NOT_FOUND`](errors.md#ELEMENT_NOT_FOUND), [`INVALID_ARGUMENTS`](errors.md#INVALID_ARGUMENTS), [`WAIT_TIMEOUT`](errors.md#WAIT_TIMEOUT). Any tool may also return [`INVALID_ARGUMENTS`](errors.md#INVALID_ARGUMENTS) and [`INTERNAL_ERROR`](errors.md#INTERNAL_ERROR).
+Errors: [`SESSION_NOT_FOUND`](errors.md#SESSION_NOT_FOUND), [`SESSION_DEAD`](errors.md#SESSION_DEAD), [`SESSION_ACCESS_DENIED`](errors.md#SESSION_ACCESS_DENIED), [`TAB_NOT_FOUND`](errors.md#TAB_NOT_FOUND), [`ELEMENT_NOT_FOUND`](errors.md#ELEMENT_NOT_FOUND), [`INVALID_ARGUMENTS`](errors.md#INVALID_ARGUMENTS), [`WAIT_TIMEOUT`](errors.md#WAIT_TIMEOUT), [`PAGE_CLOSED`](errors.md#PAGE_CLOSED), [`BROWSER_CRASHED`](errors.md#BROWSER_CRASHED). Any tool may also return [`INVALID_ARGUMENTS`](errors.md#INVALID_ARGUMENTS) and [`INTERNAL_ERROR`](errors.md#INTERNAL_ERROR).
 
 <a id="evaluate"></a>
 ### `evaluate`
@@ -876,7 +876,7 @@ Result (JSON text block, mirrored in `structuredContent`):
 | `session_id` | `string` | yes |
 | `result` | `any` | yes |
 
-Errors: [`EVALUATE_DISABLED`](errors.md#EVALUATE_DISABLED), [`SESSION_NOT_FOUND`](errors.md#SESSION_NOT_FOUND), [`SESSION_DEAD`](errors.md#SESSION_DEAD), [`SESSION_ACCESS_DENIED`](errors.md#SESSION_ACCESS_DENIED), [`TAB_NOT_FOUND`](errors.md#TAB_NOT_FOUND), [`SCRIPT_ERROR`](errors.md#SCRIPT_ERROR). Any tool may also return [`INVALID_ARGUMENTS`](errors.md#INVALID_ARGUMENTS) and [`INTERNAL_ERROR`](errors.md#INTERNAL_ERROR).
+Errors: [`EVALUATE_DISABLED`](errors.md#EVALUATE_DISABLED), [`SESSION_NOT_FOUND`](errors.md#SESSION_NOT_FOUND), [`SESSION_DEAD`](errors.md#SESSION_DEAD), [`SESSION_ACCESS_DENIED`](errors.md#SESSION_ACCESS_DENIED), [`TAB_NOT_FOUND`](errors.md#TAB_NOT_FOUND), [`SCRIPT_ERROR`](errors.md#SCRIPT_ERROR), [`PAGE_CLOSED`](errors.md#PAGE_CLOSED), [`BROWSER_CRASHED`](errors.md#BROWSER_CRASHED). Any tool may also return [`INVALID_ARGUMENTS`](errors.md#INVALID_ARGUMENTS) and [`INTERNAL_ERROR`](errors.md#INTERNAL_ERROR).
 
 ## Waits
 
@@ -907,7 +907,7 @@ Result (JSON text block, mirrored in `structuredContent`):
 | `selector` | `string` | yes |
 | `state` | one of `attached`, `detached`, `visible`, `hidden` | yes |
 
-Errors: [`SESSION_NOT_FOUND`](errors.md#SESSION_NOT_FOUND), [`SESSION_DEAD`](errors.md#SESSION_DEAD), [`SESSION_ACCESS_DENIED`](errors.md#SESSION_ACCESS_DENIED), [`TAB_NOT_FOUND`](errors.md#TAB_NOT_FOUND), [`WAIT_TIMEOUT`](errors.md#WAIT_TIMEOUT). Any tool may also return [`INVALID_ARGUMENTS`](errors.md#INVALID_ARGUMENTS) and [`INTERNAL_ERROR`](errors.md#INTERNAL_ERROR).
+Errors: [`SESSION_NOT_FOUND`](errors.md#SESSION_NOT_FOUND), [`SESSION_DEAD`](errors.md#SESSION_DEAD), [`SESSION_ACCESS_DENIED`](errors.md#SESSION_ACCESS_DENIED), [`TAB_NOT_FOUND`](errors.md#TAB_NOT_FOUND), [`WAIT_TIMEOUT`](errors.md#WAIT_TIMEOUT), [`PAGE_CLOSED`](errors.md#PAGE_CLOSED), [`BROWSER_CRASHED`](errors.md#BROWSER_CRASHED). Any tool may also return [`INVALID_ARGUMENTS`](errors.md#INVALID_ARGUMENTS) and [`INTERNAL_ERROR`](errors.md#INTERNAL_ERROR).
 
 <a id="wait_for_load_state"></a>
 ### `wait_for_load_state`
@@ -934,7 +934,7 @@ Result (JSON text block, mirrored in `structuredContent`):
 | `session_id` | `string` | yes |
 | `state` | one of `load`, `domcontentloaded`, `networkidle` | yes |
 
-Errors: [`SESSION_NOT_FOUND`](errors.md#SESSION_NOT_FOUND), [`SESSION_DEAD`](errors.md#SESSION_DEAD), [`SESSION_ACCESS_DENIED`](errors.md#SESSION_ACCESS_DENIED), [`TAB_NOT_FOUND`](errors.md#TAB_NOT_FOUND), [`WAIT_TIMEOUT`](errors.md#WAIT_TIMEOUT). Any tool may also return [`INVALID_ARGUMENTS`](errors.md#INVALID_ARGUMENTS) and [`INTERNAL_ERROR`](errors.md#INTERNAL_ERROR).
+Errors: [`SESSION_NOT_FOUND`](errors.md#SESSION_NOT_FOUND), [`SESSION_DEAD`](errors.md#SESSION_DEAD), [`SESSION_ACCESS_DENIED`](errors.md#SESSION_ACCESS_DENIED), [`TAB_NOT_FOUND`](errors.md#TAB_NOT_FOUND), [`WAIT_TIMEOUT`](errors.md#WAIT_TIMEOUT), [`PAGE_CLOSED`](errors.md#PAGE_CLOSED), [`BROWSER_CRASHED`](errors.md#BROWSER_CRASHED). Any tool may also return [`INVALID_ARGUMENTS`](errors.md#INVALID_ARGUMENTS) and [`INTERNAL_ERROR`](errors.md#INTERNAL_ERROR).
 
 ## Dialogs
 
@@ -1015,7 +1015,7 @@ Result (JSON text block, mirrored in `structuredContent`):
 | `cookies` | `object[]` | yes |
 | `sealed` | `true` | no |
 
-Errors: [`SESSION_NOT_FOUND`](errors.md#SESSION_NOT_FOUND), [`SESSION_DEAD`](errors.md#SESSION_DEAD), [`SESSION_ACCESS_DENIED`](errors.md#SESSION_ACCESS_DENIED). Any tool may also return [`INVALID_ARGUMENTS`](errors.md#INVALID_ARGUMENTS) and [`INTERNAL_ERROR`](errors.md#INTERNAL_ERROR).
+Errors: [`SESSION_NOT_FOUND`](errors.md#SESSION_NOT_FOUND), [`SESSION_DEAD`](errors.md#SESSION_DEAD), [`SESSION_ACCESS_DENIED`](errors.md#SESSION_ACCESS_DENIED), [`BROWSER_CRASHED`](errors.md#BROWSER_CRASHED). Any tool may also return [`INVALID_ARGUMENTS`](errors.md#INVALID_ARGUMENTS) and [`INTERNAL_ERROR`](errors.md#INTERNAL_ERROR).
 
 <a id="set_cookies"></a>
 ### `set_cookies`
@@ -1039,7 +1039,7 @@ Result (JSON text block, mirrored in `structuredContent`):
 |---|---|---|
 | `added` | `number` | yes |
 
-Errors: [`SESSION_NOT_FOUND`](errors.md#SESSION_NOT_FOUND), [`SESSION_DEAD`](errors.md#SESSION_DEAD), [`SESSION_ACCESS_DENIED`](errors.md#SESSION_ACCESS_DENIED), [`INVALID_ARGUMENTS`](errors.md#INVALID_ARGUMENTS), [`SESSION_SEALED`](errors.md#SESSION_SEALED). Any tool may also return [`INVALID_ARGUMENTS`](errors.md#INVALID_ARGUMENTS) and [`INTERNAL_ERROR`](errors.md#INTERNAL_ERROR).
+Errors: [`SESSION_NOT_FOUND`](errors.md#SESSION_NOT_FOUND), [`SESSION_DEAD`](errors.md#SESSION_DEAD), [`SESSION_ACCESS_DENIED`](errors.md#SESSION_ACCESS_DENIED), [`INVALID_ARGUMENTS`](errors.md#INVALID_ARGUMENTS), [`SESSION_SEALED`](errors.md#SESSION_SEALED), [`BROWSER_CRASHED`](errors.md#BROWSER_CRASHED). Any tool may also return [`INVALID_ARGUMENTS`](errors.md#INVALID_ARGUMENTS) and [`INTERNAL_ERROR`](errors.md#INTERNAL_ERROR).
 
 <a id="set_viewport"></a>
 ### `set_viewport`
@@ -1068,7 +1068,7 @@ Result (JSON text block, mirrored in `structuredContent`):
 | `height` | `number` | yes |
 | `clamped` | `true` | no |
 
-Errors: [`SESSION_NOT_FOUND`](errors.md#SESSION_NOT_FOUND), [`SESSION_DEAD`](errors.md#SESSION_DEAD), [`SESSION_ACCESS_DENIED`](errors.md#SESSION_ACCESS_DENIED), [`TAB_NOT_FOUND`](errors.md#TAB_NOT_FOUND). Any tool may also return [`INVALID_ARGUMENTS`](errors.md#INVALID_ARGUMENTS) and [`INTERNAL_ERROR`](errors.md#INTERNAL_ERROR).
+Errors: [`SESSION_NOT_FOUND`](errors.md#SESSION_NOT_FOUND), [`SESSION_DEAD`](errors.md#SESSION_DEAD), [`SESSION_ACCESS_DENIED`](errors.md#SESSION_ACCESS_DENIED), [`TAB_NOT_FOUND`](errors.md#TAB_NOT_FOUND), [`PAGE_CLOSED`](errors.md#PAGE_CLOSED), [`BROWSER_CRASHED`](errors.md#BROWSER_CRASHED). Any tool may also return [`INVALID_ARGUMENTS`](errors.md#INVALID_ARGUMENTS) and [`INTERNAL_ERROR`](errors.md#INTERNAL_ERROR).
 
 <a id="set_extra_http_headers"></a>
 ### `set_extra_http_headers`
@@ -1094,7 +1094,7 @@ Result (JSON text block, mirrored in `structuredContent`):
 | `applied` | `number` | yes |
 | `rejected` | `string[]` | yes |
 
-Errors: [`SESSION_NOT_FOUND`](errors.md#SESSION_NOT_FOUND), [`SESSION_DEAD`](errors.md#SESSION_DEAD), [`SESSION_ACCESS_DENIED`](errors.md#SESSION_ACCESS_DENIED). Any tool may also return [`INVALID_ARGUMENTS`](errors.md#INVALID_ARGUMENTS) and [`INTERNAL_ERROR`](errors.md#INTERNAL_ERROR).
+Errors: [`SESSION_NOT_FOUND`](errors.md#SESSION_NOT_FOUND), [`SESSION_DEAD`](errors.md#SESSION_DEAD), [`SESSION_ACCESS_DENIED`](errors.md#SESSION_ACCESS_DENIED), [`BROWSER_CRASHED`](errors.md#BROWSER_CRASHED). Any tool may also return [`INVALID_ARGUMENTS`](errors.md#INVALID_ARGUMENTS) and [`INTERNAL_ERROR`](errors.md#INTERNAL_ERROR).
 
 ## Files
 
@@ -1125,7 +1125,7 @@ Result (JSON text block, mirrored in `structuredContent`):
 | `selector` | `string` | yes |
 | `ok` | `true` | yes |
 
-Errors: [`SESSION_NOT_FOUND`](errors.md#SESSION_NOT_FOUND), [`SESSION_DEAD`](errors.md#SESSION_DEAD), [`SESSION_ACCESS_DENIED`](errors.md#SESSION_ACCESS_DENIED), [`TAB_NOT_FOUND`](errors.md#TAB_NOT_FOUND), [`PATH_NOT_ALLOWED`](errors.md#PATH_NOT_ALLOWED), [`UPLOAD_FAILED`](errors.md#UPLOAD_FAILED), [`SITE_OPERATOR_PENDING`](errors.md#SITE_OPERATOR_PENDING), [`TEMPLATE_BUSY`](errors.md#TEMPLATE_BUSY), [`TEMPLATE_UNAVAILABLE`](errors.md#TEMPLATE_UNAVAILABLE). Any tool may also return [`INVALID_ARGUMENTS`](errors.md#INVALID_ARGUMENTS) and [`INTERNAL_ERROR`](errors.md#INTERNAL_ERROR).
+Errors: [`SESSION_NOT_FOUND`](errors.md#SESSION_NOT_FOUND), [`SESSION_DEAD`](errors.md#SESSION_DEAD), [`SESSION_ACCESS_DENIED`](errors.md#SESSION_ACCESS_DENIED), [`TAB_NOT_FOUND`](errors.md#TAB_NOT_FOUND), [`PATH_NOT_ALLOWED`](errors.md#PATH_NOT_ALLOWED), [`UPLOAD_FAILED`](errors.md#UPLOAD_FAILED), [`SITE_OPERATOR_PENDING`](errors.md#SITE_OPERATOR_PENDING), [`TEMPLATE_BUSY`](errors.md#TEMPLATE_BUSY), [`TEMPLATE_UNAVAILABLE`](errors.md#TEMPLATE_UNAVAILABLE), [`PAGE_CLOSED`](errors.md#PAGE_CLOSED), [`BROWSER_CRASHED`](errors.md#BROWSER_CRASHED). Any tool may also return [`INVALID_ARGUMENTS`](errors.md#INVALID_ARGUMENTS) and [`INTERNAL_ERROR`](errors.md#INTERNAL_ERROR).
 
 <a id="download_file"></a>
 ### `download_file`

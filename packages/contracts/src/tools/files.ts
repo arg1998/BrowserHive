@@ -2,6 +2,7 @@
 import { z } from 'zod';
 import {
   annotations,
+  PAGE_ERRORS,
   SavedDownload,
   SESSION_ERRORS,
   SelectorAck,
@@ -36,6 +37,7 @@ export const UPLOAD_FILE = defineTool({
     'PATH_NOT_ALLOWED',
     'UPLOAD_FAILED',
     ...TEMPLATE_SITE_ERRORS,
+    ...PAGE_ERRORS,
   ],
   since: SINCE,
 });

@@ -245,6 +245,23 @@ for (const stealth of STEALTH) {
       expect(errorOf(clicked)).toMatchObject({ code: 'DOWNLOAD_FAILED' });
     });
 
+    it('a download_file trigger that matches nothing reports the click, not the download wait', async () => {
+      const h = state.harness;
+      const id = await launch();
+      await h.callJson('navigate', { session_id: id, url: state.fixture.url('/download-page') });
+      // Both waits share the timeout; the download wait used to win the race and hide the click.
+      const result = await h.call('download_file', {
+        session_id: id,
+        trigger_selector: '#no-such-trigger',
+        timeout: 500,
+      });
+      expect(errorOf(result)).toMatchObject({ code: 'DOWNLOAD_FAILED' });
+      const reason = String(errorOf(result).details?.['reason']);
+      expect(reason).toStartWith('could not click "#no-such-trigger": ');
+      expect(reason).toContain('Timeout 500ms exceeded');
+      expect(reason).not.toContain('waitForEvent');
+    });
+
     it('the real download failure message classifies as DOWNLOAD_FAILED', async () => {
       const h = state.harness;
       const id = await launch();

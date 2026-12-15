@@ -1,7 +1,9 @@
 // @ts-check
 import { readFileSync } from 'node:fs';
+import { satteri } from '@astrojs/markdown-satteri';
 import starlight from '@astrojs/starlight';
 import { defineConfig } from 'astro/config';
+import { docsTables } from './src/lib/docs-tables.ts';
 
 /** Written by scripts/sync-docs.ts before dev and build. */
 const manifest = JSON.parse(
@@ -17,6 +19,7 @@ const sidebar = manifest.versions.flatMap((/** @type {{label: string, base: stri
 export default defineConfig({
   site: 'https://browserhive.ai',
   trailingSlash: 'ignore',
+  markdown: { processor: satteri({ hastPlugins: [docsTables] }) },
   integrations: [
     starlight({
       title: 'BrowserHive',
@@ -60,6 +63,7 @@ export default defineConfig({
       ],
       components: {
         Header: './src/components/DocsHeader.astro',
+        MarkdownContent: './src/components/MarkdownContent.astro',
         PageSidebar: './src/components/PageSidebar.astro',
         PageTitle: './src/components/PageTitle.astro',
         SiteTitle: './src/components/SiteTitle.astro',

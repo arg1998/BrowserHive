@@ -3,6 +3,7 @@
 
 import type { CDPSession, Frame, Page } from 'patchright';
 import type { Session } from '../../src/domain/session/session.ts';
+import { evaluateMainWorld } from '../../src/infra/browsers/evaluate.ts';
 import type { TemplateWorld } from './template-fixture.ts';
 
 /** The site that reads (and seeds) the clipboard: not the page under test. */
@@ -36,7 +37,9 @@ export class ClipboardReader {
   async read(back: Page): Promise<string> {
     await this.#grant('clipboard-read');
     await this.reader.bringToFront();
-    const text = await this.reader.evaluate(() => navigator.clipboard.readText());
+    // In the page's main world, as the site's own script would: on Patchright 1.66 a clipboard call
+    // from the isolated world can be refused although the permission is granted (measured).
+    const text = await evaluateMainWorld(this.reader, true, () => navigator.clipboard.readText());
     await back.bringToFront();
     return text;
   }
@@ -45,7 +48,12 @@ export class ClipboardReader {
   async seed(text: string, back: Page): Promise<void> {
     await this.#grant('clipboard-write');
     await this.reader.bringToFront();
-    await this.reader.evaluate((value) => navigator.clipboard.writeText(value), text);
+    await evaluateMainWorld(
+      this.reader,
+      true,
+      (value) => navigator.clipboard.writeText(value),
+      text,
+    );
     await back.bringToFront();
   }
 }
