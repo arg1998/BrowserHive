@@ -3,6 +3,7 @@
 import type { BrowserContext, Page } from 'patchright';
 import type { Logger } from '../../ports/logger.ts';
 import { serverObjectOf } from './driver-preflights.ts';
+import { driverCoreVersion, isVerifiedDriverVersion } from './preflight-enforcement.ts';
 import { field, isRecord } from './preflight-relay.ts';
 
 /**
@@ -163,13 +164,22 @@ export function registerInitScriptsBeforeResume(page: object): boolean {
 /**
  * {@link registerInitScriptsBeforeResume} for `context`: on its first page now, or on the first page
  * it opens (a template host starts with none). Call it right after the context is created, before
- * anything navigates. A driver of another shape is logged once per context and left as it is.
+ * anything navigates. Logged at error level, with `ref: 'init_script_order'`, when the driver is
+ * not of the verified shape (the hook is not installed) or its `patchright-core` version is not one
+ * it was verified on (`VERIFIED_DRIVER_VERSIONS`, shared with D-66; the hook is installed when the
+ * shape matches): a popup's first document may then miss the init scripts, which the "Deny
+ * clipboard writes" guarantee (review #84) and the stealth identity rely on.
  */
 export function orderInitScripts(context: BrowserContext, log: Logger): void {
   const apply = (page: Page): void => {
-    if (!registerInitScriptsBeforeResume(page)) {
-      // The driver is not the shape D-88 was verified on: a popup's first document may miss them.
-      log.warn('init scripts unordered', { ref: 'init_script_order' });
+    const version = driverCoreVersion();
+    const installed = registerInitScriptsBeforeResume(page);
+    if (!installed || !isVerifiedDriverVersion(version)) {
+      log.error('init order unverified', {
+        ref: 'init_script_order',
+        installed,
+        driverVersion: version,
+      });
     }
   };
   const first = context.pages()[0];

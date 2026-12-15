@@ -1,7 +1,9 @@
 /** @module infra/browsers/driver-init-order.test — the D-88 hook without a browser: a target's init scripts are sent before `Runtime.runIfWaitingForDebugger`, once, and nothing else changes. */
 
 import { describe, expect, it } from 'bun:test';
-import { isHookableFrameSession, wrapFrameSession } from './driver-init-order.ts';
+import type { BrowserContext, Page } from 'patchright';
+import type { Logger } from '../../ports/logger.ts';
+import { isHookableFrameSession, orderInitScripts, wrapFrameSession } from './driver-init-order.ts';
 
 /** A stand-in for Patchright 1.66's `FrameSession`: it resumes the target before registering init scripts. */
 function fakeDriver() {
@@ -97,5 +99,19 @@ describe('init scripts before resume (D-88)', () => {
     expect(isHookableFrameSession({})).toBe(false);
     expect(wrapFrameSession({ _initialize: () => undefined })).toBe(false);
     expect(wrapFrameSession(null)).toBe(false);
+  });
+});
+
+describe('orderInitScripts (D-88)', () => {
+  it('logs init_script_order at error level when the hook cannot be installed', () => {
+    const errors: { msg: string; fields: Record<string, unknown> | undefined }[] = [];
+    const log = {
+      error: (msg: string, fields?: Record<string, unknown>) => errors.push({ msg, fields }),
+    } as unknown as Logger;
+    const page = {} as unknown as Page;
+    const context = { pages: () => [page] } as unknown as BrowserContext;
+    orderInitScripts(context, log);
+    expect(errors).toHaveLength(1);
+    expect(errors[0]?.fields).toMatchObject({ ref: 'init_script_order', installed: false });
   });
 });
