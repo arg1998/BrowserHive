@@ -9,7 +9,7 @@ import { AppError } from '../../../../kernel/errors/app-error.ts';
 import { requireSession } from '../../context.ts';
 import { defineTool, json } from '../../definition.ts';
 import { sessionOwnership } from '../../policies.ts';
-import { pageOf } from '../shared.ts';
+import { drive, pageOf } from '../shared.ts';
 import { act, humanized } from './act.ts';
 
 /** Headroom added to the typing estimate when a humanized type raises the timeout. */
@@ -129,7 +129,8 @@ export const pressKey = defineTool('press_key', {
         page.press(selector, args.key, { timeout: args.timeout }),
       );
     } else {
-      await page.keyboard.press(args.key);
+      // No timeout to give (spec 02 §3.5); the classifier still maps an unknown key name.
+      await drive(ctx, { sessionId: session.id }, () => page.keyboard.press(args.key));
     }
     return json({ session_id: session.id, key: args.key, ok: true as const });
   },

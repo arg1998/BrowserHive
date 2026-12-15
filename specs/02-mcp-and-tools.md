@@ -226,7 +226,7 @@ Tab ids `t-<nanoid6 [0-9a-z]>`, stable, never reused; site-opened pages auto-reg
 
 ### 3.5 Interaction
 
-Playwright actionability/timeout failures (`TimeoutError` or messages matching `element is (not visible|not stable|not enabled|not attached|outside of the viewport)|intercepts pointer events`) map to `ELEMENT_NOT_ACTIONABLE` (message: selector + first line of detail ≤160 chars) **in these tools only**. With `session.humanize`, `click`, `type_text`, `hover`, `scroll(mode='by')` take the humanized path (§7); `fill`, `drag_and_drop`, `select_option`, `press_key`, `scroll(to|selector)` are always native.
+A `selector` Playwright cannot parse, an unknown `press_key` key name and a `screenshot` `clip` the driver refuses answer `INVALID_ARGUMENTS` on that argument (spec 10 §1.5), never `INTERNAL_ERROR`. Playwright actionability/timeout failures (`TimeoutError` or messages matching `element is (not visible|not stable|not enabled|not attached|outside of the viewport)|intercepts pointer events`) map to `ELEMENT_NOT_ACTIONABLE` (message: selector + first line of detail ≤160 chars) **in these tools only**. With `session.humanize`, `click`, `type_text`, `hover`, `scroll(mode='by')` take the humanized path (§7); `fill`, `drag_and_drop`, `select_option`, `press_key`, `scroll(to|selector)` are always native.
 
 | Tool | Input | Output | Errors | RO/D/I/OW |
 |---|---|---|---|---|
