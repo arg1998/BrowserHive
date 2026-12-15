@@ -49,14 +49,21 @@ export async function historyStep(
   const started = now();
   const response = await go({ waitUntil: 'commit', timeout: timeoutMs });
   if (waitUntil === 'commit') return response;
-  const left = (): number => Math.max(0, timeoutMs - (now() - started));
+  // `0` is the tool convention for "no limit" (Playwright's too): every wait below is unbounded.
+  const left = (): number =>
+    timeoutMs === 0 ? Number.POSITIVE_INFINITY : Math.max(0, timeoutMs - (now() - started));
   const ready = waitUntil === 'networkidle' ? 'load' : waitUntil;
   await settled(page, ready, left, timeoutMs, what);
   if (waitUntil === 'networkidle') {
     // A restored page makes no request, so the quiet period comes; a timeout is the driver's.
-    await page.waitForLoadState('networkidle', { timeout: Math.max(1, left()) });
+    await page.waitForLoadState('networkidle', { timeout: driverTimeout(left()) });
   }
   return response;
+}
+
+/** What is left of the budget as a driver `timeout`: `0` (no limit) when unbounded, else at least 1 ms. */
+function driverTimeout(left: number): number {
+  return Number.isFinite(left) ? Math.max(1, left) : 0;
 }
 
 /** The driver's `ready` event or the document's state, whichever comes first, within `left()`. */
@@ -68,10 +75,17 @@ async function settled(
   what: string,
 ): Promise<void> {
   let done = false;
-  const event = page
-    .waitForLoadState(ready, { timeout: Math.max(1, left()) })
-    .then(() => true)
-    .catch(() => false);
+  const budget = left();
+  // A bounded wait gives up at its deadline; an unbounded one (`timeout: 0`) has none, so a failing
+  // driver wait (the tab closed) ends it with the driver's error instead of polling forever.
+  const event = page.waitForLoadState(ready, { timeout: driverTimeout(budget) }).then(
+    () => true,
+    (err: unknown) => {
+      if (Number.isFinite(budget)) return false;
+      done = true;
+      throw err;
+    },
+  );
   const states = readyStatesOf(ready);
   const polled = (async () => {
     while (!done) {
@@ -88,7 +102,8 @@ async function settled(
   // Whichever says "reached" first wins; a timeout when neither did within the budget.
   let timer: ReturnType<typeof setTimeout> | undefined;
   const deadline = new Promise<boolean>((resolve) => {
-    timer = setTimeout(() => resolve(false), Math.max(1, left()));
+    // Unbounded (`timeout: 0`): no deadline, the driver's event or the document decides.
+    if (Number.isFinite(budget)) timer = setTimeout(() => resolve(false), Math.max(1, budget));
   });
   const onlyReached = (p: Promise<boolean>): Promise<boolean> =>
     p.then((ok) => (ok ? true : new Promise<boolean>(() => undefined)));

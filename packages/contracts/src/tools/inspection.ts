@@ -1,6 +1,14 @@
 /** @module contracts/tools/inspection — screenshot, snapshot, get_content, get_text, evaluate contracts */
 import { z } from 'zod';
-import { annotations, SEALED_TEXT_NOTE, SESSION_ERRORS, Selector, SINCE, TabId } from './shared.ts';
+import {
+  annotations,
+  PAGE_ERRORS,
+  SEALED_TEXT_NOTE,
+  SESSION_ERRORS,
+  Selector,
+  SINCE,
+  TabId,
+} from './shared.ts';
 import { defineTool } from './types.ts';
 
 /**
@@ -36,7 +44,7 @@ export const SCREENSHOT = defineTool({
   annotations: annotations(true, false, true, false),
   pack: 'inspection',
   capability: 'read',
-  errors: [...SESSION_ERRORS, 'TAB_NOT_FOUND', 'PATH_NOT_ALLOWED'],
+  errors: [...SESSION_ERRORS, 'TAB_NOT_FOUND', 'PATH_NOT_ALLOWED', ...PAGE_ERRORS],
   since: SINCE,
 });
 
@@ -124,6 +132,7 @@ export const SNAPSHOT = defineTool({
     'ELEMENT_NOT_FOUND',
     'INVALID_ARGUMENTS',
     'WAIT_TIMEOUT',
+    ...PAGE_ERRORS,
   ],
   since: SINCE,
 });
@@ -157,6 +166,7 @@ export const GET_CONTENT = defineTool({
     'ELEMENT_NOT_FOUND',
     'INVALID_ARGUMENTS',
     'WAIT_TIMEOUT',
+    ...PAGE_ERRORS,
   ],
   since: SINCE,
 });
@@ -194,6 +204,7 @@ export const GET_TEXT = defineTool({
     'ELEMENT_NOT_FOUND',
     'INVALID_ARGUMENTS',
     'WAIT_TIMEOUT',
+    ...PAGE_ERRORS,
   ],
   since: PAGE_READING_SINCE,
 });
@@ -219,6 +230,6 @@ export const EVALUATE = defineTool({
   annotations: annotations(false, false, false, true),
   pack: 'inspection',
   capability: 'mutate',
-  errors: ['EVALUATE_DISABLED', ...SESSION_ERRORS, 'TAB_NOT_FOUND', 'SCRIPT_ERROR'],
+  errors: ['EVALUATE_DISABLED', ...SESSION_ERRORS, 'TAB_NOT_FOUND', 'SCRIPT_ERROR', ...PAGE_ERRORS],
   since: SINCE,
 });

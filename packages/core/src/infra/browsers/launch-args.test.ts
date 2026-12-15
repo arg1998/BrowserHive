@@ -6,6 +6,7 @@ import { isAppError } from '../../kernel/errors/app-error.ts';
 import { launchKwargsForChannel } from './channel.ts';
 import {
   AUTOMATION_ARG,
+  BACKGROUND_ARGS,
   buildLaunchOptions,
   executablePathWarning,
   mergeIgnoreDefaultArgs,
@@ -33,7 +34,7 @@ describe('mergeIgnoreDefaultArgs', () => {
 });
 
 describe('buildLaunchOptions', () => {
-  it('merges args in the order channel → stealth → user and strips the controlled fields', () => {
+  it('merges args in the order background → channel → stealth → user and strips the controlled fields', () => {
     const { options, hasExecutablePath } = buildLaunchOptions({
       kwargs: chrome,
       stealth: true,
@@ -42,6 +43,7 @@ describe('buildLaunchOptions', () => {
       downloadsDir: '/tmp/dl',
     });
     expect(options.args).toEqual([
+      ...BACKGROUND_ARGS,
       '--incognito',
       ...STEALTH_ARGS,
       '--mute-audio',
@@ -64,7 +66,7 @@ describe('buildLaunchOptions', () => {
       proxy: null,
       downloadsDir: '/tmp/dl',
     });
-    expect(options.args).toBeUndefined();
+    expect(options.args).toEqual([...BACKGROUND_ARGS]);
     expect(options.ignoreDefaultArgs).toBeUndefined();
     expect(options.headless).toBe(false);
     expect(options.channel).toBe('chromium');
@@ -125,9 +127,13 @@ describe('buildLaunchOptions: one --disable-features switch (D-79)', () => {
     args.filter((arg) => /^--?disable-features(=|$)/.test(arg));
 
   it('a stealth launch keeps sandboxed frames in process; a plain one keeps the defaults', () => {
-    expect(build(true)).toEqual([...STEALTH_ARGS, SANDBOXED_FRAMES_IN_PROCESS_ARG]);
-    expect(build(false)).toEqual([]);
-    expect(build(false, ['--mute-audio'])).toEqual(['--mute-audio']);
+    expect(build(true)).toEqual([
+      ...BACKGROUND_ARGS,
+      ...STEALTH_ARGS,
+      SANDBOXED_FRAMES_IN_PROCESS_ARG,
+    ]);
+    expect(build(false)).toEqual([...BACKGROUND_ARGS]);
+    expect(build(false, ['--mute-audio'])).toEqual([...BACKGROUND_ARGS, '--mute-audio']);
   });
 
   it("merges a user's own --disable-features with the stealth switch, last on the line", () => {
@@ -143,10 +149,14 @@ describe('buildLaunchOptions: one --disable-features switch (D-79)', () => {
 
   it("keeps Patchright's list under a user's own switch on a plain launch too", () => {
     expect(build(false, ['-disable-features=Foo'])).toEqual([
+      ...BACKGROUND_ARGS,
       `--disable-features=${[...PATCHRIGHT_DISABLED_FEATURES, 'Foo'].join(',')}`,
     ]);
     // A bare switch is an empty list: it would turn Patchright's off; folded, it changes nothing.
-    expect(build(false, ['--disable-features'])).toEqual([PATCHRIGHT_DISABLE_FEATURES_ARG]);
+    expect(build(false, ['--disable-features'])).toEqual([
+      ...BACKGROUND_ARGS,
+      PATCHRIGHT_DISABLE_FEATURES_ARG,
+    ]);
   });
 
   it("leaves Patchright's list out when ignoreDefaultArgs drops Patchright's switch", () => {

@@ -1,7 +1,12 @@
 /** @module infra/browsers/driver-preflights.test — the driver hook's checks without a browser (D-66, review F1): the verified `_onRequest` source, and a preflight of a hooked context never handed back to the driver. */
 
 import { afterEach, describe, expect, it } from 'bun:test';
-import { isVerifiedOnRequest, PREFLIGHT_BRANCH_MARKERS, takeOver } from './driver-preflights.ts';
+import {
+  hasTrackedIdsShape,
+  isVerifiedOnRequest,
+  PREFLIGHT_BRANCH_MARKERS,
+  takeOver,
+} from './driver-preflights.ts';
 import { PreflightCache } from './preflight-cache.ts';
 import {
   preflightEnforcement,
@@ -38,6 +43,29 @@ describe('isVerifiedOnRequest', () => {
     }
     expect(isVerifiedOnRequest(new Function('a', PREFLIGHT_BRANCH_MARKERS.join(';')))).toBe(false);
     expect(isVerifiedOnRequest('not a function')).toBe(false);
+  });
+});
+
+describe('hasTrackedIdsShape', () => {
+  it('needs the tracked-ids set only when _onRequest reads it (Patchright up to 1.65, not 1.66)', () => {
+    const upTo165 = new Function(
+      'a',
+      'b',
+      'c',
+      'd',
+      'if (this._alreadyTrackedNetworkIds.has(b.requestId)) return;',
+    );
+    const from166 = new Function(
+      'a',
+      'b',
+      'c',
+      'd',
+      'if (b.request.url.startsWith("data:")) return;',
+    );
+    expect(hasTrackedIdsShape(upTo165, { _alreadyTrackedNetworkIds: new Set() })).toBe(true);
+    expect(hasTrackedIdsShape(upTo165, {})).toBe(false);
+    expect(hasTrackedIdsShape(from166, {})).toBe(true);
+    expect(hasTrackedIdsShape('not a function', {})).toBe(false);
   });
 });
 

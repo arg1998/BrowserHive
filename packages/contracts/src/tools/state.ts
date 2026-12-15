@@ -1,6 +1,13 @@
 /** @module contracts/tools/state — get_cookies, set_cookies, set_viewport, set_extra_http_headers contracts */
 import { z } from 'zod';
-import { annotations, SEALED_COOKIES_NOTE, SESSION_ERRORS, SINCE, TabId } from './shared.ts';
+import {
+  annotations,
+  PAGE_ERRORS,
+  SEALED_COOKIES_NOTE,
+  SESSION_ERRORS,
+  SINCE,
+  TabId,
+} from './shared.ts';
 import { defineTool } from './types.ts';
 
 /**
@@ -49,7 +56,7 @@ export const GET_COOKIES = defineTool({
   annotations: annotations(true, false, true, false),
   pack: 'state',
   capability: 'read',
-  errors: [...SESSION_ERRORS],
+  errors: [...SESSION_ERRORS, 'BROWSER_CRASHED'],
   since: SINCE,
 });
 
@@ -68,7 +75,7 @@ export const SET_COOKIES = defineTool({
   annotations: annotations(false, false, true, false),
   pack: 'state',
   capability: 'mutate',
-  errors: [...SESSION_ERRORS, 'INVALID_ARGUMENTS', 'SESSION_SEALED'],
+  errors: [...SESSION_ERRORS, 'INVALID_ARGUMENTS', 'SESSION_SEALED', 'BROWSER_CRASHED'],
   since: SINCE,
 });
 
@@ -92,7 +99,7 @@ export const SET_VIEWPORT = defineTool({
   annotations: annotations(false, false, true, false),
   pack: 'state',
   capability: 'mutate',
-  errors: [...SESSION_ERRORS, 'TAB_NOT_FOUND'],
+  errors: [...SESSION_ERRORS, 'TAB_NOT_FOUND', ...PAGE_ERRORS],
   since: SINCE,
 });
 
@@ -115,6 +122,6 @@ export const SET_EXTRA_HTTP_HEADERS = defineTool({
   annotations: annotations(false, false, true, false),
   pack: 'state',
   capability: 'mutate',
-  errors: [...SESSION_ERRORS],
+  errors: [...SESSION_ERRORS, 'BROWSER_CRASHED'],
   since: SINCE,
 });

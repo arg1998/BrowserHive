@@ -34,6 +34,13 @@ export const TEMPLATE_SITE_ERRORS = [
   'TEMPLATE_UNAVAILABLE',
 ] as const;
 
+/**
+ * Codes of a tool whose driver calls on a tab go through the driver-error classifier (spec 10
+ * §1.5): the tab closed under the call (`PAGE_CLOSED`), or the browser is gone or a target closed
+ * with no tab resolved (`BROWSER_CRASHED`).
+ */
+export const PAGE_ERRORS = ['PAGE_CLOSED', 'BROWSER_CRASHED'] as const;
+
 /** Semver of first appearance for the 43 tools of the first release. */
 export const SINCE = '0.1.0';
 

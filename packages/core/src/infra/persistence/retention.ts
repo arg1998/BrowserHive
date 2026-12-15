@@ -17,6 +17,13 @@ const DAY_MS = 24 * 60 * 60 * 1000;
 const MAX_BYTE_CAP_ROUNDS = 64;
 /** `incremental_vacuum` chunks issued per sweep at most. */
 const MAX_VACUUM_CHUNKS = 16;
+/**
+ * Rows moved to the artifact outbox per statement. bun:sqlite cannot bind 65 536 parameters or more
+ * in one statement (the count wraps), so an unbounded batch (a first pass after a long outage, or a
+ * lowered `retentionDays`) failed the step every pass while the cascade from `tool_calls` dropped
+ * the screenshot rows and orphaned their files (measured: 20 000 screenshots).
+ */
+export const RETENTION_BATCH_ROWS = 1000;
 
 /** Collaborators of {@link sweepRetention}. */
 export interface RetentionContext {
@@ -75,38 +82,44 @@ class Sweep {
 
   /** Telemetry rows older than `cutoff`; screenshots go through the outbox in the same transaction. */
   async pruneTelemetry(cutoff: number): Promise<void> {
-    await this.step('screenshots', () =>
-      this.ctx.db.transaction().execute(async (trx) => {
-        const shots = await trx
-          .selectFrom('screenshots')
-          .select(['event_id', 'path', 'session_id'])
-          .where('ts', '<', cutoff)
-          .execute();
-        if (shots.length === 0) return 0;
-        const now = this.ctx.clock.now();
-        await trx
-          .insertInto('artifact_outbox')
-          .values(
-            shots.map((s) => ({
-              kind: 'screenshot',
-              path: s.path,
-              session_id: s.session_id,
-              enqueued_at: now,
-            })),
-          )
-          .execute();
-        await trx
-          .deleteFrom('screenshots')
-          .where(
-            'event_id',
-            'in',
-            shots.map((s) => s.event_id),
-          )
-          .execute();
-        this.artifacts += shots.length;
-        return shots.length;
-      }),
-    );
+    await this.step('screenshots', async () => {
+      let total = 0;
+      for (;;) {
+        const moved = await this.ctx.db.transaction().execute(async (trx) => {
+          const shots = await trx
+            .selectFrom('screenshots')
+            .select(['event_id', 'path', 'session_id'])
+            .where('ts', '<', cutoff)
+            .limit(RETENTION_BATCH_ROWS)
+            .execute();
+          if (shots.length === 0) return 0;
+          const now = this.ctx.clock.now();
+          await trx
+            .insertInto('artifact_outbox')
+            .values(
+              shots.map((s) => ({
+                kind: 'screenshot',
+                path: s.path,
+                session_id: s.session_id,
+                enqueued_at: now,
+              })),
+            )
+            .execute();
+          await trx
+            .deleteFrom('screenshots')
+            .where(
+              'event_id',
+              'in',
+              shots.map((s) => s.event_id),
+            )
+            .execute();
+          return shots.length;
+        });
+        total += moved;
+        this.artifacts += moved;
+        if (moved < RETENTION_BATCH_ROWS) return total;
+      }
+    });
     await this.step('tool_calls', () => this.deleteWhere('tool_calls', 'ts', cutoff));
     await this.step('pages', () => this.deleteWhere('pages', 'ts', cutoff));
     await this.step('events', () => this.deleteWhere('events', 'occurred_at', cutoff));
@@ -153,57 +166,65 @@ class Sweep {
 
   /** Closed, non-archived sessions past the cutoff whose children are all gone. */
   async pruneSessions(cutoff: number): Promise<void> {
-    await this.step('sessions', () =>
-      this.ctx.db.transaction().execute(async (trx) => {
-        const rows = await trx
-          .selectFrom('sessions as s')
-          .select('s.session_id')
-          .where('s.closed_at', 'is not', null)
-          .where('s.closed_at', '<', cutoff)
-          .where('s.archived_at', 'is', null)
-          .where(
-            sql<boolean>`NOT EXISTS (SELECT 1 FROM tool_calls c WHERE c.session_id = s.session_id)`,
-          )
-          .where(sql<boolean>`NOT EXISTS (SELECT 1 FROM pages c WHERE c.session_id = s.session_id)`)
-          .where(
-            sql<boolean>`NOT EXISTS (SELECT 1 FROM vault_access c WHERE c.session_id = s.session_id)`,
-          )
-          .where(
-            sql<boolean>`NOT EXISTS (SELECT 1 FROM blocked_requests c WHERE c.session_id = s.session_id)`,
-          )
-          .where(
-            sql<boolean>`NOT EXISTS (SELECT 1 FROM operator_requests c WHERE c.session_id = s.session_id)`,
-          )
-          .where(
-            sql<boolean>`NOT EXISTS (SELECT 1 FROM events c WHERE c.session_id = s.session_id)`,
-          )
-          .execute();
-        if (rows.length === 0) return 0;
-        const ids = rows.map((r) => r.session_id);
-        const now = this.ctx.clock.now();
-        await trx
-          .insertInto('artifact_outbox')
-          .values(
-            ids.map((id) => ({
-              kind: 'session_dir',
-              path: `sessions/${id}`,
-              session_id: id,
-              enqueued_at: now,
-            })),
-          )
-          .execute();
-        // Guard hits are audit and outlive their session (spec 13 §11.10); explicit so it does not
-        // depend on `foreign_keys` being on (the FK says `ON DELETE SET NULL` too).
-        await trx
-          .updateTable('site_guard_hits')
-          .set({ session_id: null })
-          .where('session_id', 'in', ids)
-          .execute();
-        await trx.deleteFrom('sessions').where('session_id', 'in', ids).execute();
-        this.artifacts += ids.length;
-        return ids.length;
-      }),
-    );
+    await this.step('sessions', async () => {
+      let total = 0;
+      for (;;) {
+        const moved = await this.ctx.db.transaction().execute(async (trx) => {
+          const rows = await trx
+            .selectFrom('sessions as s')
+            .select('s.session_id')
+            .where('s.closed_at', 'is not', null)
+            .where('s.closed_at', '<', cutoff)
+            .where('s.archived_at', 'is', null)
+            .where(
+              sql<boolean>`NOT EXISTS (SELECT 1 FROM tool_calls c WHERE c.session_id = s.session_id)`,
+            )
+            .where(
+              sql<boolean>`NOT EXISTS (SELECT 1 FROM pages c WHERE c.session_id = s.session_id)`,
+            )
+            .where(
+              sql<boolean>`NOT EXISTS (SELECT 1 FROM vault_access c WHERE c.session_id = s.session_id)`,
+            )
+            .where(
+              sql<boolean>`NOT EXISTS (SELECT 1 FROM blocked_requests c WHERE c.session_id = s.session_id)`,
+            )
+            .where(
+              sql<boolean>`NOT EXISTS (SELECT 1 FROM operator_requests c WHERE c.session_id = s.session_id)`,
+            )
+            .where(
+              sql<boolean>`NOT EXISTS (SELECT 1 FROM events c WHERE c.session_id = s.session_id)`,
+            )
+            .limit(RETENTION_BATCH_ROWS)
+            .execute();
+          if (rows.length === 0) return 0;
+          const ids = rows.map((r) => r.session_id);
+          const now = this.ctx.clock.now();
+          await trx
+            .insertInto('artifact_outbox')
+            .values(
+              ids.map((id) => ({
+                kind: 'session_dir',
+                path: `sessions/${id}`,
+                session_id: id,
+                enqueued_at: now,
+              })),
+            )
+            .execute();
+          // Guard hits are audit and outlive their session (spec 13 §11.10); explicit so it does not
+          // depend on `foreign_keys` being on (the FK says `ON DELETE SET NULL` too).
+          await trx
+            .updateTable('site_guard_hits')
+            .set({ session_id: null })
+            .where('session_id', 'in', ids)
+            .execute();
+          await trx.deleteFrom('sessions').where('session_id', 'in', ids).execute();
+          return ids.length;
+        });
+        total += moved;
+        this.artifacts += moved;
+        if (moved < RETENTION_BATCH_ROWS) return total;
+      }
+    });
   }
 
   /**
