@@ -2,7 +2,14 @@
 
 import { describe, expect, it } from 'bun:test';
 import type { Vector } from './bezier.ts';
-import { type CursorPage, CursorTracker, clickBox, moveTo, scrollBy } from './cursor.ts';
+import {
+  type CursorPage,
+  CursorTracker,
+  clickBox,
+  moveTo,
+  PRE_PRESS_SETTLE,
+  scrollBy,
+} from './cursor.ts';
 import { seededRng } from './rng.ts';
 
 /** Records every mouse call so the tests can assert on the emitted event stream. */
@@ -249,35 +256,72 @@ describe('clickBox', () => {
 });
 
 describe('scrollBy', () => {
-  it('splits the delta into 3–7 wheel notches that sum exactly, pausing 40–90 ms between', async () => {
-    // Splitting matches how a wheel or trackpad actually delivers scroll; the exact sum matters
-    // because callers read back the resulting offset.
+  it('wheels in fixed notches with the exact remainder last, the sum exact (D-89)', async () => {
+    // A physical wheel sends one fixed delta per notch; callers read back the resulting offset, so
+    // the sum must be exact.
     for (let i = 0; i < 20; i++) {
       const { page, wheels } = fakePage();
       const slept: number[] = [];
-      await scrollBy(page, 0, 900, {
+      const left = await scrollBy(page, 0, 900, {
         rng: seededRng(`s${i}`),
+        notch: 120,
         sleep: async (ms) => {
           slept.push(ms);
         },
       });
-      expect(wheels.length).toBeGreaterThanOrEqual(3);
-      expect(wheels.length).toBeLessThanOrEqual(7);
-      expect(wheels.reduce((sum, [, dy]) => sum + dy, 0)).toBe(900);
+      expect(left).toEqual({ x: 0, y: 0 });
+      expect(wheels.map(([, dy]) => dy)).toEqual([120, 120, 120, 120, 120, 120, 120, 60]);
       for (const ms of slept) {
-        expect(ms).toBeGreaterThanOrEqual(40);
-        expect(ms).toBeLessThanOrEqual(90);
+        expect(ms).toBeGreaterThanOrEqual(20);
+        expect(ms).toBeLessThanOrEqual(450);
       }
     }
   });
 
   it('handles a negative delta and a zero delta', async () => {
     const up = fakePage();
-    await scrollBy(up.page, 0, -300, { rng: seededRng('up'), sleep: noSleep });
-    expect(up.wheels.reduce((sum, [, dy]) => sum + dy, 0)).toBe(-300);
+    await scrollBy(up.page, 0, -300, { rng: seededRng('up'), sleep: noSleep, notch: 100 });
+    expect(up.wheels.map(([, dy]) => dy)).toEqual([-100, -100, -100]);
 
     const none = fakePage();
     await scrollBy(none.page, 0, 0, { rng: seededRng('zero'), sleep: noSleep });
     expect(none.wheels).toEqual([]);
+  });
+
+  it('returns what the budget left for a native scroll', async () => {
+    const { page, wheels } = fakePage();
+    const left = await scrollBy(page, 0, 2_000, {
+      rng: seededRng('budget'),
+      notch: 100,
+      budgetMs: 0,
+      sleep: noSleep,
+    });
+    expect(wheels).toEqual([[0, 100]]);
+    expect(left).toEqual({ x: 0, y: 1_900 });
+  });
+});
+
+describe('clickBox settle', () => {
+  it('waits 40–350 ms on the target before pressing (PRE_PRESS_SETTLE)', async () => {
+    expect(PRE_PRESS_SETTLE).toEqual({ median: 110, sigma: 0.5, min: 40, max: 350 });
+    for (let i = 0; i < 30; i++) {
+      const { page, events } = fakePage();
+      await clickBox(
+        page,
+        new CursorTracker(),
+        { x: 100, y: 100, width: 50, height: 20 },
+        {
+          rng: seededRng(`settle${i}`),
+          sleep: async (ms) => {
+            events.push(`sleep:${ms}`);
+          },
+        },
+      );
+      const down = events.findIndex((e) => e.startsWith('down'));
+      expect(events[down - 2]).toBe('move');
+      const settle = Number(events[down - 1]?.slice('sleep:'.length));
+      expect(settle).toBeGreaterThanOrEqual(40);
+      expect(settle).toBeLessThanOrEqual(350);
+    }
   });
 });

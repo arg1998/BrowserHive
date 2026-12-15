@@ -60,6 +60,8 @@ export interface ToolHarnessOptions {
   readonly maxSessions?: number;
   /** Server `stealth` level (default `off`). */
   readonly stealth?: StealthLevel;
+  /** Server `humanize` default (default `false`; needs `stealth`). */
+  readonly humanize?: boolean;
   /** Real driver for integration suites (default: `FakeBrowserDriver`). */
   readonly driver?: BrowserDriver;
   readonly pageActions?: PageActions;
@@ -169,7 +171,7 @@ export async function createToolHarness(options: ToolHarnessOptions = {}): Promi
       maxSessions: options.maxSessions ?? 8,
       stealth: options.stealth ?? 'off',
       fingerprint: false,
-      humanize: false,
+      humanize: options.humanize ?? false,
       trace: options.trace ?? false,
       screenshotTrace: false,
     },

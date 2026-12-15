@@ -299,7 +299,9 @@ export function DataTable<Row extends Record<string, unknown>>(props: DataTableP
               if (!event.currentTarget.contains(event.relatedTarget)) setRegionFocused(false);
             }}
             className={cn(
-              'min-w-0 rounded-xl border bg-card shadow-xs dark:shadow-none',
+              // `relative`: the surface is the containing block of absolutely positioned cells
+              // (a hidden header's `sr-only` label), so a scrolled-off column never widens the page.
+              'relative min-w-0 rounded-xl border bg-card shadow-xs dark:shadow-none',
               overflow ? 'overflow-x-auto' : 'overflow-clip',
               renderCard !== undefined && 'hidden md:block',
             )}

@@ -290,6 +290,12 @@ export interface SessionView {
    */
   aroundAction?<T>(run: () => Promise<T>): Promise<T>;
   /**
+   * True when the window holding `page` is the operator's: they restored it by hand where windows
+   * are kept minimized (D-77), or a sign-in recording is open on the template's browser. Idle
+   * reading leaves such a page alone (D-89). Absent where nothing is kept. Never rejects.
+   */
+  operatorWindow?(page: Page): Promise<boolean>;
+  /**
    * Closes one of the session's pages (`close_tab`). A virtual session whose page is its template
    * browser's last window keeps the session-only cookies Chrome drops with that window (D-78).
    * Absent for exclusive sessions (`page.close()`).

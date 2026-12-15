@@ -26,8 +26,21 @@ export const RegistryKeyId = z.string().regex(/^[0-9a-f]{16}$/);
 export const RegistryPublicKey = z.string().regex(/^[A-Za-z0-9+/]{42}[AEIMQUYcgkosw048]=$/);
 /** A 64-byte Ed25519 signature, base64 with padding. */
 export const RegistrySignature = z.string().regex(/^[A-Za-z0-9+/]{85}[AQgw]==$/);
-/** A UTC instant to the second: `2026-11-22T10:00:00Z`. */
-export const RegistryInstant = z.string().regex(/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}Z$/);
+/**
+ * A UTC instant to the second: `2026-11-22T10:00:00Z`, and a real one: `2026-13-01T00:00:00Z` or
+ * `2026-02-30T00:00:00Z` is refused (`Date.parse` gives `NaN` or another day for them, and a `NaN`
+ * expiry would never pass, so a signed file would never expire).
+ */
+export const RegistryInstant = z
+  .string()
+  .regex(/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}Z$/)
+  .refine((value) => isCalendarInstant(value), { message: 'not a calendar instant' });
+
+/** True when `value` (already in the instant's shape) names that exact UTC second. */
+function isCalendarInstant(value: string): boolean {
+  const ms = Date.parse(value);
+  return Number.isFinite(ms) && new Date(ms).toISOString() === `${value.slice(0, -1)}.000Z`;
+}
 
 /** One online key named by `keys.json`. */
 export const RegistryOnlineKey = z.strictObject({

@@ -1,4 +1,4 @@
-/** @module dashboard/test/e2e/smoke.e2e — operator journey against a running daemon (`BROWSERHIVE_E2E_URL`) seeded with `bun scripts/e2e-seed.ts`; skips cleanly when unset */
+/** @module dashboard/test/e2e/smoke.e2e — operator journey against a running daemon (`BROWSERHIVE_E2E_URL`) seeded with `bun scripts/e2e-seed.ts`; a nested page lights one sidebar item; skips cleanly when unset */
 import { expect, type Page, test } from '@playwright/test';
 
 const baseUrl = process.env['BROWSERHIVE_E2E_URL'];
@@ -86,5 +86,21 @@ test.describe('smoke', () => {
     await expect(page.getByRole('heading', { level: 1, name: 'Logs' })).toBeVisible();
     await page.goto('/system');
     await expect(page.getByText('1.4.2').first()).toBeVisible();
+  });
+
+  test('a nested page lights one sidebar item: Vault log, not Vault too', async ({
+    page,
+  }, testInfo) => {
+    // Phones show the menu button instead of the sidebar.
+    test.skip(testInfo.project.name === 'phone', 'no sidebar on phones');
+    await signIn(page);
+    await page.goto('/vault/log');
+    await expect(page.getByRole('heading', { level: 1, name: 'Vault log' })).toBeVisible();
+    const nav = page.getByRole('navigation', { name: 'Primary' });
+    await expect(nav.locator('[aria-current="page"]')).toHaveCount(1);
+    await expect(nav.locator('[aria-current="page"]')).toHaveText(/Vault log/);
+    await page.goto('/vault');
+    await expect(nav.locator('[aria-current="page"]')).toHaveCount(1);
+    await expect(nav.locator('[aria-current="page"]')).toHaveText(/^Vault$/);
   });
 });

@@ -34,17 +34,32 @@ export function assertChromiumInstalled(): void {
   }
 }
 
+/**
+ * `BHDEV_TEST_HUMANIZE=1`: every real-Chromium harness runs with `stealth=standard`, `humanize=true`
+ * and idle reading on (waits ×0.1), to run the existing suites with humanize on (D-89). Off by
+ * default and in CI.
+ */
+function humanizeEverywhere(): ToolHarnessOptions {
+  if (process.env['BHDEV_TEST_HUMANIZE'] !== '1') return {};
+  return { stealth: 'standard', humanize: true };
+}
+
 /** Builds a real-Chromium tool harness (system clock, nanoid ids, page actions over the driver). */
 export async function createRealHarness(options: ToolHarnessOptions = {}): Promise<ToolHarness> {
   assertChromiumInstalled();
   const clock = createSystemClock();
+  const forced = humanizeEverywhere();
   return createToolHarness({
+    ...forced,
     driver: new PlaywrightBrowserDriver({
       logger: createCollectingLogger(),
       clock,
       host: HOST,
     }),
-    pageActions: createPlaywrightPageActions({ clock }),
+    pageActions: createPlaywrightPageActions({
+      clock,
+      ...(forced.humanize === true && { idle: { timeScale: 0.1 } }),
+    }),
     clock,
     ids: createNanoidIdGenerator({ clock }),
     defaultChannel: integrationChannel(),

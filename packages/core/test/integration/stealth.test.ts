@@ -1,7 +1,11 @@
 /** @module test/integration/stealth — Phase 0 + Phase 1 stealth regression gate against real Chromium and the localhost fixture origin (spec 11 §9). */
 
 import { describe, expect, it } from 'bun:test';
-import { humanClick, humanType } from '../../src/infra/browsers/humanize/actions.ts';
+import {
+  type ActionPage,
+  humanClick,
+  humanType,
+} from '../../src/infra/browsers/humanize/actions.ts';
 import { CursorTracker } from '../../src/infra/browsers/humanize/cursor.ts';
 import { seededRng } from '../../src/infra/browsers/humanize/rng.ts';
 import { evalMain, useDriverFixtures } from './driver-fixture.ts';
@@ -250,7 +254,7 @@ describe('stealth Phase 1 — humanized input (real browser)', () => {
     });
 
     await humanClick({
-      page,
+      page: page as unknown as ActionPage,
       tracker: new CursorTracker(),
       rng: seededRng('human-session'),
       timeout: 30_000,
@@ -302,7 +306,7 @@ describe('stealth Phase 1 — humanized input (real browser)', () => {
     });
     const text = 'hello there friend';
     await humanType({
-      page,
+      page: page as unknown as ActionPage,
       tracker: new CursorTracker(),
       rng: seededRng('typist-session'),
       timeout: 30_000,

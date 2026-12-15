@@ -31,10 +31,10 @@ export {
   clickBox,
   DEFAULT_INTER_CLICK,
   DEFAULT_PRESS_DWELL,
-  DEFAULT_SCROLL_CHUNKS,
-  DEFAULT_SCROLL_PAUSE,
   hoverBox,
   type MouseButton,
+  PRE_PRESS_SETTLE,
+  prePressSettle,
   type ScrollOptions,
   type Size,
   scrollBy,
@@ -50,6 +50,8 @@ export { hashSeed, type Rng, seededRng, systemRng } from './rng.ts';
 export {
   DEFAULT_TYPING_OPTIONS,
   fitToBudget,
+  KEY_HOLD_MS,
+  keyHold,
   performTyping,
   planDuration,
   planTyping,
@@ -64,3 +66,11 @@ export {
   type VaultTyperOptions,
   type VaultTyperPage,
 } from './vault-typer.ts';
+export {
+  MAX_WHEEL_NOTCHES,
+  NOTCH_PX_BY_PLATFORM,
+  notchPx,
+  planWheel,
+  type WheelPlan,
+  type WheelStep,
+} from './wheel.ts';

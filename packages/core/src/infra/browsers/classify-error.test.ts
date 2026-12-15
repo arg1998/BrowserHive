@@ -49,6 +49,58 @@ const FIXTURES: readonly {
     details: { session_id: 'sess-1' },
   },
   {
+    name: 'unparseable css selector (Patchright 1.63)',
+    message:
+      'click: Unexpected token "" while parsing css selector "div[". Did you mean to CSS.escape it?',
+    ctx: { selector: 'div[' },
+    code: 'INVALID_ARGUMENTS',
+    details: {
+      issues: [
+        {
+          path: 'selector',
+          message:
+            'Unexpected token "" while parsing css selector "div[". Did you mean to CSS.escape it?',
+        },
+      ],
+    },
+  },
+  {
+    name: 'unknown selector engine, upload prefix (Patchright 1.63)',
+    message: 'async setInputFiles: Unknown engine "foo" while parsing selector foo=bar',
+    code: 'INVALID_ARGUMENTS',
+    details: {
+      issues: [
+        { path: 'selector', message: 'Unknown engine "foo" while parsing selector foo=bar' },
+      ],
+    },
+  },
+  {
+    name: 'unknown key name (Patchright 1.63)',
+    message: 'press: Unknown key: "NoSuchKey"',
+    code: 'INVALID_ARGUMENTS',
+    details: { issues: [{ path: 'key', message: 'Unknown key: "NoSuchKey"' }] },
+  },
+  {
+    name: 'empty screenshot clip (Patchright 1.63)',
+    message: 'screenshot: Expected options.clip.width to be greater than 0.',
+    code: 'INVALID_ARGUMENTS',
+    details: {
+      issues: [
+        { path: 'clip.width', message: 'Expected options.clip.width to be greater than 0.' },
+      ],
+    },
+  },
+  {
+    name: 'screenshot clip outside the page (Patchright 1.63)',
+    message: 'screenshot: Clipped area is either empty or outside the resulting image',
+    code: 'INVALID_ARGUMENTS',
+    details: {
+      issues: [
+        { path: 'clip', message: 'Clipped area is either empty or outside the resulting image' },
+      ],
+    },
+  },
+  {
     name: 'strict mode violation',
     message:
       "locator.click: Error: strict mode violation: locator('button') resolved to 3 elements:\n    1) <button>a</button>",
