@@ -83,6 +83,21 @@ function counts(harness: ToolHarness, id: string) {
   });
 }
 
+/**
+ * Makes every frame of a scroll slow, as macOS CI renders them (up to 217 ms apart, measured): a
+ * full-page stack of backdrop blurs that takes no input. Measured on Linux: frames 50–80 ms apart
+ * and more, and two reads 34 ms apart after a wheel agreed on the offset before it in 18 of 20.
+ */
+function slowFrames(harness: ToolHarness, id: string): Promise<void> {
+  return evaluateMainWorld(pageOf(harness, id), true, () => {
+    for (let i = 0; i < 3; i++) {
+      const veil = document.createElement('div');
+      veil.style.cssText = `position:fixed;inset:${i}px;pointer-events:none;backdrop-filter:blur(80px) saturate(3)`;
+      document.body.append(veil);
+    }
+  });
+}
+
 /** The `result` of an `evaluate` tool call (a tool call: idle is held and restored first). */
 async function evalTool(harness: ToolHarness, id: string, expression: string): Promise<unknown> {
   const { value } = await executeTool(harness, 'evaluate', { session_id: id, expression });
@@ -253,6 +268,21 @@ describe('idle reading (real Chromium)', () => {
     );
   }, 180_000);
 
+  it('on a page that renders slowly, the restore still puts the offset back (±2 px, macOS CI)', async () => {
+    const { h, url } = await stack();
+    const id = await launchReading(h, url('/humanize'));
+    await slowFrames(h, id);
+    const offset = Number(await evalTool(h, id, 'scrollY'));
+    const net = await untilIdleWheeled(h, id);
+    expect(net).toBeLessThan(0);
+    const y = Number(await evalTool(h, id, 'scrollY'));
+    // Read again after the page rendered everything sent: no notch was still on its way.
+    await sleep(500);
+    const later = Number(await evalTool(h, id, 'scrollY'));
+    expect(Math.abs(y - offset)).toBeLessThanOrEqual(2);
+    expect(Math.abs(later - offset)).toBeLessThanOrEqual(2);
+  }, 180_000);
+
   it('a modal that takes over scrolling is never wheeled by the restore', async () => {
     const { h, url } = await stack();
     const id = await launchReading(h, url('/humanize'));
@@ -335,6 +365,29 @@ describe('humanized tools (real Chromium)', () => {
       ),
     ).toBe('far clicked');
   }, 60_000);
+
+  it('on a page that renders slowly, a wheeled-in click lands on its target (macOS CI)', async () => {
+    // macOS CI: a wheel's scroll reached the page's reads only with the next (late) frame, so two
+    // reads 34 ms apart agreed on a box one notch stale and the press hit the element above.
+    const { h, url } = await stack();
+    const id = await h.launch({ stealth: true, humanize: true });
+    for (const [selector, from] of [
+      ['#far', 0],
+      ['#auto', 2_400],
+    ] as const) {
+      await executeTool(h, 'navigate', { session_id: id, url: url('/humanize') });
+      await evaluateMainWorld(pageOf(h, id), true, (y: number) => scrollTo(0, y), from);
+      await slowFrames(h, id);
+      await sleep(400);
+      await clearLog(h, id);
+      await executeTool(h, 'click', { session_id: id, selector });
+      const log = await readLog(h, id);
+      expect(of(log, 'wheel').length).toBeGreaterThan(3);
+      expect(of(log, 'mousedown').map((e) => e.target)).toEqual([
+        selector === '#far' ? 'button#far' : 'input#auto',
+      ]);
+    }
+  }, 120_000);
 
   it('fill types a text field with held keys; a date field stays native', async () => {
     const { h, url } = await stack();

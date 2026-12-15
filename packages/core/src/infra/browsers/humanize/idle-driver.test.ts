@@ -21,6 +21,11 @@ interface FakeIdlePage extends IdlePage {
   /** When set, every `mouse.wheel` hangs (and lands anyway). */
   wheelHang: boolean;
   closed: boolean;
+  /**
+   * Slow frames (macOS CI): a wheel's scroll shows in the page's reads only after the page renders
+   * a frame, on a `frames` script or once `frameMs` passed since the wheel.
+   */
+  lag: { frameMs: number; pending: number; since: number; now: () => number } | null;
 }
 
 function fakePage(): FakeIdlePage {
@@ -34,6 +39,7 @@ function fakePage(): FakeIdlePage {
     modalY: 0,
     wheelHang: false,
     closed: false,
+    lag: null,
     mouse: {
       move: async () => {
         page.log.push('move');
@@ -42,7 +48,10 @@ function fakePage(): FakeIdlePage {
       wheel: async (_dx: number, dy: number) => {
         page.log.push(`wheel:${dy}`);
         if (page.modal) page.modalY = Math.max(0, page.modalY + dy);
-        else page.scrollY = Math.max(0, page.scrollY + dy);
+        else if (page.lag !== null) {
+          if (page.lag.pending === 0) page.lag.since = page.lag.now();
+          page.lag.pending += dy;
+        } else page.scrollY = Math.max(0, page.scrollY + dy);
         if (page.wheelHang) await new Promise(() => undefined);
       },
       down: async () => {
@@ -81,6 +90,11 @@ function evaluate(page: IdlePage, expression: string): Promise<unknown> {
   const fake = page as FakeIdlePage;
   const arg = JSON.parse(expression.slice(expression.lastIndexOf(')(') + 2, -1)) as PageScriptArg;
   fake.log.push(`script:${arg.op}`);
+  const lag = fake.lag;
+  if (lag !== null && (arg.op === 'frames' || lag.now() - lag.since >= lag.frameMs)) {
+    fake.scrollY = Math.max(0, fake.scrollY + lag.pending);
+    lag.pending = 0;
+  }
   if (arg.op === 'view') return Promise.resolve(viewOf(fake));
   if (arg.op === 'probe-selection') return Promise.resolve(fake.probe);
   if (arg.op === 'wheel-point') return Promise.resolve({ point: arg.pointer });
@@ -193,6 +207,22 @@ describe('IdleController', () => {
     await pass(clock, 30_000, 100);
     expect(page.log.length).toBe(at);
     expect(controller.active('s1')).toBe(false);
+    controller.forget('s1');
+  });
+
+  it('a restore reads the offset after the page rendered its wheels: slow frames put it back exactly (macOS CI)', async () => {
+    // Measured on macOS CI: frames up to 217 ms apart; two reads 34 ms apart agreed on the offset
+    // before the last notch landed, and the restore left the page off by a notch.
+    const { clock, controller } = setup('restore');
+    const page = fakePage();
+    page.lag = { frameMs: 250, pending: 0, since: 0, now: () => clock.now() };
+    begin(controller, 's1', 's1', next(page));
+    const lag = page.lag;
+    for (let i = 0; i < 4_000 && page.scrollY + lag.pending === 2_000; i++) await pass(clock, 50);
+    expect(page.scrollY + lag.pending).not.toBe(2_000);
+    await holdPassing(clock, controller, 's1');
+    // Where the page ends once everything sent has rendered.
+    expect(Math.abs(page.scrollY + lag.pending - 2_000)).toBeLessThanOrEqual(2);
     controller.forget('s1');
   });
 

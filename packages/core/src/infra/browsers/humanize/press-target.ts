@@ -16,6 +16,8 @@ import type { Rng } from './rng.ts';
 export const PRESS_ATTEMPTS = 3;
 /** Pause after stepping off a covering element, for a hover menu to close (ms). */
 export const COVER_CLEAR_MS = 250;
+/** A box that moved more than this (px) since the point was planned is followed before the press. */
+export const MOVED_PX = 1;
 
 /** What {@link pressProbe} answers. Offsets are relative to the target's own box. */
 export interface PressProbe {
@@ -112,6 +114,16 @@ export async function reachPressPoint(
   for (let attempt = 0; attempt < PRESS_ATTEMPTS; attempt++) {
     await move(point);
     await wait(params.settle());
+    // The check below is relative to the element's box, so it cannot see the element move: a box
+    // read before a scroll landed (one notch stale on macOS CI, measured) passed it and the press
+    // missed. Read the box again; when it moved, follow it with the same offset and check there.
+    const now = await params.locator.boundingBox({ timeout: params.timeout }).catch(() => null);
+    if (now === null) return null;
+    if (Math.abs(now.x - box.x) > MOVED_PX || Math.abs(now.y - box.y) > MOVED_PX) {
+      point = { x: now.x + (point.x - box.x), y: now.y + (point.y - box.y) };
+      box = now;
+      continue;
+    }
     let probe: PressProbe;
     try {
       probe = await params.locator.evaluate(

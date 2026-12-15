@@ -15,9 +15,11 @@ import {
   POINTER_ESTIMATE_MS,
   TYPED_INPUT_TYPES,
 } from './actions.ts';
-import { bringIntoView, inView } from './approach.ts';
+import { APPROACH_GRACE_MS, bringIntoView, inView, SCROLL_SETTLE } from './approach.ts';
 import type { BoundingBox } from './cursor.ts';
 import { CursorTracker } from './cursor.ts';
+import { FRAME_SETTLE } from './page-script.ts';
+import { MOVED_PX } from './press-target.ts';
 import { seededRng } from './rng.ts';
 import { notchPx } from './wheel.ts';
 
@@ -83,6 +85,10 @@ describe('policy constants (spec 02 §7)', () => {
     expect(MAX_HUMANIZED_CHARS).toBe(400);
     expect(BUDGET_FRACTION).toBe(0.6);
     expect(POINTER_ESTIMATE_MS).toBe(1200);
+    expect(FRAME_SETTLE).toEqual({ frames: 2, capMs: 600 });
+    expect(SCROLL_SETTLE).toEqual({ pollMs: 34, reads: 8 });
+    expect(APPROACH_GRACE_MS).toBe(1000);
+    expect(MOVED_PX).toBe(1);
     expect(estimateTypingMs('abc')).toBe(Math.round(3 * 130 * 1.2));
     expect(estimateTypingMs('x'.repeat(1000))).toBe(Math.round(400 * 130 * 1.2));
   });
@@ -434,6 +440,124 @@ describe('bringIntoView (D-89)', () => {
     const centre = (box?.y ?? 0) + 10;
     expect(centre).toBeGreaterThanOrEqual(0.3 * 600 - 1);
     expect(centre).toBeLessThanOrEqual(0.6 * 600 + 1);
+  });
+
+  it('reads the box only after the page rendered the wheel: a late frame is no stale box (macOS CI)', async () => {
+    // A wheel scrolls on the compositor; the page's own reads see it only after its next main
+    // frame. On macOS CI frames came up to 217 ms apart (measured), so two reads 34 ms apart both
+    // saw the old offset and agreed: the box was one notch stale and the press missed.
+    let rendered = 1_500;
+    let pending = 0;
+    const page = {
+      viewportSize: () => ({ width: 800, height: 600 }),
+      mouse: {
+        move: async () => undefined,
+        down: async () => undefined,
+        up: async () => undefined,
+        wheel: async (_dx: number, dy: number) => {
+          pending += dy;
+        },
+      },
+    };
+    const frame = () => {
+      rendered -= pending;
+      pending = 0;
+    };
+    let reads = 0;
+    const box = await bringIntoView({
+      page,
+      tracker: new CursorTracker(),
+      rng: seededRng('late-frame'),
+      // Time passes, but no frame comes within the 34 ms polls.
+      sleep: noSleep,
+      timeout: 30_000,
+      locator: {
+        waitFor: async () => undefined,
+        boundingBox: async () => {
+          reads++;
+          return { x: 100, y: rendered, width: 100, height: 20 };
+        },
+        scrollIntoViewIfNeeded: async () => undefined,
+        evaluate: async <R>(fn: { name: string }) => {
+          if (fn.name === 'afterFrames') {
+            frame();
+            return true as R;
+          }
+          return { point: { x: 400, y: 300 } } as R;
+        },
+      },
+    });
+    expect(pending).toBe(0);
+    expect(box?.y).toBe(rendered);
+    const centre = (box?.y ?? 0) + 10;
+    expect(centre).toBeGreaterThanOrEqual(0.3 * 600 - 1);
+    expect(centre).toBeLessThanOrEqual(0.6 * 600 + 1);
+    expect(reads).toBeLessThanOrEqual(2 + 3 * SCROLL_SETTLE.reads);
+  });
+
+  it('waits for the element to show only within its budget, so the native call does not wait the timeout twice', async () => {
+    const waits: number[] = [];
+    let now = 0;
+    const page = {
+      viewportSize: () => ({ width: 800, height: 600 }),
+      mouse: {
+        move: async () => undefined,
+        down: async () => undefined,
+        up: async () => undefined,
+        wheel: async () => undefined,
+      },
+    };
+    const never = bringIntoView({
+      page,
+      tracker: new CursorTracker(),
+      rng: seededRng('never'),
+      sleep: noSleep,
+      timeout: 30_000,
+      budgetMs: 9_000,
+      now: () => now,
+      locator: {
+        waitFor: async (options) => {
+          waits.push(options.timeout ?? -1);
+          now += options.timeout ?? 0;
+          throw new Error(`locator.waitFor: Timeout ${options.timeout}ms exceeded.`);
+        },
+        boundingBox: async () => null,
+        scrollIntoViewIfNeeded: async () => undefined,
+        evaluate: async <R>() => ({ point: null }) as R,
+      },
+    });
+    await expect(never).rejects.toThrow('Timeout 9000ms');
+    expect(waits).toEqual([9_000]);
+  });
+
+  it('humanClick on an element that never shows: one budgeted wait, then the native call', async () => {
+    const waits: number[] = [];
+    let native = 0;
+    const { page } = fakePage(BOX);
+    const locator = page.locator('#x').first();
+    const slow: ActionPage = {
+      ...page,
+      locator: () => ({
+        first: () => ({
+          ...locator,
+          waitFor: async (options: { state: 'visible'; timeout?: number }) => {
+            waits.push(options.timeout ?? -1);
+            throw new Error('locator.waitFor: Timeout exceeded.');
+          },
+        }),
+      }),
+    };
+    await humanClick({
+      page: slow,
+      tracker: new CursorTracker(),
+      rng: seededRng('never-click'),
+      sleep: noSleep,
+      timeout: 30_000,
+      selector: '#x',
+      native: async () => void native++,
+    });
+    expect(native).toBe(1);
+    expect(waits).toEqual([30_000 * BUDGET_FRACTION * 0.5]);
   });
 
   it('falls back to scrollIntoViewIfNeeded when the wheel moves nothing', async () => {
