@@ -66,6 +66,18 @@ const ROWS: readonly Row[] = [
     },
   },
   {
+    // An evaluation cut short by a navigation (`evaluate: Execution context was destroyed, most
+    // likely because of a navigation.`, 1.63). The page and browser are fine; it precedes the
+    // closed row, which would report it as a crash (or a closed tab).
+    test: /^(?:(?:page|frame|locator|elementHandle|jsHandle|worker)\.)?(?:evaluate|evaluateHandle|evaluateAll|\$eval|\$\$eval): (?<message>Execution context was destroyed.*)/s,
+    build: (m) => {
+      const details = { message: firstLine(m.groups?.['message'] ?? 'unknown') };
+      return new AppError('SCRIPT_ERROR', details, {
+        publicMessage: rendered('SCRIPT_ERROR', details),
+      });
+    },
+  },
+  {
     test: CLOSED_RE,
     build: (_m, _message, ctx) => {
       if (ctx.tabId !== undefined) {
@@ -103,6 +115,20 @@ const ROWS: readonly Row[] = [
     test: /(?<net>net::ERR_[A-Z0-9_]+)/,
     build: (m, _message, ctx) => {
       const details = { url: ctx.url ?? '', net_error: m.groups?.['net'] ?? 'net::ERR_FAILED' };
+      return new AppError('NAVIGATION_FAILED', details, {
+        publicMessage: rendered('NAVIGATION_FAILED', details),
+      });
+    },
+  },
+  {
+    // `goto: Navigation to "<url>" is interrupted by another navigation to "<url>"` (1.63): the page
+    // (a script, a redirect, another call) started a navigation of its own before this one committed.
+    test: /Navigation to "(?<from>[^"]*)" is interrupted by another navigation/,
+    build: (m, _message, ctx) => {
+      const details = {
+        url: ctx.url ?? m.groups?.['from'] ?? '',
+        net_error: 'interrupted by another navigation',
+      };
       return new AppError('NAVIGATION_FAILED', details, {
         publicMessage: rendered('NAVIGATION_FAILED', details),
       });

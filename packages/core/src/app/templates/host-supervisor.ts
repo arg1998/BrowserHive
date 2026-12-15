@@ -3,6 +3,7 @@
 import type { ClosedReason } from '@browserhive/contracts/enums';
 import type { Session } from '../../domain/session/session.ts';
 import { NO_SEALING } from '../../domain/session/session-template.ts';
+import { isLaunching } from '../../domain/session/state.ts';
 import { effectiveCap } from '../../domain/templates/model.ts';
 import { serializeError } from '../../kernel/errors/serialize-error.ts';
 import type { Logger } from '../../ports/logger.ts';
@@ -188,7 +189,10 @@ export class TemplateHostSupervisor implements TemplateRuntime {
         strategies: this.strategies,
         pending: this.pending,
         health: this.health,
-        liveSessions: this.liveSessions(template.templateId).length,
+        // A launch past `reserve` is in the registry and still pending: count it once (pending).
+        liveSessions: this.sessionsOf(template.templateId, 'live').filter(
+          (s) => !isLaunching(s.state),
+        ).length,
         waitedMs: this.deps.clock.now() - waitStarted,
       },
       request,

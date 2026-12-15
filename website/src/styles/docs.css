@@ -231,27 +231,85 @@ site-search dialog {
   color: var(--sl-color-gray-1);
 }
 
-/* Tables: framed, scrollable, zebra-free with hairlines */
-.sl-markdown-content table:not(:where(.not-content *)) {
-  display: block;
-  overflow-x: auto;
+/* Tables: framed, scrollable, zebra-free with hairlines.
+   src/lib/docs-tables.ts wraps each table in .table-wrap (the frame) > .table-scroll (scrolls sideways),
+   so the table stays a real table at full width: Starlight's `display: block` table made the rows shrink
+   to their content and stop short of the frame. Cells are classed col-nowrap or col-prose by content;
+   components/MarkdownContent.astro adds table-wide and the data-more-* edge flags at runtime. */
+.sl-markdown-content .table-wrap {
+  position: relative;
+  overflow: hidden;
   border: 1px solid var(--hive-line);
   border-radius: var(--hive-radius);
+  background: var(--hive-bg-2);
+}
+.sl-markdown-content .table-scroll {
+  overflow-x: auto;
+  scrollbar-width: thin;
+  scrollbar-color: var(--hive-line-strong) transparent;
+}
+.sl-markdown-content .table-scroll:focus-visible {
+  outline: 2px solid var(--hive-blue);
+  outline-offset: -2px;
+  border-radius: inherit;
+}
+/* Fade the edge that has more table behind it. */
+.sl-markdown-content .table-wrap::before,
+.sl-markdown-content .table-wrap::after {
+  content: "";
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  z-index: 1;
+  width: 3rem;
+  pointer-events: none;
+  opacity: 0;
+  transition: opacity 0.15s;
+}
+.sl-markdown-content .table-wrap::before {
+  left: 0;
+  background: linear-gradient(to right, var(--hive-bg-2), transparent);
+}
+.sl-markdown-content .table-wrap::after {
+  right: 0;
+  background: linear-gradient(to left, var(--hive-bg-2), transparent);
+  border-right: 1px solid color-mix(in srgb, var(--hive-blue) 75%, transparent);
+}
+.sl-markdown-content .table-wrap[data-more-start]::before,
+.sl-markdown-content .table-wrap[data-more-end]::after {
+  opacity: 1;
+}
+.sl-markdown-content .table-scroll > table:not(:where(.not-content *)) {
+  display: table;
+  width: 100%;
+  margin: 0;
+  overflow: visible;
   border-collapse: separate;
   border-spacing: 0;
   font-size: 0.875rem;
-  background: var(--hive-bg-2);
 }
 .sl-markdown-content :is(th, td):not(:where(.not-content *)) {
   border-bottom: 1px solid var(--hive-line);
   padding: 0.55rem 0.875rem;
 }
+@media (max-width: 50rem) {
+  .sl-markdown-content :is(th, td):not(:where(.not-content *)) {
+    padding: 0.5rem 0.625rem;
+  }
+}
+.sl-markdown-content td.col-nowrap {
+  white-space: nowrap;
+}
+.sl-markdown-content td.col-prose {
+  min-width: 8rem;
+}
+.sl-markdown-content .table-wide td.col-prose {
+  min-width: 16rem;
+}
 .sl-markdown-content tr:last-child td:not(:where(.not-content *)) {
   border-bottom: 0;
 }
 .sl-markdown-content th:not(:where(.not-content *)) {
-  position: sticky;
-  top: 0;
   background: var(--hive-bg-3);
   color: var(--sl-color-gray-1);
   font-family: var(--sl-font-mono);
