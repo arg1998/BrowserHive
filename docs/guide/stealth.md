@@ -81,7 +81,15 @@ If applying the identity fails, the session continues without it and records [`S
 
 ## What `humanize` adds
 
-`click`, `hover`, `type_text`, `scroll` (by offset) and vault typing use curved pointer paths with overshoot, Fitts-law timing, press dwell, and typing with varied intervals, word pauses and occasional corrected typos. It is seeded per session, so each session has one consistent "hand". Long text (over 400 characters) and calls whose timeout budget is too small fall back to native input, so timeouts keep working. `fill`, `select_option` and `drag_and_drop` stay native.
+With `humanize` on, BrowserHive drives the browser the way a person does. There is nothing to configure and nothing changes for agents: the tools take the same arguments and return the same results.
+
+- **Pointer.** `click`, `hover` and `type_text` move the pointer along curved paths with overshoot and Fitts-law timing, rest on the target for a moment before pressing, and hold the press. A target below the visible part of the page is brought into view with the mouse wheel first, as a person would scroll to it, instead of jumping there.
+- **Keys.** `type_text`, `fill` and vault typing type with varied intervals, word pauses and occasional corrected typos, and every key is held down for a human length of time (`press_key` too). `fill` clicks the field, selects what it holds and types the new value; fields that are not text (dates, colours, ranges, files) are filled natively.
+- **Scrolling.** `scroll` turns the mouse wheel in every mode (`by`, `to`, `selector`), in fixed notches the size of a real wheel's, in short bursts. Very long scrolls (over 60 notches) finish natively. `behavior: smooth` does not apply.
+- **Approach.** `select_option` and `drag_and_drop` move the pointer onto the element first; the choice in the select list and the drag itself stay native.
+- **Reading between calls.** While the agent is thinking between two calls, the session keeps "reading" the page: the pointer follows lines of text, drifts and rests, and now and then the wheel scrolls up a little to re-read and comes back down. Occasionally, in headless sessions, it selects a few words of a paragraph, as people do while reading. Before the agent's next call, BrowserHive puts the page back where the agent left it: the scroll offset (to within 2 px) and any selection it made. The pointer stays where it is, as a person's hand would. This reading never clicks a link or a button, never types, and never moves focus. It stays still on a page with an open menu, a dialog or a focused field (only tiny movements of the hand), keeps a menu the agent hovered open, never scrolls below where the agent left the page, and stops as soon as an operator takes over the live view, the session waits for an operator, or a window of the session is restored by hand. A call that follows idle reading can start up to 1.5 s later while the offset is put back.
+
+It is seeded per session, so each session has one consistent "hand". Long text (over 400 characters) and calls whose timeout budget is too small fall back to native input, so timeouts keep working. `upload_file` stays native.
 
 ## Launch-argument guard
 
