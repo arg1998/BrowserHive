@@ -39,6 +39,8 @@ export interface MaintenanceOptions {
   readonly queue?: WriteQueue;
   /** Migration list override (tests). */
   readonly migrations?: readonly Migration[];
+  /** Backups kept after {@link SqliteMaintenanceService.backup} (`backupsKeep`). Default 5. */
+  readonly backupsKeep?: number;
 }
 
 /** SQLite implementation of {@link MaintenanceService}. */
@@ -78,7 +80,11 @@ export class SqliteMaintenanceService implements MaintenanceService {
     }
     const version = pragmaNumber(handle.raw, 'user_version');
     const path = createBackup(handle.raw, handle.backupsDir, version, this.#o.clock.now());
-    pruneBackups(handle.backupsDir, BACKUPS_KEEP, readerFloors(this.#o.migrations ?? MIGRATIONS));
+    pruneBackups(
+      handle.backupsDir,
+      this.#o.backupsKeep ?? BACKUPS_KEEP,
+      readerFloors(this.#o.migrations ?? MIGRATIONS),
+    );
     this.#o.logger.info('backup created', { path });
     return path;
   }
