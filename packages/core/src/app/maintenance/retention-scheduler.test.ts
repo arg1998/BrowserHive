@@ -8,7 +8,12 @@ import { RecordingEventBus } from '../../../test/helpers/recording-event-bus.ts'
 import type { Degradation } from '../../ports/degradation-reporter.ts';
 import type { RetentionResult } from '../../ports/persistence/maintenance.ts';
 import type { DomainEvents } from '../events/catalog.ts';
-import { RetentionScheduler, retentionPolicyFromConfig } from './retention-scheduler.ts';
+import {
+  DEFAULT_RETENTION_INTERVAL_MS,
+  RETENTION_FIRST_DELAY_MS,
+  RetentionScheduler,
+  retentionPolicyFromConfig,
+} from './retention-scheduler.ts';
 import { ManualIntervals, settle } from './test-support.ts';
 
 function result(failures: RetentionResult['failures'] = [], pruned = 3): RetentionResult {
@@ -132,5 +137,47 @@ describe('RetentionScheduler', () => {
       artifacts_pending: 4,
       pruned_rows: 4,
     });
+  });
+
+  it('runs the first pass a short delay after start, not a whole interval later, then every interval', async () => {
+    const timers: { ms: number; fn: () => void; live: boolean }[] = [];
+    let calls = 0;
+    const scheduler = new RetentionScheduler({
+      maintenance: {
+        retentionSweep: async () => {
+          calls += 1;
+          return result();
+        },
+      },
+      policy: retentionPolicyFromConfig({ retentionDays: 7, retentionBytes: 1 << 30 }),
+      clock: new FakeClock(1_000),
+      logger: new CollectingLogger(),
+      degradations: { report: () => undefined, recovered: () => undefined },
+      scheduler: {
+        setInterval(fn, ms) {
+          const timer = { ms, fn, live: true };
+          timers.push(timer);
+          return () => {
+            timer.live = false;
+          };
+        },
+      },
+    });
+    scheduler.start();
+    // A server restarted every few hours must still prune: the first pass is minutes away.
+    expect(timers.map((t) => t.ms)).toEqual([RETENTION_FIRST_DELAY_MS]);
+    expect(scheduler.status().next_run_at).toBe(1_000 + RETENTION_FIRST_DELAY_MS);
+    timers[0]?.fn();
+    await settle();
+    expect(calls).toBe(1);
+    expect(timers.map((t) => [t.ms, t.live])).toEqual([
+      [RETENTION_FIRST_DELAY_MS, false],
+      [DEFAULT_RETENTION_INTERVAL_MS, true],
+    ]);
+    timers[1]?.fn();
+    await settle();
+    expect(calls).toBe(2);
+    scheduler.stop();
+    expect(timers.every((t) => !t.live)).toBe(true);
   });
 });
