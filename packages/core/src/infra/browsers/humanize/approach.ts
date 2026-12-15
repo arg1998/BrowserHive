@@ -66,6 +66,30 @@ export function inView(box: BoundingBox, viewport: { width: number; height: numb
   return xOk && yOk;
 }
 
+/** Polls between reads after a wheel (ms) and how many reads at most. */
+export const SCROLL_SETTLE = { pollMs: 34, reads: 8 } as const;
+
+/**
+ * The box once the scroll has landed. A wheel's acknowledgement can come before the frame that
+ * applies its scroll (measured: a box read right after the last notch was one notch stale), so the
+ * box is read until two reads agree.
+ */
+async function settledBox(
+  locator: ApproachLocator,
+  timeout: number,
+  wait: Sleep,
+): Promise<BoundingBox | null> {
+  let last = await locator.boundingBox({ timeout });
+  for (let i = 1; i < SCROLL_SETTLE.reads && last !== null; i++) {
+    await wait(SCROLL_SETTLE.pollMs);
+    const next = await locator.boundingBox({ timeout });
+    if (next === null) return null;
+    if (Math.abs(next.x - last.x) < 0.5 && Math.abs(next.y - last.y) < 0.5) return next;
+    last = next;
+  }
+  return last;
+}
+
 /**
  * Brings the target into view by wheel and returns its box, or `null` when it has none (hidden,
  * detached, zero-sized: the caller's native path reports that). Waits for the element to be
@@ -119,7 +143,7 @@ export async function bringIntoView(params: ApproachParams): Promise<BoundingBox
     });
     if (budget !== undefined) budget -= Date.now() - started;
     const before = box;
-    box = await locator.boundingBox({ timeout });
+    box = await settledBox(locator, timeout, wait);
     if (box === null) return null;
     // The wheel moved nothing (the page cancels wheels, or the scroller is at its end).
     if (Math.abs(box.y - before.y) < 1 && Math.abs(box.x - before.x) < 1) break;

@@ -74,8 +74,10 @@ export interface IdleNext {
    * Headed Chrome on Linux activates the window on every press, also over CDP (D-77).
    */
   readonly pressSafe: boolean;
-  /** Re-checked before every glance: the session is live, humanized, not held, the page active. */
-  readonly eligible: () => Promise<boolean>;
+  /** Re-checked before every step: the session is live, humanized, not held, the page active. */
+  readonly eligible: () => boolean;
+  /** Re-checked before every glance: the page's window is not the operator's (D-77). */
+  readonly windowFree: () => Promise<boolean>;
 }
 
 /** Dependencies of {@link IdleController}. */
@@ -91,6 +93,8 @@ export interface IdleControllerDeps {
   readonly notch: number;
   /** Test seam: scales the waiting times (start, rests, cap, selection gap). Not configuration. */
   readonly timeScale?: number;
+  /** Test seam: a reading selection in every eligible episode (`always`) or never. Not configuration. */
+  readonly selection?: 'always' | 'never';
   readonly debug?: (message: string, fields?: Record<string, unknown>) => void;
 }
 
@@ -323,13 +327,16 @@ export class IdleController {
     const began = this.deps.now();
     const cap = this.scaled(drawMs(rng, IDLE_ACTIVE_CAP_MS));
     const page = next.page;
+    const forced = this.deps.selection;
+    const selectChance = (p: number): boolean =>
+      forced === 'always' ? true : forced === 'never' ? false : chance(rng, p);
     let maySelect =
       IDLE_SELECTION_ENABLED &&
       next.pressSafe &&
-      chance(rng, SELECTION_EPISODE_CHANCE) &&
+      selectChance(SELECTION_EPISODE_CHANCE) &&
       this.deps.now() - s.lastSelectionAt >= this.scaled(SELECTION_MIN_GAP_MS);
     while (!signal.aborted && this.deps.now() - began < cap) {
-      if (page.isClosed() || !(await this.bounded(next.eligible()))) return;
+      if (page.isClosed() || !next.eligible() || !(await this.bounded(next.windowFree()))) return;
       if (signal.aborted) return;
       if (this.hostBusy(hostKey, sessionId)) {
         await sleep(this.scaled(drawMs(rng, GLANCE_REST_MS)));
@@ -353,13 +360,13 @@ export class IdleController {
             next.lastTool !== 'hover' &&
             view.activeIsBody &&
             view.selectionEmpty &&
-            chance(rng, SELECTION_GLANCE_CHANCE)
+            selectChance(SELECTION_GLANCE_CHANCE)
               ? planSelection(rng, view, this.pointerOf(sessionId, page))
               : null;
           if (select !== null) {
             maySelect = false;
             s.lastSelectionAt = this.deps.now();
-            await this.select(sessionId, s, page, select, view, signal);
+            await this.select(sessionId, s, page, select, view, signal, next.eligible);
           } else {
             const glance = planGlance(rng, view, {
               pointer: this.pointerOf(sessionId, page),
@@ -368,7 +375,17 @@ export class IdleController {
               netWheelY: s.netWheelY,
             });
             this.deps.debug?.('idle glance', { kind: glance.kind, steps: glance.steps.length });
-            await this.perform(sessionId, s, page, page.mouse, glance.steps, view, signal);
+            await this.perform(
+              sessionId,
+              s,
+              page,
+              page.mouse,
+              glance.steps,
+              view,
+              signal,
+              next.eligible,
+            );
+            if (!next.eligible()) return;
           }
         }
       } finally {
@@ -387,11 +404,12 @@ export class IdleController {
     steps: readonly IdleStep[],
     view: IdleView,
     signal: AbortSignal,
+    eligible: () => boolean,
   ): Promise<void> {
     const { tracker } = this.deps.stateOf(sessionId);
     const viewport = page.viewportSize() ?? view.viewport;
     for (const step of steps) {
-      if (signal.aborted) return;
+      if (signal.aborted || !eligible()) return;
       if (step.kind === 'rest') {
         await this.deps.sleep(step.ms, signal);
       } else if (step.kind === 'move') {
@@ -421,9 +439,11 @@ export class IdleController {
     plan: SelectionPlan,
     view: IdleView,
     signal: AbortSignal,
+    eligible: () => boolean,
   ): Promise<void> {
-    await this.perform(sessionId, s, page, page.mouse, plan.approach, view, signal);
+    await this.perform(sessionId, s, page, page.mouse, plan.approach, view, signal, eligible);
     await this.deps.sleep(plan.settleMs, signal);
+    if (!eligible()) return;
     const ok = await this.script(page, {
       op: 'probe-selection',
       from: { x: Math.round(plan.from.x), y: Math.round(plan.from.y) },
@@ -452,6 +472,21 @@ export class IdleController {
     this.deps.debug?.('idle selection');
   }
 
+  /**
+   * The view once the scroll has landed: a wheel's acknowledgement can come before the frame that
+   * applies it (measured: one notch stale right after the last wheel), so read until two agree.
+   */
+  private async settledView(page: IdlePage, signal: AbortSignal): Promise<IdleView | null> {
+    let last = await this.readView(page, null);
+    for (let i = 1; i < 8 && last !== null && !signal.aborted; i++) {
+      await this.deps.sleep(34, signal);
+      const next = await this.readView(page, null);
+      if (next === null || next.scroll.y === last.scroll.y) return next;
+      last = next;
+    }
+    return last;
+  }
+
   /** Clears idle's selection and wheels the main scroller back to where idle found it. */
   private async restore(
     sessionId: string,
@@ -467,7 +502,7 @@ export class IdleController {
     if (s.netWheelY === 0 || snapshot === null || signal.aborted) return;
     const { rng, tracker } = this.deps.stateOf(sessionId);
     const pointer = this.pointerOf(sessionId, page);
-    const view = await this.readView(page, pointer);
+    const view = await this.settledView(page, signal);
     if (view === null || view.documentKey !== snapshot.documentKey) return;
     const delta = snapshot.y - view.scroll.y;
     if (Math.abs(delta) <= RESTORE_TOLERANCE_PX) return;
@@ -495,13 +530,13 @@ export class IdleController {
       if (step.delayMs > 0) await this.deps.sleep(step.delayMs, signal);
       await this.bounded(page.mouse.wheel(step.dx, step.dy));
     }
-    const after = await this.readView(page, null);
+    const after = await this.settledView(page, signal);
     if (after === null || after.documentKey !== snapshot.documentKey) return;
     const error = snapshot.y - after.scroll.y;
     if (Math.abs(error) > RESTORE_TOLERANCE_PX && !signal.aborted) {
       await this.bounded(page.mouse.wheel(0, error));
     }
-    const final = await this.readView(page, null);
+    const final = await this.settledView(page, signal);
     if (final !== null && Math.abs(snapshot.y - final.scroll.y) > RESTORE_TOLERANCE_PX) {
       this.deps.debug?.('idle restore off', { want: snapshot.y, got: final.scroll.y });
     }

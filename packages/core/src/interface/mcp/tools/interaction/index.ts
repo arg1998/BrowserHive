@@ -108,6 +108,10 @@ export const scroll = defineTool('scroll', {
       // Past 60 notches or the budget, the rest moves natively (like a scrollbar drag or End).
       if (left.x !== 0 || left.y !== 0) {
         done = await report('by', { dx: left.x, dy: left.y, behavior: 'auto' });
+      } else {
+        // A wheel's acknowledgement can come before the frame that applies its scroll: the page
+        // reports where it landed.
+        done = await report('read', { settle: true });
       }
     } else if (args.mode === 'to') {
       done = await report('to');

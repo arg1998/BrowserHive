@@ -110,14 +110,15 @@ describe('withIdle in the dispatcher', () => {
     h = await createToolHarness({ pageActions: actions, stealth: 'standard' });
     const plain = await h.launch();
     await executeTool(h, 'click', { session_id: plain, selector: '#go' });
-    expect(await arms.at(-1)?.eligible()).toBe(false);
+    expect(arms.at(-1)?.eligible()).toBe(false);
     const human = await h.launch({ stealth: true, humanize: true });
     await executeTool(h, 'click', { session_id: human, selector: '#go' });
     const arm = arms.at(-1);
     expect(arm?.pressSafe).toBe(true);
-    expect(await arm?.eligible()).toBe(true);
+    expect(arm?.eligible()).toBe(true);
+    expect(await arm?.windowFree()).toBe(true);
     await executeTool(h, 'new_tab', { session_id: human });
-    expect(await arm?.eligible()).toBe(false);
+    expect(arm?.eligible()).toBe(false);
     const session = h.services.sessions.peek(human);
     if (session == null) throw new Error('no session');
     expect(idleArmFor(h.services, session, 'close_session')).toBeNull();

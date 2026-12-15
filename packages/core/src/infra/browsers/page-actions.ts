@@ -39,10 +39,10 @@ export interface PlaywrightPageActionsDeps {
   readonly clock?: Clock;
   /**
    * Idle reading between tool calls of humanized sessions (D-89). The composition root turns it on;
-   * absent or `false`, `idleHold`/`idleRelease` do nothing. `timeScale` is a test seam that scales
-   * the waiting times (start, rests, cap); it is not configuration.
+   * absent or `false`, `idleHold`/`idleRelease` do nothing. `timeScale` (scales the waiting times)
+   * and `selection` (force the reading selection on or off) are test seams, not configuration.
    */
-  readonly idle?: boolean | { readonly timeScale: number };
+  readonly idle?: boolean | { readonly timeScale: number; readonly selection?: 'always' | 'never' };
   readonly logger?: Logger;
 }
 
@@ -127,6 +127,8 @@ export function createPlaywrightPageActions(deps: PlaywrightPageActionsDeps = {}
           evaluateIsolated,
           notch: notchPx(),
           ...(typeof idleOption === 'object' && { timeScale: idleOption.timeScale }),
+          ...(typeof idleOption === 'object' &&
+            idleOption.selection !== undefined && { selection: idleOption.selection }),
           ...(log !== undefined && { debug: (message, fields) => log.debug(message, fields) }),
         });
   const shared = (sessionId: string, input: Omit<PointerActionInput, 'native'>) => {

@@ -111,11 +111,27 @@ const next = (page: IdlePage, over: Partial<IdleNext> = {}): IdleNext => ({
   page,
   lastTool: 'navigate',
   pressSafe: false,
-  eligible: async () => true,
+  eligible: () => true,
+  windowFree: async () => true,
   ...over,
 });
 
 const inputs = (page: FakeIdlePage): string[] => page.log.filter((e) => !e.startsWith('script:'));
+
+/** Holds while the clock moves (a restore paces its notches and waits for the scroll to land). */
+async function holdPassing(
+  clock: FakeClock,
+  controller: IdleController,
+  id: string,
+  key = id,
+): Promise<void> {
+  let done = false;
+  const hold = controller.hold(id, key).then(() => {
+    done = true;
+  });
+  for (let i = 0; i < 400 && !done; i++) await pass(clock, 10);
+  await hold;
+}
 
 /** Runs idle until it wheeled the page away from where it found it (net ≠ 0). */
 async function untilWheeledAway(
@@ -197,7 +213,7 @@ describe('IdleController', () => {
     controller.abort('s1');
     await pass(clock, 100);
     const at = inputs(page).length;
-    await controller.hold('s1', 's1');
+    await holdPassing(clock, controller, 's1');
     await pass(clock, 3_000);
     expect(inputs(page).length).toBe(at);
     expect(page.scrollY).toBe(moved);
@@ -210,14 +226,12 @@ describe('IdleController', () => {
     await untilWheeledAway(clock, page, 2_000);
     const glancing = page.scrollY;
     // Let the glance in flight settle first.
-    await controller.hold('s1', 's1').then(() => undefined);
+    await holdPassing(clock, controller, 's1');
     controller.release('s1', 's1', next(page));
     await untilWheeledAway(clock, page, page.scrollY);
     page.documentKey = 'doc-2';
     const before = page.scrollY;
-    const hold = controller.hold('s1', 's1');
-    await pass(clock, 2_000);
-    await hold;
+    await holdPassing(clock, controller, 's1');
     expect(page.scrollY).toBe(before);
     expect(glancing).not.toBe(2_000);
   });
@@ -236,7 +250,7 @@ describe('IdleController', () => {
   it('does nothing while not eligible, and stops when a page closes', async () => {
     const { clock, controller } = setup();
     const page = fakePage();
-    controller.release('s1', 's1', next(page, { eligible: async () => false }));
+    controller.release('s1', 's1', next(page, { eligible: () => false }));
     await pass(clock, 10_000, 100);
     expect(inputs(page)).toEqual([]);
     const closing = fakePage();
@@ -300,9 +314,7 @@ describe('IdleController', () => {
       const up = page.log.indexOf('up');
       expect(up).toBeGreaterThan(down);
       expect(page.log.slice(down + 1, up).filter((e) => e === 'move').length).toBeGreaterThan(0);
-      const hold = controller.hold('s1', 's1');
-      await pass(clock, 2_000);
-      await hold;
+      await holdPassing(clock, controller, 's1');
       expect(page.log.slice(up)).toContain('script:clear-selection');
     }
     expect(selections).toBe(1);

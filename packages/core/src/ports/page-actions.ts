@@ -44,8 +44,10 @@ export interface IdleArm {
   readonly lastTool: string;
   /** A press can neither raise nor focus a window (exclusive, headless): reading selection allowed. */
   readonly pressSafe: boolean;
-  /** Re-checked before every glance: live, humanized, not held by a site, the page still active. */
-  readonly eligible: () => Promise<boolean>;
+  /** Re-checked before every idle step: live, humanized, not held by a site, the page still active. */
+  readonly eligible: () => boolean;
+  /** Re-checked before every glance: the page's window is not the operator's (D-77). */
+  readonly windowFree: () => Promise<boolean>;
 }
 
 /** `scroll(mode='by')` decorator input. */

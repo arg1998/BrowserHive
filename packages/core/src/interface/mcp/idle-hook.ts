@@ -35,9 +35,9 @@ function activePage(services: ToolServices, session: Session): Page | null {
 
 /**
  * What idle reads on after `tool`, or `null` (closing, not live, no page). Its `eligible` re-checks,
- * before every glance: the session is live, humanized on the page (stealth on), not held by a site
- * intercept, the page is still its active one and open, and the page's window is not one the
- * operator restored by hand or a sign-in window's host (D-77).
+ * before every idle step: the session is live, humanized on the page (stealth on), not held by a
+ * site intercept, the page is still its active one and open; `windowFree`, before every glance: the
+ * page's window is not one the operator restored by hand nor on a host with a sign-in open (D-77).
  */
 export function idleArmFor(services: ToolServices, session: Session, tool: string): IdleArm | null {
   if (tool === 'close_session' || session.state.kind !== 'live') return null;
@@ -47,14 +47,16 @@ export function idleArmFor(services: ToolServices, session: Session, tool: strin
     page,
     lastTool: tool,
     pressSafe: session.template === null && session.request.headless,
-    eligible: async () => {
+    eligible: () => {
       if (session.state.kind !== 'live' || page.isClosed()) return false;
       if (activePage(services, session) !== page) return false;
       if (!humanizedFor(services, session, page)) return false;
-      if ((services.siteHolds?.holdOf(session.id) ?? null) !== null) return false;
-      const owned = session.view?.operatorWindow;
-      if (owned !== undefined && (await owned.call(session.view, page))) return false;
-      return true;
+      return (services.siteHolds?.holdOf(session.id) ?? null) === null;
+    },
+    windowFree: async () => {
+      const view = session.view;
+      if (view?.operatorWindow === undefined) return true;
+      return !(await view.operatorWindow(page));
     },
   };
 }
