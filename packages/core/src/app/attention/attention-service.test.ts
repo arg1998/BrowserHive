@@ -290,6 +290,27 @@ describe('AttentionService — operator side and input gate', () => {
     expect(history.items).toHaveLength(1);
   });
 
+  it('never settles a vault confirmation: its id answers NOT_FOUND and the fill stays held (scope attention:resolve is not vault:confirm)', async () => {
+    const confirm = await h.broker.open({
+      kind: 'vault_confirm',
+      sessionId: 'demo-00000001',
+      owner: 'local',
+      reason: 'work.github',
+      entryName: 'work.github',
+      tool: 'vault_fill',
+    });
+    await expect(h.service.resolve(confirm.id, 'admin')).rejects.toMatchObject({
+      code: 'NOT_FOUND',
+    });
+    await expect(h.service.reject(confirm.id, 'admin')).rejects.toMatchObject({
+      code: 'NOT_FOUND',
+    });
+    await expect(h.service.decideInBulk(confirm.id, 'resolve', 'admin')).rejects.toMatchObject({
+      code: 'NOT_FOUND',
+    });
+    expect(h.broker.listOpen('vault_confirm').map((r) => r.requestId)).toEqual([confirm.id]);
+  });
+
   it('input is accepted only while a takeover request is open; set_viewport is never gated', async () => {
     expect(h.service.isInputPermitted('demo-00000001', 'session.set_viewport')).toBe(true);
     expect(h.service.isInputPermitted('demo-00000001', 'input')).toBe(false);

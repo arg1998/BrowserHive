@@ -323,7 +323,12 @@ export class VaultService {
     reason?: string,
   ): Promise<OperatorRequestTerminalStatus> {
     this.assertConfigured();
-    const result = await this.requireConfirm().resolve(
+    const broker = this.requireConfirm();
+    // The broker holds every kind: only a vault confirmation settles here (scope `vault:confirm`),
+    // never an attention request or a security intercept.
+    const row = await broker.get(requestId);
+    if (row === null || row.kind !== 'vault_confirm') throw new AppError('NOT_FOUND', {});
+    const result = await broker.resolve(
       requestId,
       {
         status: decision === 'approve' ? 'resolved' : 'rejected',

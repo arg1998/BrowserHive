@@ -225,7 +225,7 @@ Conventions (§5) apply to every list. `Auth` column: **S** operator session or 
 
 ### 4.4 Operator requests (attention and vault confirm)
 
-One broker (D-15) backs two resource views; paths stay recognizable.
+One broker (D-15) backs two resource views; paths stay recognizable. Each view settles only its own kinds: `/attention` resolves attention requests and security intercepts, `/vault/confirm` only vault confirmations; an id of another kind answers 404 `NOT_FOUND` (an `attention:resolve` token never approves a credential fill, a `vault:confirm` token never a held write), on the single and bulk routes and from act buttons alike.
 
 | Method | Path | Auth | Request | Response | Errors |
 |---|---|---|---|---|---|
