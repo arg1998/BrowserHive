@@ -292,8 +292,9 @@ describe('get_text', () => {
     const id = await h.launch();
     const page = handle().firstPage;
     page.failWith('content', new Error('content: Target page, context or browser has been closed'));
+    // The session is alive, so a closed target is the tab closing under the call (spec 10 §1.5).
     expect(textOf(await h.call('get_content', { session_id: id }))).toStartWith(
-      '[BROWSER_CRASHED]',
+      "[PAGE_CLOSED] Tab 't-000001'",
     );
     expect(page.methods()).not.toContain('waitForLoadState');
   });
