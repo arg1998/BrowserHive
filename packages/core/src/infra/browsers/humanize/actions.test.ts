@@ -6,15 +6,19 @@ import {
   BUDGET_FRACTION,
   estimateTypingMs,
   humanClick,
+  humanFill,
   humanHover,
   humanScroll,
   humanType,
   MAX_HUMANIZED_CHARS,
   POINTER_ESTIMATE_MS,
+  TYPED_INPUT_TYPES,
 } from './actions.ts';
+import { bringIntoView, inView } from './approach.ts';
 import type { BoundingBox } from './cursor.ts';
 import { CursorTracker } from './cursor.ts';
 import { seededRng } from './rng.ts';
+import { notchPx } from './wheel.ts';
 
 /** A fake page whose locator resolves to `box` (or throws when `null`). */
 function fakePage(box: BoundingBox | null) {
@@ -51,10 +55,18 @@ function fakePage(box: BoundingBox | null) {
       },
     },
     locator: () => ({
-      scrollIntoViewIfNeeded: async () => {
-        if (box === null) throw new Error('element is not visible');
-      },
-      boundingBox: async () => box,
+      first: () => ({
+        waitFor: async () => {
+          if (box === null) throw new Error('element is not visible');
+        },
+        scrollIntoViewIfNeeded: async () => {
+          if (box === null) throw new Error('element is not visible');
+        },
+        boundingBox: async () => box,
+        evaluate: async () => {
+          throw new Error('not in view: no evaluate expected');
+        },
+      }),
     }),
   };
   return { page, events, typed };
@@ -258,5 +270,168 @@ describe('humanScroll', () => {
       .filter((e) => e.startsWith('wheel:'))
       .reduce((sum, e) => sum + Number(e.slice('wheel:'.length)), 0);
     expect(total).toBe(600);
+  });
+});
+
+describe('humanFill (D-89)', () => {
+  function fillPage(target: { typed: boolean; hasValue: boolean } | 'throws') {
+    const { page, events, typed } = fakePage(BOX);
+    const first = page.locator('#x').first();
+    const withTarget: ActionPage = {
+      ...page,
+      locator: () => ({
+        first: () => ({
+          ...first,
+          evaluate: async <R>() => {
+            if (target === 'throws') throw new Error('detached');
+            return target as R;
+          },
+        }),
+      }),
+    };
+    return { page: withTarget, events, typed };
+  }
+  const base = {
+    tracker: new CursorTracker(),
+    rng: seededRng('f'),
+    sleep: noSleep,
+    timeout: 30_000,
+  };
+
+  it('types into a text field: click, select-all held, then the value', async () => {
+    const { page, events, typed } = fillPage({ typed: true, hasValue: true });
+    let native = 0;
+    await humanFill({
+      ...base,
+      page,
+      selector: '#x',
+      value: 'abc',
+      native: async () => void native++,
+    });
+    expect(native).toBe(0);
+    expect(events).toContain('down');
+    expect(events.indexOf('press:ControlOrMeta+A')).toBeGreaterThan(events.indexOf('up'));
+    expect(typed.join('')).toContain('c');
+  });
+
+  it('clears with Backspace for an empty value, does nothing on an empty field', async () => {
+    const full = fillPage({ typed: true, hasValue: true });
+    await humanFill({
+      ...base,
+      page: full.page,
+      selector: '#x',
+      value: '',
+      native: async () => undefined,
+    });
+    expect(full.events.slice(-2)).toEqual(['press:ControlOrMeta+A', 'press:Backspace']);
+    const empty = fillPage({ typed: true, hasValue: false });
+    await humanFill({
+      ...base,
+      page: empty.page,
+      selector: '#x',
+      value: '',
+      native: async () => undefined,
+    });
+    expect(empty.events).toEqual([]);
+  });
+
+  it('stays native for other fields and when the field cannot be read', async () => {
+    for (const target of [{ typed: false, hasValue: false }, 'throws'] as const) {
+      const { page, events } = fillPage(target);
+      let native = 0;
+      await humanFill({
+        ...base,
+        page,
+        selector: '#x',
+        value: 'v',
+        native: async () => void native++,
+      });
+      expect(native).toBe(1);
+      expect(events).toEqual([]);
+    }
+  });
+
+  it('pins the typed input types', () => {
+    expect([...TYPED_INPUT_TYPES].sort()).toEqual(
+      ['', 'email', 'number', 'password', 'search', 'tel', 'text', 'url'].sort(),
+    );
+  });
+});
+
+describe('bringIntoView (D-89)', () => {
+  it('in view: no wheel, no fallback', () => {
+    expect(inView({ x: 10, y: 10, width: 100, height: 20 }, { width: 800, height: 600 })).toBe(
+      true,
+    );
+    expect(inView({ x: 10, y: 900, width: 100, height: 20 }, { width: 800, height: 600 })).toBe(
+      false,
+    );
+    expect(inView({ x: 10, y: 20, width: 100, height: 2_000 }, { width: 800, height: 600 })).toBe(
+      true,
+    );
+  });
+
+  it('wheels an off-screen target to 30–60 % of the viewport height', async () => {
+    let y = 1_500;
+    const wheels: number[] = [];
+    const page = {
+      viewportSize: () => ({ width: 800, height: 600 }),
+      mouse: {
+        move: async () => undefined,
+        down: async () => undefined,
+        up: async () => undefined,
+        wheel: async (_dx: number, dy: number) => {
+          wheels.push(dy);
+          y -= dy;
+        },
+      },
+    };
+    let fallback = 0;
+    const box = await bringIntoView({
+      page,
+      tracker: new CursorTracker(),
+      rng: seededRng('in'),
+      sleep: noSleep,
+      timeout: 30_000,
+      locator: {
+        waitFor: async () => undefined,
+        boundingBox: async () => ({ x: 100, y, width: 100, height: 20 }),
+        scrollIntoViewIfNeeded: async () => void fallback++,
+        evaluate: async <R>() => ({ point: { x: 400, y: 300 } }) as R,
+      },
+    });
+    expect(fallback).toBe(0);
+    expect(wheels.length).toBeGreaterThan(5);
+    for (const d of wheels.slice(0, -1)) expect(Math.abs(d)).toBe(notchPx());
+    const centre = (box?.y ?? 0) + 10;
+    expect(centre).toBeGreaterThanOrEqual(0.3 * 600 - 1);
+    expect(centre).toBeLessThanOrEqual(0.6 * 600 + 1);
+  });
+
+  it('falls back to scrollIntoViewIfNeeded when the wheel moves nothing', async () => {
+    let fallback = 0;
+    const page = {
+      viewportSize: () => ({ width: 800, height: 600 }),
+      mouse: {
+        move: async () => undefined,
+        down: async () => undefined,
+        up: async () => undefined,
+        wheel: async () => undefined,
+      },
+    };
+    await bringIntoView({
+      page,
+      tracker: new CursorTracker(),
+      rng: seededRng('stuck'),
+      sleep: noSleep,
+      timeout: 30_000,
+      locator: {
+        waitFor: async () => undefined,
+        boundingBox: async () => ({ x: 100, y: 1_500, width: 100, height: 20 }),
+        scrollIntoViewIfNeeded: async () => void fallback++,
+        evaluate: async <R>() => ({ point: { x: 400, y: 300 } }) as R,
+      },
+    });
+    expect(fallback).toBe(1);
   });
 });

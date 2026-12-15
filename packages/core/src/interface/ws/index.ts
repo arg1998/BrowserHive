@@ -83,6 +83,9 @@ export function createRealtimeHub(deps: CreateRealtimeHubDeps): Realtime {
     ...(deps.quality !== undefined && { quality: deps.quality }),
     ...(deps.graceMs !== undefined && { graceMs: deps.graceMs }),
     ...(deps.onOperatorPointer !== undefined && { onOperatorPointer: deps.onOperatorPointer }),
+    ...(deps.beforeOperatorInput !== undefined && {
+      beforeOperatorInput: deps.beforeOperatorInput,
+    }),
     ...(deps.onViewportChanged !== undefined && { onViewportChanged: deps.onViewportChanged }),
     ...(audit !== undefined && {
       onOperatorInput: (sessionId, actor, kind) => audit.record(sessionId, actor, kind),

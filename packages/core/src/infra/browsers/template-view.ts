@@ -54,6 +54,8 @@ export interface TemplateViewHost extends SessionHost {
    */
   keepMinimized(page: Page): Promise<void>;
   /** Runs a tool call on `pages`; their windows it restored are minimized again (D-77). */
+  /** The operator restored the window of `page` by hand (D-77). Never rejects. */
+  restoredByOperator(page: Page): Promise<boolean>;
   keepMinimizedAround<T>(pages: readonly Page[], run: () => Promise<T>): Promise<T>;
   /** Resizes the window of `page` on a headed host (never moves it). */
   resizeWindow(page: Page, width: number, height: number): Promise<void>;
@@ -177,6 +179,16 @@ export class TemplateSessionView implements SessionView {
   aroundAction<T>(run: () => Promise<T>): Promise<T> {
     if (!this.keptMinimized() || this.owner.recording) return run();
     return this.owner.keepMinimizedAround(this.pages(), run);
+  }
+
+  /**
+   * The operator's: a sign-in recording is open on the host, or the operator restored the page's
+   * window by hand where agent windows are kept minimized (D-77).
+   */
+  async operatorWindow(page: Page): Promise<boolean> {
+    if (this.owner.recording) return true;
+    if (!this.keptMinimized()) return false;
+    return await this.owner.restoredByOperator(page);
   }
 
   /** Never while a sign-in window is open: a resize must not restore a minimized agent window. */

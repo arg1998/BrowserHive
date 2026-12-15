@@ -30,7 +30,8 @@
 import type { Vector } from './bezier.ts';
 import { sleep as defaultSleep, type Sleep } from './clock.ts';
 import { humanPath, type PathOptions, pointInsideBox } from './path.ts';
-import { clamp, type Rng, uniform, uniformInt } from './rng.ts';
+import { clamp, logNormal, type Rng, uniform, uniformInt } from './rng.ts';
+import { planWheel } from './wheel.ts';
 
 /** A rectangle in viewport coordinates, as returned by Playwright's `locator.boundingBox()`. */
 export interface BoundingBox {
@@ -126,6 +127,17 @@ export interface CursorOptions {
 export const DEFAULT_PRESS_DWELL = { min: 45, max: 120 } as const;
 /** Inter-click gap 60–110 ms (spec 02 §7). */
 export const DEFAULT_INTER_CLICK = { min: 60, max: 110 } as const;
+/**
+ * Settle between arriving on a target and pressing it: log-normal (median, sigma) clamped to
+ * [min, max] ms (spec 02 §7). A hand that presses the instant it arrives is a machine.
+ */
+export const PRE_PRESS_SETTLE = { median: 110, sigma: 0.5, min: 40, max: 350 } as const;
+
+/** One draw of {@link PRE_PRESS_SETTLE}. */
+export function prePressSettle(rng: Rng): number {
+  const s = PRE_PRESS_SETTLE;
+  return Math.round(clamp(logNormal(rng, Math.log(s.median), s.sigma), s.min, s.max));
+}
 
 /**
  * Walk the pointer from its current position to `target` along a humanized path, sleeping each step's
@@ -186,6 +198,7 @@ export async function clickBox(
       : { x: box.x + options.position.x, y: box.y + options.position.y };
 
   await moveTo(page, tracker, target, options);
+  await wait(prePressSettle(options.rng));
 
   const dwell = options.pressDwellMs ?? DEFAULT_PRESS_DWELL;
   const gap = options.interClickMs ?? DEFAULT_INTER_CLICK;
@@ -215,47 +228,39 @@ export async function hoverBox(
 export interface ScrollOptions {
   readonly rng: Rng;
   readonly sleep?: Sleep;
-  /** Inclusive bounds on how many wheel notches the delta is split across. */
-  readonly chunks?: { readonly min: number; readonly max: number };
-  /** Inclusive bounds (ms) on the pause between notches. */
-  readonly pauseMs?: { readonly min: number; readonly max: number };
+  /** Pixels per notch (default: the host platform's, `notchPx` in `wheel.ts`). */
+  readonly notch?: number;
+  /** Time the wheel may take (ms); the rest is returned for a native scroll. Absent: no budget. */
+  readonly budgetMs?: number;
+  /** Quick pacing (a restore). */
+  readonly fast?: boolean;
 }
 
-/** Scroll notches 3–7 (spec 02 §7). */
-export const DEFAULT_SCROLL_CHUNKS = { min: 3, max: 7 } as const;
-/** Pause between notches 40–90 ms (spec 02 §7). */
-export const DEFAULT_SCROLL_PAUSE = { min: 40, max: 90 } as const;
-
 /**
- * Scroll by a delta using real wheel events, split into several notches with pauses.
+ * Scroll by a delta using real wheel events: fixed-size notches in flicks (`wheel.ts`), the exact
+ * remainder as the last notch.
  *
  * Wheel events rather than `window.scrollBy()`, which fires **no wheel events at all** — a page that
- * listens for `wheel` sees the document scroll with nothing having caused it. Splitting the delta
- * also matches how a physical wheel or trackpad actually delivers scroll: in bursts, not one jump.
+ * listens for `wheel` sees the document scroll with nothing having caused it.
+ *
+ * @returns what was not wheeled (over `MAX_WHEEL_NOTCHES` or the budget), for the caller to
+ *   scroll natively; `{0, 0}` normally.
  */
 export async function scrollBy(
   page: CursorPage,
   deltaX: number,
   deltaY: number,
   options: ScrollOptions,
-): Promise<void> {
+): Promise<{ readonly x: number; readonly y: number }> {
   const wait = options.sleep ?? defaultSleep;
-  const bounds = options.chunks ?? DEFAULT_SCROLL_CHUNKS;
-  const pause = options.pauseMs ?? DEFAULT_SCROLL_PAUSE;
-  const chunks = uniformInt(options.rng, bounds.min, bounds.max);
-
-  let sentX = 0;
-  let sentY = 0;
-  for (let i = 1; i <= chunks; i++) {
-    // Compute each notch from the cumulative target so rounding never loses or gains pixels.
-    const targetX = Math.round((deltaX * i) / chunks);
-    const targetY = Math.round((deltaY * i) / chunks);
-    const stepX = targetX - sentX;
-    const stepY = targetY - sentY;
-    sentX = targetX;
-    sentY = targetY;
-    if (stepX === 0 && stepY === 0) continue;
-    if (i > 1) await wait(uniformInt(options.rng, pause.min, pause.max));
-    await page.mouse.wheel(stepX, stepY);
+  const plan = planWheel(deltaX, deltaY, options.rng, {
+    ...(options.notch !== undefined && { notch: options.notch }),
+    ...(options.budgetMs !== undefined && { budgetMs: options.budgetMs }),
+    ...(options.fast !== undefined && { fast: options.fast }),
+  });
+  for (const step of plan.steps) {
+    if (step.delayMs > 0) await wait(step.delayMs);
+    await page.mouse.wheel(step.dx, step.dy);
   }
+  return plan.remainder;
 }

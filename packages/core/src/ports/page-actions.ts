@@ -30,6 +30,24 @@ export interface HumanTypeInput extends PointerActionInput {
   readonly onProgress?: (typed: number, total: number) => void;
 }
 
+/** `fill` decorator input. */
+export interface HumanFillInput extends PointerActionInput {
+  readonly value: string;
+  /** Progress callback (typed, total) for long values. */
+  readonly onProgress?: (typed: number, total: number) => void;
+}
+
+/** What a settled tool call hands idle reading (D-89): the page, and how to re-check it may read. */
+export interface IdleArm {
+  readonly page: Page;
+  /** The tool that just ran (`hover`: idle only rests the hand on the hovered element). */
+  readonly lastTool: string;
+  /** A press can neither raise nor focus a window (exclusive, headless): reading selection allowed. */
+  readonly pressSafe: boolean;
+  /** Re-checked before every glance: live, humanized, not held by a site, the page still active. */
+  readonly eligible: () => Promise<boolean>;
+}
+
 /** `scroll(mode='by')` decorator input. */
 export interface HumanScrollInput {
   readonly page: Page;
@@ -37,6 +55,8 @@ export interface HumanScrollInput {
   readonly deltaY: number;
   /** Move the pointer here first (a scroll container's visible centre): the wheel scrolls what is under it. */
   readonly at?: { readonly x: number; readonly y: number };
+  /** Time the wheel may take (ms); the rest is returned. */
+  readonly budgetMs?: number;
 }
 
 /** What the caller knows about a failed driver call (fills the detail slots the prose lacks). */
@@ -92,8 +112,45 @@ export interface PageActions {
   humanHover(sessionId: string, input: PointerActionInput): Promise<void>;
   /** Humanized typing (log-normal cadence, corrected typos). */
   humanType(sessionId: string, input: HumanTypeInput): Promise<void>;
-  /** Humanized relative scroll via real wheel notches. */
-  humanScroll(sessionId: string, input: HumanScrollInput): Promise<void>;
+  /**
+   * Humanized relative scroll via real wheel notches. Resolves with what was not wheeled (over 60
+   * notches or the budget), for the caller to scroll natively.
+   */
+  humanScroll(
+    sessionId: string,
+    input: HumanScrollInput,
+  ): Promise<{ readonly x: number; readonly y: number }>;
+  /** Humanized `fill`: typed into text-like fields, native for every other field. */
+  humanFill(sessionId: string, input: HumanFillInput): Promise<void>;
+  /** A key hold (ms) for a humanized `press_key`. */
+  keyHoldMs(sessionId: string): number;
+  /**
+   * Brings the element into view by wheel and moves the pointer onto it without pressing
+   * (`select_option`, `drag_and_drop`). The point relative to the element's box and a step count
+   * (8–20) for a drag that starts there, or `null` (the native call that follows reports why).
+   * Never throws.
+   */
+  approach(
+    sessionId: string,
+    input: Omit<PointerActionInput, 'native'>,
+  ): Promise<{ readonly x: number; readonly y: number; readonly steps: number } | null>;
+  /** `scroll(mode='selector')` humanized: by wheel, `native` for what the wheel cannot reach. */
+  humanScrollIntoView(sessionId: string, input: PointerActionInput): Promise<void>;
+  /** A point whose wheel scrolls the document (not an inner scroller, not a link); `null`: none. */
+  documentWheelPoint(
+    sessionId: string,
+    page: Page,
+  ): Promise<{ readonly x: number; readonly y: number } | null>;
+  /**
+   * A tool call of the session starts (D-89): idle reading stops and what it changed is put back
+   * (scroll offset, a reading selection). Resolves when the call may run; never rejects.
+   * `hostKey`: the template id for a template session (one hand per browser), else the session id.
+   */
+  idleHold(sessionId: string, hostKey: string): Promise<void>;
+  /** The call ended: at the session's last one, idle arms on `next` (`null`: stays off). */
+  idleRelease(sessionId: string, hostKey: string, next: IdleArm | null): void;
+  /** Operator input: idle stops at once and puts nothing back (the operator's state is the truth). */
+  idleAbort(sessionId: string): void;
   /** Estimated wall-clock cost of humanizing `text`, so a caller can size its timeout. */
   estimateTypingMs(text: string): number;
   /**
@@ -103,7 +160,7 @@ export interface PageActions {
   observeExternalMove(sessionId: string, page: Page, x: number, y: number): void;
   /** Drops the cursor mirror of `page` (after a viewport resize). */
   invalidateCursor(sessionId: string, page: Page): void;
-  /** Releases per-session humanize state once the session is gone. */
+  /** Releases per-session humanize state (idle reading included) once the session is gone. */
   forgetSession(sessionId: string): void;
   /** Maps a Playwright error onto a registry `AppError`, or `null` when the prose matches no row. */
   classifyError(err: unknown, context: DriverErrorContext): AppError | null;

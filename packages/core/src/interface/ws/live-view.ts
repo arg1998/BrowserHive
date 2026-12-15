@@ -59,6 +59,11 @@ export interface LiveViewDeps {
   /** `--screencastQuality`. */
   readonly quality?: number;
   readonly graceMs?: number;
+  /**
+   * Before an operator input is dispatched (takeover): idle reading stops and puts nothing back
+   * (D-89), so it never fights the operator's hand.
+   */
+  readonly beforeOperatorInput?: (session: Session) => void;
   /** Humanize cursor resync after an accepted operator mouse input (takeover). */
   readonly onOperatorPointer?: (session: Session, x: number, y: number) => void;
   /** Humanize cursor invalidation after a viewport change. */
@@ -211,6 +216,11 @@ export class LiveView {
     actor: OperatorActor,
   ): Promise<void> {
     const session = this.requireLive(sessionId);
+    try {
+      this.deps.beforeOperatorInput?.(session);
+    } catch (error) {
+      this.log.debug('idle abort failed', { session_id: sessionId, err: error });
+    }
     const bridge = await this.queue.run(sessionId, async () => {
       const opened = await this.ensureBridge(sessionId);
       if (opened.viewers.size === 0) this.scheduleStop(sessionId, opened);

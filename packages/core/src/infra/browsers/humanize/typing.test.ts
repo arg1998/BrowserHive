@@ -5,12 +5,14 @@ import { seededRng } from './rng.ts';
 import {
   DEFAULT_TYPING_OPTIONS,
   fitToBudget,
+  KEY_HOLD_MS,
   neighbourKey,
   performTyping,
   planDuration,
   planTyping,
   type TypingAction,
   type TypingKeyboard,
+  withHolds,
 } from './typing.ts';
 
 /** Reassemble what a plan would leave in the field, honouring backspaces. */
@@ -91,11 +93,15 @@ describe('planTyping', () => {
 
   it('emits a Backspace correction whenever it emits a typo, with the notice pause in 120–380 ms', () => {
     const plan = planTyping('aaaaaaaaaaaaaaaaaaaa', seededRng('typo'), { typoRate: 1 });
-    const backspaces = plan.filter((a) => a.kind === 'key' && a.key === 'Backspace');
+    const backspaces = plan.flatMap((a, i) =>
+      a.kind === 'key' && a.key === 'Backspace' ? [{ a, before: plan[i - 1] }] : [],
+    );
     expect(backspaces).toHaveLength(20);
-    for (const b of backspaces) {
-      expect(b.delayMs).toBeGreaterThanOrEqual(120);
-      expect(b.delayMs).toBeLessThanOrEqual(380);
+    // The notice pause is press-to-press: the typo's hold is taken out of the delay.
+    for (const { a, before } of backspaces) {
+      const pressToPress = a.delayMs + (before?.holdMs ?? 0);
+      expect(pressToPress).toBeGreaterThanOrEqual(120);
+      expect(pressToPress).toBeLessThanOrEqual(380);
     }
     expect(render(plan)).toBe('aaaaaaaaaaaaaaaaaaaa');
   });
@@ -179,5 +185,60 @@ describe('DEFAULT_TYPING_OPTIONS', () => {
       typoNoticeMs: { min: 120, max: 380 },
       intervalBounds: { min: 25, max: 900 },
     });
+  });
+});
+
+describe('key holds (D-89)', () => {
+  it('pins KEY_HOLD_MS', () => {
+    expect(KEY_HOLD_MS).toEqual({ median: 85, sigma: 0.3, min: 40, max: 180 });
+  });
+
+  it('every step carries a hold within bounds, never longer than the next interval allows', () => {
+    for (let i = 0; i < 20; i++) {
+      const plan = planTyping('The quick brown fox, jumps over it.', seededRng(`h${i}`));
+      for (const action of plan) {
+        expect(action.holdMs).toBeGreaterThanOrEqual(40);
+        expect(action.holdMs).toBeLessThanOrEqual(180);
+      }
+    }
+  });
+
+  it('keeps press-to-press timing: delay + previous hold equals the planned interval', () => {
+    const raw: TypingAction[] = [0, 130, 90, 200, 44, 30, 160, 25, 400].map((delayMs, k) => ({
+      kind: 'text',
+      text: String(k),
+      delayMs,
+    }));
+    for (let i = 0; i < 20; i++) {
+      const held = withHolds(raw, seededRng(`d${i}`));
+      expect(held[0]?.delayMs).toBe(0);
+      for (let k = 1; k < held.length; k++) {
+        const planned = raw[k]?.delayMs ?? 0;
+        const got = (held[k]?.delayMs ?? 0) + (held[k - 1]?.holdMs ?? 0);
+        // Exact when the interval leaves room for the shortest hold and a 5 ms gap; else later.
+        if (planned >= 45) expect(got).toBe(planned);
+        else expect(got).toBeGreaterThanOrEqual(planned);
+      }
+    }
+  });
+
+  it('passes the hold to the keyboard as `delay`', async () => {
+    const calls: string[] = [];
+    await performTyping(
+      {
+        type: async (text, options) => {
+          calls.push(`type:${text}:${options?.delay}`);
+        },
+        press: async (key, options) => {
+          calls.push(`press:${key}:${options?.delay}`);
+        },
+      },
+      [
+        { kind: 'text', text: 'a', delayMs: 0, holdMs: 77 },
+        { kind: 'key', key: 'Backspace', delayMs: 0, holdMs: 66 },
+      ],
+      async () => undefined,
+    );
+    expect(calls).toEqual(['type:a:77', 'press:Backspace:66']);
   });
 });

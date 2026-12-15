@@ -178,6 +178,7 @@ export async function openHttpListener(
       eventId: () => domain.ids.eventId(),
     },
     quality: config.screencastQuality,
+    beforeOperatorInput: (session) => pageActions.idleAbort(session.id),
     onOperatorPointer: (session, x, y) => {
       try {
         pageActions.observeExternalMove(session.id, sessions.page(session), x, y);
