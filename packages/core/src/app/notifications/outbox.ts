@@ -543,7 +543,7 @@ export class NotificationOutbox {
       });
       await r.notificationChannels.recordSuccess(job.channelId, done);
     });
-    this.deps.registry.setCachedStatus(job.channelId, entry.record.status, 0);
+    this.deps.registry.setCachedHealth(job.channelId, { failureCount: 0, lastOkAt: done });
     this.count(entry.record.kind, 'sent');
     this.changed(job.channelId, job.notificationId);
   }
@@ -640,10 +640,15 @@ export class NotificationOutbox {
       status: patch.status,
       code: e.code,
     });
+    if (health) {
+      this.deps.registry.setCachedHealth(job.channelId, {
+        failureCount: failures,
+        lastError: detail,
+        lastFailureAt: now,
+      });
+    }
     if (health && failures >= this.opts.breakerThreshold && entry.record.status === 'active') {
       await this.breakChannel(entry, failures, detail, now);
-    } else if (health) {
-      this.deps.registry.setCachedStatus(job.channelId, entry.record.status, failures);
     }
   }
 
@@ -716,6 +721,7 @@ export class NotificationOutbox {
         await r.notificationChannelMessages.markDeleted(job.channelId, job.notificationId, done);
         await r.notificationChannels.recordSuccess(job.channelId, done);
       });
+      this.deps.registry.setCachedHealth(job.channelId, { failureCount: 0, lastOkAt: done });
       if (cm.expiresAt !== null && done - cm.expiresAt > this.opts.lateDeleteMs) {
         this.log.info('late message delete', {
           channel: entry.record.name,
