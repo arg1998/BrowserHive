@@ -79,6 +79,8 @@ describe('the registry client in a server', () => {
     try {
       await until(() => fake.paths.length >= 4);
       await until(() => seen.ctx?.domain?.sitePacks.status().index_version === 10);
+      // The index is applied before the check records its outcome: wait for both.
+      await until(() => seen.ctx?.domain?.sitePacks.status().last_outcome != null);
       expect(fake.paths).toEqual([
         '/registry/v1/keys.json',
         '/registry/v1/keys.json.sig',
