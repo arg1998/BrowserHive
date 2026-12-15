@@ -28,7 +28,7 @@ Help text is generated from the configuration schema, so `browserhive --help` al
 Resolves the configuration, opens storage (migrating the database if needed), starts the listener and prints the banner:
 
 ```
- BrowserHive 0.2.0  ·  bun 1.4.2  ·  patchright 1.63.0
+ BrowserHive 0.2.0  ·  bun 1.4.2  ·  patchright 1.66.0
  MCP        http://127.0.0.1:9876/mcp            (auth: token)
  Dashboard  http://127.0.0.1:9876/               (admin)
  Data dir   /home/me/.local/share/browserhive     (db v6, 12 MiB, 3 backups)
@@ -350,7 +350,7 @@ Like `channels`, they talk to the running server: `--url` defaults to the config
 ## `version`
 
 ```
-browserhive 0.3.0 (bun 1.4.2, sqlite 3.53.2, patchright 1.63.0)
+browserhive 0.3.0 (bun 1.4.2, sqlite 3.53.2, patchright 1.66.0)
 ```
 
 `--json` for scripts.
