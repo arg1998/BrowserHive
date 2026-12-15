@@ -16,6 +16,7 @@ import { InProcessEventBus } from '../events/bus.ts';
 import type { DomainEvents } from '../events/catalog.ts';
 import { SessionService } from '../sessions/session-service.ts';
 import { FakeSessionDirFs, testConfig } from '../sessions/test-support.ts';
+import { TemplateHostOperations } from './host-operations.ts';
 import { RESTART_BACKOFF_MS } from './host-state.ts';
 import { TemplateHostSupervisor } from './host-supervisor.ts';
 
@@ -234,6 +235,31 @@ describe('TemplateHostSupervisor host lifecycle', () => {
     expect(supervisor.host(template.templateId)).toMatchObject({ state: 'running', restarts: 1 });
     await Promise.resolve();
     expect(sessions.listAll().filter((s) => !s.dead)).toHaveLength(0);
+  });
+
+  it('an operator start or restart of a crashed host starts it now, not after the backoff', async () => {
+    const { supervisor, launcher, sessions, clock } = setup();
+    const template = templateRecord();
+    await supervisor.launch(request(template, 'one'));
+    launcher.last.exit();
+    expect(supervisor.host(template.templateId).state).toBe('crashed');
+    // The dashboard offers Restart on a crashed host; the backoff may be minutes long.
+    const ops = new TemplateHostOperations({
+      supervisor,
+      sessions,
+      launcher: {},
+      dataDir: '/data',
+      logger: new CollectingLogger(),
+      clock,
+      drainTimeoutMs: 60_000,
+    });
+    await ops.restartHost(template);
+    expect(supervisor.host(template.templateId)).toMatchObject({ state: 'running' });
+    expect(launcher.hosts).toHaveLength(2);
+    // The cancelled backoff starts nothing more.
+    await clock.advance(RESTART_BACKOFF_MS[0] ?? 0);
+    await flush();
+    expect(launcher.hosts).toHaveLength(2);
   });
 
   it('five failures within 30 minutes set failed, report TEMPLATE_HOST_FAILED, and answer TEMPLATE_DISABLED', async () => {

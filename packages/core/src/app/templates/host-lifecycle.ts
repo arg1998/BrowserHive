@@ -195,11 +195,15 @@ export class HostLifecycle {
     return this.state === state;
   }
 
-  /** An operator restart clears `failed` and the failure window (spec 13 §3.2). */
+  /**
+   * An operator start or restart clears `failed` and the failure window, and ends a crashed host's
+   * backoff, so the start that follows runs now (spec 13 §3.2).
+   */
   clearFailure(): void {
     this.failures.clear();
     this.failure = null;
-    if (this.state === 'failed') this.enter('stopped');
+    if (this.state === 'crashed') this.cancelRestart();
+    if (this.state === 'failed' || this.state === 'crashed') this.enter('stopped');
   }
 
   private launch(): Promise<TemplateHost> {
