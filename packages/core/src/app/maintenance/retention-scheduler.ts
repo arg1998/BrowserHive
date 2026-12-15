@@ -16,6 +16,12 @@ import { type IntervalScheduler, realIntervalScheduler } from './timer.ts';
 
 /** Sweep cadence: every 6 hours (spec 03 §7.1); retention is day-granular, so more often buys nothing. */
 export const DEFAULT_RETENTION_INTERVAL_MS = 6 * 60 * 60 * 1000;
+/**
+ * Delay of the first pass after start (capped by the interval). Not a whole interval: a server
+ * restarted more often than every 6 h (a stdio server lives only as long as its client) would
+ * otherwise never prune; a short delay still keeps sweep I/O out of startup.
+ */
+export const RETENTION_FIRST_DELAY_MS = 2 * 60 * 1000;
 /** Audit class window when no config key overrides it (spec 03 §7.1). */
 export const DEFAULT_AUDIT_RETENTION_DAYS = 90;
 /** Degradation code raised by failing passes. */
@@ -58,6 +64,8 @@ export interface RetentionSchedulerDeps {
   /** Artifact outbox depth for `artifacts_pending`. */
   readonly outbox?: { count(): Promise<number> };
   readonly intervalMs?: number;
+  /** Delay of the first pass; default {@link RETENTION_FIRST_DELAY_MS}, never above the interval. */
+  readonly firstDelayMs?: number;
   readonly scheduler?: IntervalScheduler;
 }
 
@@ -86,13 +94,23 @@ export class RetentionScheduler {
     this.log = deps.logger.child({ module: 'retention' });
   }
 
-  /** Starts the timer; the first pass runs after one interval so startup does no sweep I/O. Idempotent. */
+  /**
+   * Starts the timer: the first pass runs `firstDelayMs` after start (so startup does no sweep
+   * I/O), then every interval. Idempotent.
+   */
   start(): void {
     if (this.cancel !== undefined) return;
     this.startedAt = this.deps.clock.now();
-    this.cancel = (this.deps.scheduler ?? realIntervalScheduler).setInterval(() => {
+    const scheduler = this.deps.scheduler ?? realIntervalScheduler;
+    const run = (): void => {
       void this.tick().catch((err: unknown) => this.report(err));
-    }, this.intervalMs);
+    };
+    const cancelFirst = scheduler.setInterval(() => {
+      cancelFirst();
+      this.cancel = scheduler.setInterval(run, this.intervalMs);
+      run();
+    }, this.firstDelayMs);
+    this.cancel = () => cancelFirst();
   }
 
   /** Stops the timer. Idempotent. */
@@ -154,7 +172,10 @@ export class RetentionScheduler {
       bytes: this.deps.policy.retentionBytes,
       last_run_at: this.last?.at ?? null,
       last_result: this.last?.outcome ?? null,
-      next_run_at: this.cancel === undefined || base === undefined ? null : base + this.intervalMs,
+      next_run_at:
+        this.cancel === undefined || base === undefined
+          ? null
+          : base + (this.last === undefined ? this.firstDelayMs : this.intervalMs),
       pruned_rows: this.last?.prunedRows ?? 0,
       artifacts_pending: this.artifactsPending,
     };
@@ -162,6 +183,10 @@ export class RetentionScheduler {
 
   private get intervalMs(): number {
     return this.deps.intervalMs ?? DEFAULT_RETENTION_INTERVAL_MS;
+  }
+
+  private get firstDelayMs(): number {
+    return Math.min(this.deps.firstDelayMs ?? RETENTION_FIRST_DELAY_MS, this.intervalMs);
   }
 
   private settle(at: number, result: RetentionResult): RetentionRun {

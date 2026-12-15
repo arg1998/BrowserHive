@@ -39,7 +39,7 @@
   },
   "devDependencies": {
     "@happy-dom/global-registrator": "^21.0.4",
-    "@playwright/test": "1.63.0",
+    "@playwright/test": "1.66.0",
     "@tailwindcss/vite": "4.3.3",
     "@tanstack/router-plugin": "1.168.38",
     "@testing-library/dom": "^10.4.2",

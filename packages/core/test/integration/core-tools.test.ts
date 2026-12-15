@@ -55,6 +55,21 @@ describe('core tools end-to-end (real Chromium)', () => {
     expect(textOf(result)).toStartWith('[ELEMENT_NOT_ACTIONABLE]');
   });
 
+  it('go_back and go_forward with timeout 0 wait without a limit instead of timing out at once', async () => {
+    const h = state.harness;
+    const id = await h.launch();
+    await h.callJson('navigate', { session_id: id, url: state.fixture.url('/slow?ms=800') });
+    await h.callJson('navigate', { session_id: id, url: state.fixture.url('/') });
+    // `0` is "no timeout" for every tool; it answered NAVIGATION_TIMEOUT "within 0 ms" before.
+    const back = await h.callJson<{ url: string }>('go_back', { session_id: id, timeout: 0 });
+    expect(back.url).toContain('/slow?ms=800');
+    const forward = await h.callJson<{ url: string }>('go_forward', {
+      session_id: id,
+      timeout: 0,
+    });
+    expect(forward.url).toBe(state.fixture.url('/'));
+  });
+
   it('navigate records HTTP 404 as a soft failure', async () => {
     const h = state.harness;
     const id = await h.launch();

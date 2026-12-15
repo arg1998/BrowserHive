@@ -211,13 +211,12 @@ for (const stealth of STEALTH_LEGS) {
       expect(await savedCopy(page, clipboard)).toEqual(['true', 'planted-by-saved']);
       expect(clipboardNeedsRestart(host.context)).toBe(true);
       // A sandboxed `srcdoc` frame loaded after the change: a browser started without the
-      // sandboxed-frames switch (stealth off, the switch off) runs it out of process, where no
-      // init script reaches it until the restart (verify #84 N1, measured; templates.md and D56).
+      // sandboxed-frames switch (stealth off, the switch off) runs it out of process. Up to
+      // Patchright 1.63 no init script reached it until the restart (verify #84 N1); since D-88
+      // its process gets the context's init scripts before it runs (measured, Patchright 1.66).
       expect(await press(page, 'sandbox-add')).toBe('loaded');
       await clipboard.seed('operator text', page);
-      expect(await press(await frameById(page, 'sandbox-late'), 'own-copy')).toBe(
-        stealth === 'off' ? 'true' : 'false',
-      );
+      expect(await press(await frameById(page, 'sandbox-late'), 'own-copy')).toBe('false');
       // A document loaded afterwards is fully covered.
       await page.reload();
       expect(await savedCopy(page, clipboard)).toEqual(['false', 'operator text']);
@@ -303,11 +302,9 @@ for (const stealth of STEALTH_LEGS) {
       expect(await press(frameOf(page, 'cdn-a.test'), 'frame-copy')).toBe('false');
       expect(clipboardNeedsRestart(host.context)).toBe(true);
       await page.reload();
-      await expectAllowed(page, clipboard, ['sub.site-a.test']);
-      // Measured (Patchright 1.63): in a tab open at the change, a cross-site (out-of-process)
-      // frame keeps getting the init script after it was removed, reloads included, until the tab
-      // closes or the browser restarts. If this starts failing, update templates.md and D56.
-      expect(await press(frameOf(page, 'cdn-a.test'), 'frame-copy')).toBe('false');
+      // Up to Patchright 1.63 a cross-site (out-of-process) frame of a tab open at the change kept
+      // getting the removed init script until the tab closed; on 1.66 a reload is enough (measured).
+      await expectAllowed(page, clipboard);
       // A tab opened afterwards is the browser's own behaviour throughout.
       const fresh = await setUp(world);
       await expectAllowed(fresh.page, fresh.clipboard);

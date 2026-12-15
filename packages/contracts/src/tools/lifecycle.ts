@@ -114,6 +114,7 @@ export const LAUNCH_SESSION = defineTool({
     'TEMPLATE_UNAVAILABLE',
     'TEMPLATE_DISABLED',
     'TEMPLATE_NEEDS_LOGIN',
+    'BROWSER_CRASHED',
   ],
   since: SINCE,
 });

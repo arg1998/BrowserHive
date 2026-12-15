@@ -1,10 +1,16 @@
 ---
 // Landing page. Every claim here comes from the README and docs; keep them in step.
+import { getEntry } from 'astro:content';
 import LogoMark from '../components/LogoMark.astro';
 import Site from '../layouts/Site.astro';
+import { countTools } from '../lib/tool-count.ts';
 import { latest } from '../lib/versions.ts';
 
 const docs = latest.base;
+
+/** From the generated tool reference, so the page cannot go stale when a release adds tools. */
+const toolCount = countTools((await getEntry('docs', 'docs/reference/tools'))?.body ?? '');
+if (toolCount === 0) throw new Error('index.astro: no tools found in docs/reference/tools.md');
 
 const installs = [
   { id: 'bun', label: 'bun', cmd: 'bun add -g browserhive' },
@@ -351,7 +357,7 @@ function highlight(code: string, lang: string): string {
     <div class="wrap">
       <div class="section-head">
         <p class="eyebrow"><span class="hexdot"></span>What you get</p>
-        <h2>46 MCP tools. One local server.<br /><span class="muted">Every hard part handled.</span></h2>
+        <h2>{toolCount} MCP tools. One local server.<br /><span class="muted">Every hard part handled.</span></h2>
       </div>
       <div class="bento">
         {
@@ -553,7 +559,7 @@ function highlight(code: string, lang: string): string {
   <section class="section stats-sec">
     <div class="wrap">
       <ul class="stats">
-        <li><b>44</b><span>MCP tools with a frozen contract</span></li>
+        <li><b>{toolCount}</b><span>MCP tools with a frozen contract</span></li>
         <li><b>1</b><span>port for MCP, API, WebSocket and dashboard</span></li>
         <li><b>0</b><span>bytes leave your machine until you turn on telemetry or notifications</span></li>
         <li><b>MIT</b><span>licensed, specified before it is coded</span></li>

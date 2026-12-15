@@ -75,6 +75,16 @@ const GRAMMARS: readonly (readonly [string, string])[] = [
   ['url', 'absolute `http:` or `https:` URL.'],
 ];
 
+/**
+ * A key's grammar text with its quoted examples (`'2h'`, `'https://…'`) as code spans, so a
+ * Markdown renderer does not autolink an example URL as if it were a page to visit.
+ *
+ * @returns The Type cell's text.
+ */
+function grammarText(grammar: string): string {
+  return grammar.replace(/'([^']+)'/g, (_, example: string) => inlineCode(example));
+}
+
 function defaultText(meta: KeyMeta): string {
   if (meta.derivedFrom !== undefined) return DERIVED_TEXT[meta.derivedFrom];
   if (meta.defaultText !== undefined) return inlineCode(meta.defaultText);
@@ -108,7 +118,7 @@ function keySection(key: ConfigKey): string {
     ['CLI flag', inlineCode(names.cli)],
     ['Environment', inlineCode(names.env)],
     ['Config file', meta.cliOnly ? 'not accepted' : inlineCode(`"${names.json}"`)],
-    ['Type', meta.grammar ?? 'string'],
+    ['Type', meta.grammar === undefined ? 'string' : grammarText(meta.grammar)],
     ['Default', defaultText(meta)],
   ];
   if (meta.examples !== undefined && meta.examples.length > 0) {

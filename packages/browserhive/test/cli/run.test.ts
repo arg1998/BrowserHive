@@ -9,7 +9,7 @@ import { cliHarness, probeState, storageState } from './helpers.ts';
 
 describe('version', () => {
   it('--version, -v and version print the one-line format', async () => {
-    const line = 'browserhive 0.1.0 (bun 1.4.2, sqlite 3.53.2, patchright 1.63.0)\n';
+    const line = 'browserhive 0.1.0 (bun 1.4.2, sqlite 3.53.2, patchright 1.66.0)\n';
     for (const argv of [['--version'], ['-v'], ['version']]) {
       const run = await cliHarness({ argv });
       expect(run.code).toBe(0);

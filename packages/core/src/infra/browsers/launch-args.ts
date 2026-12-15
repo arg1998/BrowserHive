@@ -14,6 +14,17 @@ import {
  * stealth, together with the sandboxed-frames switch (`sandboxedFramesArgs`, D-79).
  */
 export const STEALTH_ARGS: readonly string[] = ['--disable-blink-features=AutomationControlled'];
+/**
+ * Switches that keep background tabs, occluded and minimized windows and windowless hosts running
+ * at full speed (spec 13 §3.10, D-77). Playwright adds them by default; Patchright 1.66 removes
+ * them from its defaults (to look like a plain Chrome), so BrowserHive passes them on every launch,
+ * as every launch had them through Patchright 1.63.
+ */
+export const BACKGROUND_ARGS: readonly string[] = Object.freeze([
+  '--disable-background-timer-throttling',
+  '--disable-backgrounding-occluded-windows',
+  '--disable-renderer-backgrounding',
+]);
 /** Playwright default arg that advertises automation; suppressed for stealth sessions. */
 export const AUTOMATION_ARG = '--enable-automation';
 
@@ -53,7 +64,7 @@ export interface BuiltLaunchOptions {
 /**
  * Separate the fields BrowserHive controls (`headless`, `channel`, `args`) from the rest of the
  * user's `LaunchOptions` pass-through. The controlled fields win; args are merged in the order
- * channel args → stealth args → user args (so a user override still wins where the deny-list
+ * {@link BACKGROUND_ARGS} → channel args → stealth args → user args (so a user override still wins where the deny-list
  * permits it, and the internally-injected stealth arg is never deny-checked).
  *
  * A stealth launch also keeps sandboxed `srcdoc` frames in their parent's process (the
@@ -72,7 +83,7 @@ export function buildLaunchOptions(input: BuildLaunchOptionsInput): BuiltLaunchO
     ? [...STEALTH_ARGS, ...sandboxedFramesArgs({ stealth: true })]
     : [];
   const mergedArgs = foldDisableFeatures(
-    [...(input.kwargs.args ?? []), ...stealthArgs, ...(userArgs ?? [])],
+    [...BACKGROUND_ARGS, ...(input.kwargs.args ?? []), ...stealthArgs, ...(userArgs ?? [])],
     keepsDriverDisableFeatures(restLaunchOptions.ignoreDefaultArgs),
   );
 
