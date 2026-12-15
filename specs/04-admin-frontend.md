@@ -541,7 +541,7 @@ Search: `tab` (`bindings|groups|confirms|tester|transfer`, default `bindings`), 
 Search: table params (`q`, sort `saved|name|kind|owner|size`, default `saved` desc) + `owner`. One `GET /auth-states` (the list is small and arrives whole), filtered, sorted and paged in the browser; live through the `auth-states` topic (`auth_state.changed` invalidates the list).
 
 - Header: title, one-line description with a Learn-more popover, meta `N saved logins · total size`.
-- `DataTable`: Name (mono, the growing column, truncates with a tooltip), Kind chip (**Cookies & storage** / **Full profile**), Owner (mono), Size (`formatBytes`, end-aligned), Saved (`RelativeTime`, server-anchored), Source session (`SessionRef` link while `source_session_slug` is set, otherwise the truncated id and "· deleted"), a delete icon button always visible. Mobile cards under 768 px.
+- `DataTable`: Name (mono, the growing column, truncates with a tooltip), Kind chip (**Cookies & storage** / **Full profile**), Owner (mono), Size (`formatBytes`, end-aligned), Saved (`RelativeTime`, server-anchored), Source session (`SessionRef` link while `source_session_slug` is set, otherwise the truncated id and "· deleted"; priority 3, from 1280 px, so it never pushes the delete button out of view), a delete icon button always visible. Mobile cards under 768 px.
 - Delete goes through `useConfirm`: title `Delete saved login <name>?`, description naming the owner and saying that sessions already restored from it keep running; success toast, list invalidated.
 - Empty: a zero-data panel naming the two save tools; zero results: the shared zero-results state with Clear filters.
 

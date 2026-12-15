@@ -78,10 +78,10 @@ export function StepPlatform({ draft, onKind, onMode, locked }: StepPlatformProp
   const Help = ICONS.help;
   const Clock = ICONS.clock;
   return (
-    <div className="flex flex-col gap-6">
+    <div className="@container flex flex-col gap-6">
       <fieldset className="flex flex-col gap-3">
         <legend className="mb-3 text-base font-medium">Where should notifications go?</legend>
-        <div className="grid grid-cols-1 gap-3 md:grid-cols-2">
+        <div className="grid grid-cols-1 gap-3 @2xl:grid-cols-2">
           {PLATFORMS.map((p) => (
             <RadioCard
               key={p.kind}
@@ -142,7 +142,7 @@ export function StepPlatform({ draft, onKind, onMode, locked }: StepPlatformProp
               What's the difference?
             </Button>
           </div>
-          <div className="grid grid-cols-1 gap-3 md:grid-cols-2">
+          <div className="grid grid-cols-1 gap-3 @2xl:grid-cols-2">
             <RadioCard
               name="discord-mode"
               value="webhook"
