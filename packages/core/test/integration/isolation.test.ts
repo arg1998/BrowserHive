@@ -116,10 +116,13 @@ describe('session isolation', () => {
     const b = await state.launch({ slug: 'sessb' });
     await a.page.goto(state.fixture.url('/sw'));
     await b.page.goto(state.fixture.url('/'));
-    await a.page.waitForFunction(
-      () => (window as unknown as { __swReady?: boolean }).__swReady === true,
-    );
-    // `serviceWorker.ready` exists only in the page's main world (Patchright isolates `evaluate`).
+    // `__swReady` and `serviceWorker.ready` exist only in the page's main world (Patchright isolates
+    // `evaluate`, and since 1.66 `waitForFunction` too).
+    await evalMain(a, async () => {
+      while ((window as unknown as { __swReady?: boolean }).__swReady !== true) {
+        await new Promise((resolve) => setTimeout(resolve, 50));
+      }
+    });
     await evalMain(a, () => navigator.serviceWorker.ready.then(() => undefined));
 
     const aRegs = await evalMain(a, async () => {
