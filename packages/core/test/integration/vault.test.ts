@@ -14,6 +14,7 @@ import { createNanoidIdGenerator } from '../../src/infra/ids/nanoid-id-generator
 import { createCollectingLogger } from '../../src/infra/logging/collecting-logger.ts';
 import { createBunProcessRunner } from '../../src/infra/process/bun-process-runner.ts';
 import { BitwardenBackend } from '../../src/infra/vault-backends/bitwarden/bitwarden-backend.ts';
+import { vaultField } from '../../src/interface/mcp/tools/vault/index.ts';
 import { SecretRegistry } from '../../src/kernel/redact.ts';
 import { secret } from '../../src/kernel/secret.ts';
 import type { HostEnvironment } from '../../src/ports/host-environment.ts';
@@ -53,7 +54,37 @@ function vaultPage(session: LaunchedSession): VaultPage {
       page.locator(selector).first().waitFor({ state: 'visible', timeout: options.timeout }),
     waitForTimeout: (ms) => page.waitForTimeout(ms),
     $eval: (selector, fn) => page.$eval(selector, fn),
-    $$eval: (selector, fn) => page.$$eval(selector, fn),
+    $$: async (selector) => (await page.$$(selector)).map(vaultField),
+  };
+}
+
+/**
+ * {@link vaultPage}, but when the broker types into an element the `n`-th check of `selector`
+ * accepted, the page first navigates to `url` and waits for the new document: the race of a
+ * navigation that starts after the last check passed (an agent's parallel `navigate`, a page timer).
+ */
+function racingVaultPage(
+  session: LaunchedSession,
+  selector: string,
+  n: number,
+  url: string,
+): VaultPage {
+  const base = vaultPage(session);
+  let checks = 0;
+  return {
+    ...base,
+    $$: async (sel) => {
+      const handles = await session.page.$$(sel);
+      if (sel !== selector) return handles.map(vaultField);
+      const check = ++checks;
+      return handles.map((handle) => ({
+        ...vaultField(handle),
+        fill: async (value, options) => {
+          if (check === n) await session.page.goto(url);
+          await handle.fill(value, options);
+        },
+      }));
+    },
   };
 }
 
@@ -500,6 +531,86 @@ describe('vault_fill end to end (fake bw + real Chromium)', () => {
     expect(s.repos.audit.rows.map((r) => [r.result, r.details?.['problem']])).toEqual([
       ['origin_mismatch', 'off_origin'],
       ['origin_mismatch', 'off_origin'],
+    ]);
+  }, 60_000);
+
+  it('a navigation fired between the last field check and the typing never types into the other origin', async () => {
+    const session = await state.launch({ slug: 'vault' });
+    const s = await stack(state.dataDir, join(state.dataDir, 'fake-bw-race.log'), 5000);
+    await s.backend.unlock({ mode: 'token', token: secret(`${FAKE_BW_TOKEN}\n`) });
+    await s.repos.bindings.upsert({
+      handle: 'work.fixture-login',
+      tenantId: null,
+      title: 'Fixture',
+      itemName: FAKE_BW_FIXTURE.itemName,
+      itemId: FAKE_BW_FIXTURE.itemId,
+      groupId: FAKE_BW_FIXTURE.groupId,
+      allowedOrigins: ['login.test'],
+      authorizedPrincipals: [],
+      authorizedSessionSlugs: ['vault'],
+      allowAllSessions: false,
+      redactUsername: false,
+      requireNoEvaluate: true,
+      dashboardConfirm: false,
+      harnesses: null,
+      version: 1,
+      createdAt: s.clock.now(),
+      updatedAt: s.clock.now(),
+    });
+    const page = session.page;
+    await page.context().route('http://login.test/**', (route) =>
+      route.fulfill({
+        contentType: 'text/html',
+        body: '<input id="username"><input id="password" type="password">',
+      }),
+    );
+    // The other origin's form has the same ids, and its password field takes focus on load.
+    await page.context().route('http://other.test/**', (route) =>
+      route.fulfill({
+        contentType: 'text/html',
+        body: '<input id="username"><input id="password" type="password" autofocus>',
+      }),
+    );
+    const fillFailed = { status: 'auth_failed', redacted: true, reason: 'fill_failed' } as const;
+
+    // The password field is checked before the fetch, before the username and before the
+    // password; the username field before the fetch and before the username. The hook navigates
+    // to the other origin, and waits for the new document, right after the last check before a
+    // value passed and before the broker types that value.
+    const races: readonly [string, number][] = [
+      ['#password', 3],
+      ['#username', 2],
+    ];
+    for (const [selector, afterCheck] of races) {
+      await page.goto('http://login.test/');
+      const result = await s.broker.fill(
+        {
+          entryName: 'work.fixture-login',
+          usernameSelector: '#username',
+          passwordSelector: '#password',
+        },
+        {
+          session: {
+            sessionId: session.view.sessionId,
+            slug: 'vault',
+            disableEvaluate: true,
+            vaultEnabled: true,
+            harness: null,
+            harnessDeclared: null,
+          },
+          page: racingVaultPage(session, selector, afterCheck, 'http://other.test/'),
+          tracing: null,
+          principal: 'local',
+        },
+      );
+      expect(page.url()).toBe('http://other.test/');
+      expect(await page.inputValue('#password')).toBe('');
+      expect(await page.inputValue('#username')).toBe('');
+      expect(result).toEqual(fillFailed);
+    }
+    expect(s.repos.audit.rows.map((r) => [r.result, r.reason])).toEqual([
+      ['auth_failed', 'fill_failed'],
+      ['auth_failed', 'fill_failed'],
     ]);
   }, 60_000);
 });

@@ -3,14 +3,19 @@
 import { TEMPLATE_VAULT_NOTE } from '@browserhive/contracts/tools';
 import { safeCurrentUrl } from '../../../../app/sessions/metadata.ts';
 import type { Session } from '../../../../domain/session/session.ts';
-import type { VaultPage } from '../../../../domain/vault/types.ts';
-import type { Page } from '../../../../ports/page-types.ts';
+import type { VaultField, VaultPage } from '../../../../domain/vault/types.ts';
+import type { ElementHandle, Page } from '../../../../ports/page-types.ts';
 import { requireSession } from '../../context.ts';
 import { defineTool, json, type ToolPack } from '../../definition.ts';
 import { sessionOwnership, vaultEnabled } from '../../policies.ts';
 import { pageOf } from '../shared.ts';
 
-/** Adapts a Playwright page to the broker's `VaultPage` (callbacks pass straight through). */
+/**
+ * Adapts a Playwright page to the broker's `VaultPage` (callbacks pass straight through). `$$`
+ * hands the broker element handles: it checks and types into the same element (spec 02 §3.13).
+ * There is deliberately no `keyboard`/`focus` here: page-level keystrokes follow focus into a
+ * document that navigated after the check, so humanized vault typing falls back to the pinned fill.
+ */
 export function vaultPage(page: Page): VaultPage {
   return {
     url: () => page.url(),
@@ -21,7 +26,17 @@ export function vaultPage(page: Page): VaultPage {
       page.locator(selector).first().waitFor({ state: 'visible', timeout: options.timeout }),
     waitForTimeout: (ms) => page.waitForTimeout(ms),
     $eval: (selector, fn) => page.$eval(selector, fn),
-    $$eval: (selector, fn) => page.$$eval(selector, fn),
+    $$: async (selector) => (await page.$$(selector)).map(vaultField),
+  };
+}
+
+/** Narrows a Playwright element handle to the broker's {@link VaultField}. */
+export function vaultField(handle: ElementHandle): VaultField {
+  return {
+    evaluate: (fn) => handle.evaluate(fn),
+    ownerFrame: () => handle.ownerFrame(),
+    fill: (value, options) => handle.fill(value, options),
+    dispose: () => handle.dispose(),
   };
 }
 

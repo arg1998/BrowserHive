@@ -68,7 +68,7 @@ describe('vault fill-target gate — password selector (refused before the fetch
     });
   }
 
-  it('fails closed on a page that cannot be inspected (no $$eval)', async () => {
+  it('fails closed on a page that cannot be inspected (no $$)', async () => {
     const fills: string[] = [];
     const page: VaultPage = {
       url: () => 'https://linkedin.com/login',
@@ -298,29 +298,55 @@ describe('vault fill-target gate — the fields must be on an allowed origin', (
 
   it('refuses a page that navigated to another origin after the origin gate, before anything is typed', async () => {
     const page = loginPage();
-    page.beforeInspect = (selector, count) => {
-      if (selector === '#p' && count === 2) page.goto('https://evil.example/login');
+    // Right after the pre-fetch check: the next check (before the username) finds the page gone.
+    page.afterInspect = (selector, count) => {
+      if (selector === '#u' && count === 1) page.goto('https://evil.example/login?token=t');
     };
     expect(await h.broker().fill(FILL, h.ctx(page))).toEqual(MISMATCH);
     expect(page.fills).toEqual([]);
     expect(h.repos.audit.rows).toHaveLength(1);
+    // page_url is what gate 4 read; field_origin is where the page was when the fields were
+    // checked (the origin only, never the path or query).
     expect(h.repos.audit.rows[0]).toMatchObject({
       result: 'origin_mismatch',
       originCheck: 'fail',
-      details: { phase: 'pre_fill', field: 'password', problem: 'off_origin' },
+      pageUrl: 'https://linkedin.com/login',
+      details: {
+        phase: 'pre_fill',
+        field: 'page',
+        problem: 'off_origin',
+        field_origin: 'https://evil.example',
+      },
     });
   });
 
-  it('refuses a navigation while the username is typed, and clears the username', async () => {
+  it('refuses a navigation while the username is typed; the username reached only the allowed page', async () => {
     const page = loginPage();
     page.beforeInspect = (selector, count) => {
       if (selector === '#p' && count === 3) page.goto('https://evil.example/login');
     };
     expect(await h.broker().fill(FILL, h.ctx(page))).toEqual(MISMATCH);
-    expect(page.fills).toEqual([
-      ['#u', USER],
-      ['#u', ''],
-    ]);
+    // The username was typed before the navigation; its clear targets the pinned element, whose
+    // document is gone, so nothing is typed into the new page.
+    expect(page.fills).toEqual([['#u', USER]]);
+    expect(page.liveHandles).toBe(0);
+  });
+
+  it('refuses a page on another origin even when the fields sit in a frame on an allowed origin', async () => {
+    const page = loginPage();
+    page.frameUrls.set('#p', 'https://linkedin.com/embedded-login');
+    page.frameUrls.set('#u', 'https://linkedin.com/embedded-login');
+    page.afterInspect = (selector, count) => {
+      if (selector === '#u' && count === 1) page.goto('https://evil.example/framing');
+    };
+    expect(await h.broker().fill(FILL, h.ctx(page))).toEqual(MISMATCH);
+    expect(page.fills).toEqual([]);
+    expect(h.repos.audit.rows[0]?.details).toMatchObject({
+      phase: 'pre_fill',
+      field: 'page',
+      problem: 'off_origin',
+      field_origin: 'https://evil.example',
+    });
   });
 
   it('refuses a selector that reaches into a frame on another origin, before the fetch', async () => {
@@ -335,15 +361,36 @@ describe('vault fill-target gate — the fields must be on an allowed origin', (
     expect(page.fills).toEqual([]);
     expect(h.repos.audit.rows[0]).toMatchObject({
       result: 'origin_mismatch',
-      details: { phase: 'pre_fetch', field: 'password', problem: 'off_origin' },
+      pageUrl: 'https://linkedin.com/login',
+      details: {
+        phase: 'pre_fetch',
+        field: 'password',
+        problem: 'off_origin',
+        field_origin: 'https://ads.example',
+      },
     });
+    expect(page.liveHandles).toBe(0);
   });
 
   it('refuses a username field in a frame on another origin', async () => {
     const page = loginPage();
-    page.frameUrls.set('#u', 'https://ads.example/frame');
+    page.frameUrls.set('#u', 'https://ads.example:8443/frame');
     expect(await h.broker().fill(FILL, h.ctx(page))).toEqual(MISMATCH);
     expect(h.backend.calls).toEqual([]);
+    expect(h.repos.audit.rows[0]?.details).toMatchObject({
+      field: 'username',
+      field_origin: 'https://ads.example:8443',
+    });
+  });
+
+  it('refuses a field in an about:blank frame, recording only the scheme', async () => {
+    const page = loginPage();
+    page.frameUrls.set('#p', 'about:blank');
+    expect(await h.broker().fill(FILL, h.ctx(page))).toEqual(MISMATCH);
+    expect(h.repos.audit.rows[0]?.details).toMatchObject({
+      field: 'password',
+      field_origin: 'about:',
+    });
   });
 
   it('fills a form in a frame on an allowed origin', async () => {
@@ -351,6 +398,64 @@ describe('vault fill-target gate — the fields must be on an allowed origin', (
     page.frameUrls.set('#p', 'https://linkedin.com/embedded-login');
     page.frameUrls.set('#u', 'https://linkedin.com/embedded-login');
     expect(await h.broker().fill(FILL, h.ctx(page))).toEqual({ status: 'success', redacted: true });
+  });
+});
+
+describe('vault fill — the value goes to the element the last check pinned', () => {
+  const FILL_FAILED = { status: 'auth_failed', redacted: true, reason: 'fill_failed' } as const;
+
+  it('a navigation right after the pre-password check passed types nothing into the new page', async () => {
+    const page = loginPage();
+    page.afterInspect = (selector, count) => {
+      if (selector === '#p' && count === 3) page.goto('https://evil.example/login');
+    };
+    expect(await h.broker().fill(FILL, h.ctx(page))).toEqual(FILL_FAILED);
+    // The username went to the allowed page before the navigation; the password went nowhere.
+    expect(page.fills).toEqual([['#u', USER]]);
+    expect(h.repos.audit.rows).toHaveLength(1);
+    expect(h.repos.audit.rows[0]).toMatchObject({
+      result: 'auth_failed',
+      reason: 'fill_failed',
+      details: { detail: 'Error: Element is not attached to the DOM' },
+    });
+    expect(page.liveHandles).toBe(0);
+  });
+
+  it('a navigation right after the pre-username check passed types neither value', async () => {
+    const page = loginPage();
+    page.afterInspect = (selector, count) => {
+      if (selector === '#u' && count === 2) page.goto('https://evil.example/login');
+    };
+    expect(await h.broker().fill(FILL, h.ctx(page))).toEqual(FILL_FAILED);
+    expect(page.fills).toEqual([]);
+    expect(page.liveHandles).toBe(0);
+  });
+
+  it('the humanize typer types through the pinned element too', async () => {
+    const typed: [string, string][] = [];
+    const page = loginPage();
+    page.afterInspect = (selector, count) => {
+      if (selector === '#p' && count === 3) page.goto('https://evil.example/login');
+    };
+    const broker = h.broker({
+      typer: async (pinned, selector, value) => {
+        typed.push([selector, value]);
+        await pinned.fill(selector, value);
+      },
+    });
+    expect(await broker.fill(FILL, h.ctx(page, { humanize: true }))).toEqual(FILL_FAILED);
+    // Clear, then type, into the username; the password's clear already rejects.
+    expect(page.fills).toEqual([
+      ['#u', ''],
+      ['#u', USER],
+    ]);
+    expect(typed).toEqual([['#u', USER]]);
+  });
+
+  it('releases every handle it pinned after a fill', async () => {
+    const page = loginPage();
+    expect((await h.broker().fill(FILL, h.ctx(page))).status).toBe('success');
+    expect(page.liveHandles).toBe(0);
   });
 });
 

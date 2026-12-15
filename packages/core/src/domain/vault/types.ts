@@ -23,10 +23,28 @@ export interface VaultPage {
    */
   $eval?<T>(selector: string, fn: (el: unknown) => T): Promise<T>;
   /**
-   * Used for the fill-target gate (D-58): `fn` runs inside the page against every element the
-   * selector matches. Absent → the gate refuses the fill (it fails closed, unlike `$eval`'s use).
+   * Every element `selector` matches, each pinned to its document (Playwright's `page.$$`). The
+   * fill-target gate (D-58) inspects these handles and the broker types into the same handle it
+   * checked, so a navigation after the check cannot retarget the value. Absent → the gate refuses
+   * the fill (it fails closed, unlike `$eval`'s use).
    */
-  $$eval?<T>(selector: string, fn: (els: unknown[]) => T): Promise<T>;
+  $$?(selector: string): Promise<readonly VaultField[]>;
+}
+
+/**
+ * One element a vault selector matched, pinned to the document it was found in (a subset of
+ * Playwright's `ElementHandle`). Once that document navigates or the element detaches, every call
+ * rejects: a pinned field never resolves its selector again, so it never types into a new document.
+ */
+export interface VaultField {
+  /** Runs `fn` against the element, inside its own document (typed `unknown`: core has no DOM lib). */
+  evaluate<T>(fn: (el: unknown) => T): Promise<T>;
+  /** The frame the element lives in; its `url()` is the browser's record of the document's URL. */
+  ownerFrame(): Promise<{ url(): string } | null>;
+  /** Types `value` into this element only; rejects when its document is gone. */
+  fill(value: string, options?: { timeout?: number }): Promise<void>;
+  /** Releases the handle (best effort). */
+  dispose(): Promise<void>;
 }
 
 /** The session facts the broker needs, without importing the concrete session. */

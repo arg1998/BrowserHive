@@ -21,7 +21,13 @@ import { mergeBinding, type VaultBindingInput } from './bindings.ts';
 import { VaultBroker, type VaultBrokerDeps } from './broker.ts';
 import { mergePolicy, type VaultGroupPolicyInput } from './policies.ts';
 import { VaultRedaction } from './redaction.ts';
-import type { VaultEvents, VaultFillContext, VaultFillSession, VaultPage } from './types.ts';
+import type {
+  VaultEvents,
+  VaultField,
+  VaultFillContext,
+  VaultFillSession,
+  VaultPage,
+} from './types.ts';
 
 /** The credential the fake backend returns for the default `linkedin` item. */
 export const SECRET = 'S3cr3t-P@ssw0rd-xyz';
@@ -93,11 +99,19 @@ export class FakePage implements VaultPage {
   readonly frameUrls = new Map<string, string>();
   /** Called before each inspection with the selector and its 1-based inspection count. */
   beforeInspect: ((selector: string, count: number) => void) | null = null;
+  /** Called after each inspection's last read (the field's frame URL), before the broker types. */
+  afterInspect: ((selector: string, count: number) => void) | null = null;
+  /** Handles handed out by `$$` and not yet disposed. */
+  liveHandles = 0;
+  /** Called after each recorded fill (page-level or through a pinned handle). */
+  onFill: ((selector: string, value: string) => void) | null = null;
   /** When set, `fill` of this selector rejects with it. */
   failFill: { selector: string; error: Error } | null = null;
   /** When set, `click` rejects with it. */
   failClick: Error | null = null;
   private currentUrl: string;
+  /** Bumped by `goto`: a handle from an older document rejects, like a detached element. */
+  private document = 0;
 
   constructor(url: string) {
     this.currentUrl = url;
@@ -112,6 +126,7 @@ export class FakePage implements VaultPage {
       return Promise.reject(this.failFill.error);
     }
     this.fills.push([selector, value]);
+    this.onFill?.(selector, value);
     return Promise.resolve();
   }
 
@@ -148,21 +163,52 @@ export class FakePage implements VaultPage {
     }
   }
 
-  $$eval<T>(selector: string, fn: (els: unknown[]) => T): Promise<T> {
+  /**
+   * Resolves `selector` once, like Playwright's `page.$$`: each match is a handle pinned to the
+   * current document. Its frame URL is the page's (now) unless `frameUrls` says otherwise; its
+   * `fill` records `[selector, value]` in `fills` and rejects once the page navigated.
+   */
+  $$(selector: string): Promise<readonly VaultField[]> {
     this.inspected.push(selector);
     const count = this.inspected.filter((s) => s === selector).length;
     this.beforeInspect?.(selector, count);
-    // Each match lives in a document: the page's (at inspection time) unless a frame says otherwise.
-    const documentUrl = this.frameUrls.get(selector) ?? this.currentUrl;
-    const matches = (this.elements.get(selector) ?? []).map((el) =>
-      Object.create(el, { ownerDocument: { value: { URL: documentUrl } } }),
-    );
-    return Promise.resolve(fn(matches));
+    const pinned = this.document;
+    const detached = (): Error => new Error('Element is not attached to the DOM');
+    const matches = this.elements.get(selector) ?? [];
+    const fields = matches.map((el, i): VaultField => {
+      this.liveHandles += 1;
+      let disposed = false;
+      return {
+        evaluate: <T>(fn: (el: unknown) => T): Promise<T> =>
+          this.document === pinned ? Promise.resolve(fn(el)) : Promise.reject(detached()),
+        ownerFrame: () => {
+          const url = this.frameUrls.get(selector) ?? this.currentUrl;
+          if (i === matches.length - 1) this.afterInspect?.(selector, count);
+          return Promise.resolve({ url: () => url });
+        },
+        fill: (value: string): Promise<void> => {
+          if (this.document !== pinned) return Promise.reject(detached());
+          if (this.failFill !== null && this.failFill.selector === selector) {
+            return Promise.reject(this.failFill.error);
+          }
+          this.fills.push([selector, value]);
+          this.onFill?.(selector, value);
+          return Promise.resolve();
+        },
+        dispose: (): Promise<void> => {
+          if (!disposed) this.liveHandles -= 1;
+          disposed = true;
+          return Promise.resolve();
+        },
+      };
+    });
+    return Promise.resolve(fields);
   }
 
   /** The page navigates: later inspections see elements of a document at `url`. */
   goto(url: string): void {
     this.currentUrl = url;
+    this.document += 1;
   }
 }
 

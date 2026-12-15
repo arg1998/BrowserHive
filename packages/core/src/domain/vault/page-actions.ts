@@ -1,7 +1,7 @@
-/** @module domain/vault/page-actions — page-level helpers of the fill: fill-target gate (D-58), form-action defence, best-effort clear, safe url read. */
+/** @module domain/vault/page-actions — page-level helpers of the fill: fill-target gate (D-58) with its pinned element handles, form-action defence, best-effort clear, safe url read. */
 
 import { checkOrigin } from './origin.ts';
-import type { VaultFillRequest, VaultPage } from './types.ts';
+import type { VaultField, VaultFillRequest, VaultPage } from './types.ts';
 
 /**
  * Form-action mutation defence: the `action` of the form owning the password field, when a
@@ -32,7 +32,7 @@ export async function formActionAllowed(
   return check.reason === 'bad_scheme' || check.reason === 'no_host';
 }
 
-/** What the page reports about one element a vault selector matched (computed in the page). */
+/** What the page and the browser report about one element a vault selector matched. */
 export interface FieldFacts {
   /** An HTML `<input>` element (not a `textarea`, a `contenteditable` or anything else). */
   readonly input: boolean;
@@ -44,8 +44,9 @@ export interface FieldFacts {
   /** A non-empty box and not `visibility: hidden` (Playwright's notion of visible). */
   readonly visible: boolean;
   /**
-   * The URL of the document the element lives in (`''` when unreadable): the page's own URL for
-   * the main frame, the frame's URL for an element a frame-crossing selector reached.
+   * The URL of the document the element lives in, as the browser tracks it (the element's owner
+   * frame): the page's own URL for the main frame, the frame's URL for an element a frame-crossing
+   * selector reached.
    */
   readonly url: string;
 }
@@ -60,14 +61,25 @@ export type FillTargetProblem =
   | 'readonly'
   | 'hidden'
   | 'unverifiable'
-  /** The element's document is not on the entry's allowed origins (a frame, or a navigation since gate 4). */
+  /** The page, or the element's document, is not on the entry's allowed origins. */
   | 'off_origin';
 
-/** A refused fill target: which field and why. */
+/** A refused fill target: which field (or the page itself) and why. */
 export interface FillTargetRefusal {
-  readonly field: 'username' | 'password';
+  readonly field: 'username' | 'password' | 'page';
   readonly problem: FillTargetProblem;
+  /** For `off_origin`: the origin of the offending document (audit detail `field_origin`). */
+  readonly origin?: string;
 }
+
+/**
+ * The gate's answer. `ok` carries the element each field resolved to, pinned: the broker types into
+ * exactly these handles, so the value goes to the element that was checked and nowhere else. The
+ * caller releases them ({@link releaseTargets}).
+ */
+export type FillTargetVerdict =
+  | { readonly ok: false; readonly refusal: FillTargetRefusal }
+  | { readonly ok: true; readonly password: VaultField; readonly username: VaultField | null };
 
 /** `<input>` types that never take a typed username (D-58). */
 const NON_TEXT_INPUT_TYPES: ReadonlySet<string> = new Set([
@@ -82,59 +94,46 @@ const NON_TEXT_INPUT_TYPES: ReadonlySet<string> = new Set([
   'reset',
 ]);
 
+/** The in-page part of {@link FieldFacts}. */
+type ElementFacts = Omit<FieldFacts, 'url'>;
+
 /**
- * Runs inside the page against every matched element. Self-contained (Playwright serialises it):
+ * Runs inside the page against one matched element. Self-contained (Playwright serialises it):
  * no closures and no DOM types, so it walks the shape defensively like `formActionAllowed`.
  */
-function describeMatches(els: unknown[]): FieldFacts[] {
-  return els.map((el) => {
-    const none = {
-      input: false,
-      type: '',
-      disabled: false,
-      readOnly: false,
-      visible: false,
-      url: '',
-    };
-    if (typeof el !== 'object' || el === null) return none;
-    let url = '';
-    if ('ownerDocument' in el) {
-      const doc: unknown = el.ownerDocument;
-      if (typeof doc === 'object' && doc !== null && 'URL' in doc && typeof doc.URL === 'string') {
-        url = doc.URL;
-      }
-    }
-    const input =
-      'localName' in el &&
-      el.localName === 'input' &&
-      'namespaceURI' in el &&
-      el.namespaceURI === 'http://www.w3.org/1999/xhtml';
-    const type = input && 'type' in el && typeof el.type === 'string' ? el.type.toLowerCase() : '';
-    const disabled =
-      ('disabled' in el && el.disabled === true) ||
-      ('matches' in el && typeof el.matches === 'function' && el.matches(':disabled') === true);
-    const readOnly = 'readOnly' in el && el.readOnly === true;
-    let visible = false;
-    if ('getBoundingClientRect' in el && typeof el.getBoundingClientRect === 'function') {
-      const rect: unknown = el.getBoundingClientRect();
-      visible =
-        typeof rect === 'object' &&
-        rect !== null &&
-        'width' in rect &&
-        'height' in rect &&
-        typeof rect.width === 'number' &&
-        typeof rect.height === 'number' &&
-        rect.width > 0 &&
-        rect.height > 0;
-    }
-    if (visible && 'checkVisibility' in el && typeof el.checkVisibility === 'function') {
-      visible = el.checkVisibility({ visibilityProperty: true }) === true;
-    }
-    return { input, type, disabled, readOnly, visible, url };
-  });
+function describeElement(el: unknown): ElementFacts {
+  const none = { input: false, type: '', disabled: false, readOnly: false, visible: false };
+  if (typeof el !== 'object' || el === null) return none;
+  const input =
+    'localName' in el &&
+    el.localName === 'input' &&
+    'namespaceURI' in el &&
+    el.namespaceURI === 'http://www.w3.org/1999/xhtml';
+  const type = input && 'type' in el && typeof el.type === 'string' ? el.type.toLowerCase() : '';
+  const disabled =
+    ('disabled' in el && el.disabled === true) ||
+    ('matches' in el && typeof el.matches === 'function' && el.matches(':disabled') === true);
+  const readOnly = 'readOnly' in el && el.readOnly === true;
+  let visible = false;
+  if ('getBoundingClientRect' in el && typeof el.getBoundingClientRect === 'function') {
+    const rect: unknown = el.getBoundingClientRect();
+    visible =
+      typeof rect === 'object' &&
+      rect !== null &&
+      'width' in rect &&
+      'height' in rect &&
+      typeof rect.width === 'number' &&
+      typeof rect.height === 'number' &&
+      rect.width > 0 &&
+      rect.height > 0;
+  }
+  if (visible && 'checkVisibility' in el && typeof el.checkVisibility === 'function') {
+    visible = el.checkVisibility({ visibilityProperty: true }) === true;
+  }
+  return { input, type, disabled, readOnly, visible };
 }
 
-function isFieldFacts(value: unknown): value is FieldFacts {
+function isElementFacts(value: unknown): value is ElementFacts {
   return (
     typeof value === 'object' &&
     value !== null &&
@@ -147,29 +146,52 @@ function isFieldFacts(value: unknown): value is FieldFacts {
     'readOnly' in value &&
     typeof value.readOnly === 'boolean' &&
     'visible' in value &&
-    typeof value.visible === 'boolean' &&
-    'url' in value &&
-    typeof value.url === 'string'
+    typeof value.visible === 'boolean'
   );
 }
 
+/** One matched element: its pinned handle and its facts. */
+export interface InspectedField {
+  readonly field: VaultField;
+  readonly facts: FieldFacts;
+}
+
+/** Disposes handles, best effort (a handle whose document is gone may reject). */
+async function release(fields: readonly (VaultField | null)[]): Promise<void> {
+  await Promise.all(fields.map((f) => f?.dispose().catch(() => undefined)));
+}
+
 /**
- * The facts of every element `selector` matches, or `null` when the page cannot answer (no
- * `$$eval`, a selector the engine rejects, a page that navigated away, a malformed answer).
+ * Resolves `selector` once and describes every match, or `null` when the page cannot answer (no
+ * `$$`, a selector the engine rejects, a document that navigated or detached mid-inspection, a
+ * malformed answer). Each element is read through its own handle; its document URL is read last,
+ * from the browser, after the in-page read.
  */
 export async function inspectTarget(
   page: VaultPage,
   selector: string,
-): Promise<readonly FieldFacts[] | null> {
-  if (typeof page.$$eval !== 'function') return null;
-  let facts: unknown;
+): Promise<readonly InspectedField[] | null> {
+  if (typeof page.$$ !== 'function') return null;
+  let fields: readonly VaultField[];
   try {
-    facts = await page.$$eval(selector, describeMatches);
+    fields = await page.$$(selector);
   } catch {
     return null;
   }
-  if (!Array.isArray(facts) || !facts.every(isFieldFacts)) return null;
-  return facts;
+  if (!Array.isArray(fields)) return null;
+  const inspected: InspectedField[] = [];
+  try {
+    for (const field of fields) {
+      const facts: unknown = await field.evaluate(describeElement);
+      const frame = await field.ownerFrame();
+      if (!isElementFacts(facts) || frame === null) throw new Error('uninspectable field');
+      inspected.push({ field, facts: { ...facts, url: frame.url() } });
+    }
+  } catch {
+    await release(fields);
+    return null;
+  }
+  return inspected;
 }
 
 /** The password target must be exactly one visible, enabled, writable `<input type="password">`. */
@@ -184,21 +206,6 @@ export function passwordTargetProblem(facts: readonly FieldFacts[]): FillTargetP
   return null;
 }
 
-/**
- * Every matched element must live in a document on the entry's allowed origins. The origin gate
- * (4) reads the page URL once, before the field wait and the confirm; a page that navigated since,
- * or a selector that crosses into a frame (`iframe >> internal:control=enter-frame >> input`),
- * would otherwise receive the credential on an origin the binding never named.
- */
-export function offOriginProblem(
-  facts: readonly FieldFacts[],
-  allowedOrigins: readonly string[],
-): FillTargetProblem | null {
-  return facts.every((f) => checkOrigin(f.url, allowedOrigins).outcome === 'pass')
-    ? null
-    : 'off_origin';
-}
-
 /** The username target must be exactly one `<input>` whose type takes typed text. */
 export function usernameTargetProblem(facts: readonly FieldFacts[]): FillTargetProblem | null {
   const [only, ...rest] = facts;
@@ -206,6 +213,49 @@ export function usernameTargetProblem(facts: readonly FieldFacts[]): FillTargetP
   if (rest.length > 0) return 'multiple_matches';
   if (!only.input || NON_TEXT_INPUT_TYPES.has(only.type)) return 'not_text_input';
   return null;
+}
+
+/**
+ * The URL of the first matched element whose document is not on the entry's allowed origins, or
+ * `null`. The origin gate (4) reads the page URL once, before the field wait and the confirm; a page
+ * that navigated since, or a selector that crosses into a frame
+ * (`iframe >> internal:control=enter-frame >> input`), would otherwise receive the credential on an
+ * origin the binding never named.
+ */
+export function offOriginUrl(
+  facts: readonly FieldFacts[],
+  allowedOrigins: readonly string[],
+): string | null {
+  return facts.find((f) => checkOrigin(f.url, allowedOrigins).outcome !== 'pass')?.url ?? null;
+}
+
+/**
+ * The origin of `url` for the audit row (`https://host:port`), never its path or query; the scheme
+ * alone for a URL without an origin (`about:`, `data:`), `''` when it does not parse.
+ */
+export function auditOrigin(url: string): string {
+  try {
+    const parsed = new URL(url);
+    return parsed.origin === 'null' ? parsed.protocol : parsed.origin;
+  } catch {
+    return '';
+  }
+}
+
+/** Judges one field's matches: its kind problem first, then where it lives. */
+function fieldRefusal(
+  field: 'username' | 'password',
+  matches: readonly InspectedField[],
+  kindProblem: (facts: readonly FieldFacts[]) => FillTargetProblem | null,
+  allowedOrigins: readonly string[],
+): FillTargetRefusal | null {
+  const facts = matches.map((m) => m.facts);
+  const problem = kindProblem(facts);
+  if (problem !== null) return { field, problem };
+  const offOrigin = offOriginUrl(facts, allowedOrigins);
+  return offOrigin === null
+    ? null
+    : { field, problem: 'off_origin', origin: auditOrigin(offOrigin) };
 }
 
 /**
@@ -217,35 +267,63 @@ export function usernameTargetProblem(facts: readonly FieldFacts[]): FillTargetP
 export type UsernameTargetMode = 'required' | 'if_present' | 'skip';
 
 /**
- * The fill-target gate (D-58, spec 13 T0e): the password selector must name exactly one password
- * input and the username selector exactly one text-like input, so the agent cannot direct the
- * credential into a field it can read back (a search box, a `textarea`, a `contenteditable`).
- * Returns the refusal, or `null` when the targets are acceptable.
+ * The fill-target gate (D-58, spec 13 T0e): the page must still be on an allowed origin, the
+ * password selector must name exactly one password input and the username selector exactly one
+ * text-like input, each in a document on an allowed origin, so the agent cannot direct the
+ * credential into a field it can read back (a search box, a `textarea`, a `contenteditable`) or
+ * onto another origin. Each selector is resolved once; an accepted verdict carries the handles it
+ * checked, and the broker types into those handles, never into a fresh resolution of the selector.
  *
- * It FAILS CLOSED: a page that cannot be inspected (no `$$eval`, an evaluation error) refuses the
+ * It FAILS CLOSED: a page that cannot be inspected (no `$$`, an evaluation error) refuses the
  * fill. `formActionAllowed` fails open on purpose and this gate must not: the form-action check
  * guards against the page rewiring its own form, after the origin gate has already vouched for
  * that page, so "could not tell" there leaves a fill the operator authorized; this gate guards
  * against the *agent's* selector, and the action it would let through is writing the secret into
  * an element the agent chose, so "could not tell" must mean "do not type".
  */
-export async function fillTargetRefusal(
+export async function checkFillTargets(
   page: VaultPage,
   request: Pick<VaultFillRequest, 'usernameSelector' | 'passwordSelector'>,
   username: UsernameTargetMode,
   allowedOrigins: readonly string[],
-): Promise<FillTargetRefusal | null> {
+): Promise<FillTargetVerdict> {
+  const pageUrl = safeUrl(page);
+  if (checkOrigin(pageUrl, allowedOrigins).outcome !== 'pass') {
+    return refuse({ field: 'page', problem: 'off_origin', origin: auditOrigin(pageUrl) });
+  }
   const password = await inspectTarget(page, request.passwordSelector);
-  if (password === null) return { field: 'password', problem: 'unverifiable' };
-  const passwordProblem =
-    passwordTargetProblem(password) ?? offOriginProblem(password, allowedOrigins);
-  if (passwordProblem !== null) return { field: 'password', problem: passwordProblem };
-  if (username === 'skip') return null;
+  if (password === null) return refuse({ field: 'password', problem: 'unverifiable' });
+  const passwordRefusal = fieldRefusal('password', password, passwordTargetProblem, allowedOrigins);
+  const pinned = password[0]?.field;
+  if (passwordRefusal !== null || pinned === undefined) {
+    await release(password.map((m) => m.field));
+    return refuse(passwordRefusal ?? { field: 'password', problem: 'no_match' });
+  }
+  if (username === 'skip') return { ok: true, password: pinned, username: null };
   const user = await inspectTarget(page, request.usernameSelector);
-  if (user === null) return { field: 'username', problem: 'unverifiable' };
-  if (username === 'if_present' && user.length === 0) return null;
-  const userProblem = usernameTargetProblem(user) ?? offOriginProblem(user, allowedOrigins);
-  return userProblem === null ? null : { field: 'username', problem: userProblem };
+  if (user === null) {
+    await release([pinned]);
+    return refuse({ field: 'username', problem: 'unverifiable' });
+  }
+  if (username === 'if_present' && user.length === 0) {
+    return { ok: true, password: pinned, username: null };
+  }
+  const userRefusal = fieldRefusal('username', user, usernameTargetProblem, allowedOrigins);
+  const pinnedUser = user[0]?.field;
+  if (userRefusal !== null || pinnedUser === undefined) {
+    await release([pinned, ...user.map((m) => m.field)]);
+    return refuse(userRefusal ?? { field: 'username', problem: 'no_match' });
+  }
+  return { ok: true, password: pinned, username: pinnedUser };
+}
+
+function refuse(refusal: FillTargetRefusal): FillTargetVerdict {
+  return { ok: false, refusal };
+}
+
+/** Releases the handles an accepted verdict pinned (best effort). */
+export async function releaseTargets(verdict: FillTargetVerdict): Promise<void> {
+  if (verdict.ok) await release([verdict.password, verdict.username]);
 }
 
 /** Best-effort clear of the filled inputs; the page may have navigated. */
