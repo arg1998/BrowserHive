@@ -1,10 +1,10 @@
-/** @module app/shell/SidebarNav — nav items from the route table: expanded rows or 40px rail buttons with tooltips, badges (dot in the rail), "Not enabled" group only once `/system` is known; an item stays active on the pages that name it as `parent` */
+/** @module app/shell/SidebarNav — nav items from the route table: expanded rows or 40px rail buttons with tooltips, badges (dot in the rail), "Not enabled" group only once `/system` is known; an item stays active on the pages that name it as `parent`, and only the most specific item is active (`/vault/log` lights Vault log, not Vault) */
 import { Link, useRouterState } from '@tanstack/react-router';
 import { Hint } from '@/components/ui/tooltip.tsx';
 import { ICONS } from '@/lib/icons.ts';
 import { cn } from '@/lib/utils.ts';
 import { groupNavItems, useNavSignals } from './nav-signals.ts';
-import { isUnder, type NavItem, useNavItems } from './use-route-table.ts';
+import { hasNestedNavItem, isUnder, type NavItem, useNavItems } from './use-route-table.ts';
 
 export {
   groupNavItems,
@@ -56,6 +56,7 @@ export function SidebarNav({ collapsed, onNavigate }: SidebarNavProps) {
               badge={badgeFor(item)}
               collapsed={collapsed}
               child={nested(item, enabled)}
+              exact={hasNestedNavItem(item, items)}
               {...(onNavigate !== undefined && { onNavigate })}
             />
           </li>
@@ -78,6 +79,7 @@ export function SidebarNav({ collapsed, onNavigate }: SidebarNavProps) {
                   badge={{ count: 0, noun: '' }}
                   collapsed={collapsed}
                   child={nested(item, disabled)}
+                  exact={hasNestedNavItem(item, items)}
                   {...(onNavigate !== undefined && { onNavigate })}
                   locked
                 />
@@ -95,6 +97,7 @@ function NavLink({
   badge: { count: badge, noun },
   collapsed,
   child = false,
+  exact = false,
   locked = false,
   onNavigate,
 }: {
@@ -103,6 +106,8 @@ function NavLink({
   readonly collapsed: boolean;
   /** Indented under its parent item (expanded sidebar only). */
   readonly child?: boolean;
+  /** Active on its own path only, because another item lives below it (`hasNestedNavItem`). */
+  readonly exact?: boolean;
   readonly locked?: boolean;
   readonly onNavigate?: () => void;
 }) {
@@ -116,7 +121,7 @@ function NavLink({
     <Link
       to={item.to}
       onClick={onNavigate}
-      activeOptions={{ exact: false, includeSearch: false }}
+      activeOptions={{ exact, includeSearch: false }}
       // One accessible name that carries the count, so the visible badge (aria-hidden) is never read
       // twice ("Site packs, 3 to review3", review S-N1).
       aria-label={
