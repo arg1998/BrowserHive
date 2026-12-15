@@ -6,7 +6,7 @@ import { templateSummary, templatesPage } from '../../../test/fixtures/templates
 import { expectNoA11yViolations } from '../../../test/helpers/axe.ts';
 import { renderPage } from '../../../test/helpers/page-harness.tsx';
 import { act, fireEvent, screen, waitFor, within } from '../../../test/helpers/render.tsx';
-import { countText, SessionsPage } from './SessionsPage.tsx';
+import { countText, openSessionCount, SessionsPage } from './SessionsPage.tsx';
 import { sessionsSearch } from './search.ts';
 
 const ROWS = [
@@ -94,6 +94,20 @@ describe('SessionsPage', () => {
     );
     expect(lastList(view.requests)?.query.get('total')).toBe('true');
     await expectNoA11yViolations(view.container, { disable: ['aria-hidden-focus'] });
+  });
+
+  it('counts a session paused on an attention request as live in the header', async () => {
+    mount('/sessions', [
+      ...ROWS,
+      sessionSummary(3, {
+        slug: 'waiting',
+        state: 'paused',
+        lease_paused_at: T0 - 1000,
+        counts: { ...sessionSummary(3).counts, attention_open: 1 },
+      }),
+    ]);
+    await screen.findByRole('region', { name: 'Sessions' });
+    expect(screen.getByText('3 sessions · 2 live')).toBeDefined();
   });
 
   it('writes filters to the URL, resets page and forwards them to the API', async () => {
@@ -217,5 +231,18 @@ describe('SessionsPage', () => {
     expect(countText(1200, 3, false)).toBe('1,200 sessions · 3 live');
     expect(countText(1, 1, false)).toBe('1 session · 1 live');
     expect(countText(4, 0, true)).toBe('4 archived');
+  });
+
+  it('counts every open session as live, paused on an attention request included', () => {
+    expect(
+      openSessionCount([
+        { value: 'closed', count: 4 },
+        { value: 'live', count: 1 },
+        { value: 'paused', count: 2 },
+        { value: 'crashed', count: 1 },
+        { value: 'launching', count: 1 },
+      ]),
+    ).toBe(4);
+    expect(openSessionCount(undefined)).toBe(0);
   });
 });
