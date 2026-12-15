@@ -52,6 +52,17 @@ export function isUnder(pathname: string, path: string): boolean {
   return pathname === path || pathname.startsWith(`${path}/`);
 }
 
+/**
+ * Does another sidebar item live below this one (`/vault/log` under `/vault`)? Such an item is active
+ * on its own path only, so a page lights up one sidebar item, the most specific.
+ */
+export function hasNestedNavItem(
+  item: Pick<NavItem, 'to'>,
+  items: readonly Pick<NavItem, 'to'>[],
+): boolean {
+  return items.some((other) => other.to !== item.to && isUnder(other.to, item.to));
+}
+
 /** Every navigable route with `staticData.nav`, sorted by group then order. */
 export function useNavItems(): readonly NavItem[] {
   const router = useRouter();
