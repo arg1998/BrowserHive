@@ -178,6 +178,26 @@ describe('OperatorRequestBroker — settlement', () => {
     expect(h.events.names()).toEqual(['attention.created', 'attention.resolved']);
   });
 
+  it('the lease resumes only when the last open request of the session settles', async () => {
+    const first = await h.broker.open(attention());
+    const second = await h.broker.open(
+      attention({ kind: 'vault_confirm', mode: undefined, entryName: 'github' }),
+    );
+    const other = await h.broker.open(attention({ sessionId: 'demo-00000002' }));
+    await h.clock.advance(500);
+    await h.broker.resolve(first.id, { status: 'resolved' }, 'admin');
+    // Another request still holds the session: its lease stays paused.
+    expect(h.leases.calls.filter((c) => c.startsWith('resume:demo-00000001'))).toEqual([]);
+    await h.clock.advance(500);
+    await h.broker.cancel(second.id);
+    expect(h.leases.calls.filter((c) => c.startsWith('resume:demo-00000001'))).toEqual([
+      'resume:demo-00000001:2000',
+    ]);
+    expect(h.leases.calls.some((c) => c.startsWith('resume:demo-00000002'))).toBe(false);
+    await h.broker.resolve(other.id, { status: 'resolved' }, 'admin');
+    expect(h.leases.calls.at(-1)).toBe('resume:demo-00000002:2000');
+  });
+
   it('a second resolve reports not-open with the terminal status; unknown ids report null', async () => {
     const handle = await h.broker.open(attention());
     await h.broker.resolve(handle.id, { status: 'rejected' }, 'a');

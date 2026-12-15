@@ -1,0 +1,55 @@
+---
+// Starlight's Markdown wrapper, plus the runtime half of the table layout in lib/docs-tables.ts.
+// For each table that scrolls sideways at the current width, its frame gets:
+// - `table-wide`: the prose column takes a wider minimum instead of wrapping one word per line;
+// - `data-more-start` / `data-more-end`: fade the edge that has more table behind it;
+// and the scroller becomes keyboard focusable. See styles/docs.css.
+import Default from '@astrojs/starlight/components/MarkdownContent.astro';
+---
+
+<Default><slot /></Default>
+
+<script>
+  const WIDE = 'table-wide';
+  const watched = new WeakSet<HTMLElement>();
+
+  function updateEdges(scroller: HTMLElement): void {
+    const frame = scroller.parentElement;
+    if (!frame) return;
+    const end = scroller.scrollWidth - scroller.clientWidth;
+    frame.toggleAttribute('data-more-start', end > 1 && scroller.scrollLeft > 1);
+    frame.toggleAttribute('data-more-end', end > 1 && scroller.scrollLeft < end - 1);
+  }
+
+  function layoutTables(): void {
+    const scrollers = [...document.querySelectorAll<HTMLElement>('.table-wrap > .table-scroll')];
+    // Measure every table without the class first, then write, so the page lays out once more.
+    for (const scroller of scrollers) scroller.parentElement?.classList.remove(WIDE);
+    const scrolling = new Set(scrollers.filter((s) => s.scrollWidth > s.clientWidth + 1));
+    for (const scroller of scrolling) {
+      if (scroller.querySelector('td.col-prose')) scroller.parentElement?.classList.add(WIDE);
+    }
+    for (const scroller of scrollers) {
+      const scrolls = scrolling.has(scroller);
+      if (scrolls) scroller.tabIndex = 0;
+      else scroller.removeAttribute('tabindex');
+      if (scrolls && !watched.has(scroller)) {
+        watched.add(scroller);
+        scroller.addEventListener('scroll', () => updateEdges(scroller), { passive: true });
+      }
+      updateEdges(scroller);
+    }
+  }
+
+  const content = document.querySelector('.sl-markdown-content');
+  if (content) {
+    let width = -1;
+    // Re-measure only when the content column changes width; height changes from the classes do not.
+    new ResizeObserver(([entry]) => {
+      const next = Math.round(entry?.contentRect.width ?? 0);
+      if (next === width) return;
+      width = next;
+      layoutTables();
+    }).observe(content);
+  }
+</script>

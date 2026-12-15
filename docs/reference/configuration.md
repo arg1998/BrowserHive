@@ -188,7 +188,7 @@ Agent bearer tokens as name:token pairs (env preferred). Merged with stored toke
 | CLI flag | `--authTokens` |
 | Environment | `BROWSERHIVE_AUTH_TOKENS` |
 | Config file | `"authTokens"` |
-| Type | a comma-separated list of 'name:token' pairs (token >= 32 characters) |
+| Type | a comma-separated list of `name:token` pairs (token >= 32 characters) |
 | Default | empty list |
 | Examples | `ci-runner:REPLACE_WITH_32_PLUS_CHARS` |
 | Notes | restart required · secret (rendered `<redacted>`) |
@@ -203,7 +203,7 @@ Acknowledge binding a non-loopback host without authentication.
 | CLI flag | `--allowInsecureBind` |
 | Environment | `BROWSERHIVE_ALLOW_INSECURE_BIND` |
 | Config file | `"allowInsecureBind"` |
-| Type | a boolean: 'true', 'false', '1', '0', 'yes' or 'no' |
+| Type | a boolean: `true`, `false`, `1`, `0`, `yes` or `no` |
 | Default | `false` |
 | Notes | restart required |
 
@@ -246,7 +246,7 @@ Address where you made the dashboard reachable (reverse proxy, tunnel, Tailscale
 | CLI flag | `--publicUrl` |
 | Environment | `BROWSERHIVE_PUBLIC_URL` |
 | Config file | `"publicUrl"` |
-| Type | an absolute http: or https: URL without query or fragment, like 'https://browserhive.example.net' |
+| Type | an absolute http: or https: URL without query or fragment, like `https://browserhive.example.net` |
 | Default | unset |
 | Examples | `https://browserhive.example.net` |
 | Notes | restart required |
@@ -261,7 +261,7 @@ Enable the dashboard, REST API, WebSocket and trace viewer (http only).
 | CLI flag | `--admin` |
 | Environment | `BROWSERHIVE_ADMIN` |
 | Config file | `"admin"` |
-| Type | a boolean: 'true', 'false', '1', '0', 'yes' or 'no' |
+| Type | a boolean: `true`, `false`, `1`, `0`, `yes` or `no` |
 | Default | `false` |
 | Notes | restart required |
 
@@ -289,7 +289,7 @@ Total budget for a graceful stop (listeners, then sessions, then storage).
 | CLI flag | `--shutdownTimeout` |
 | Environment | `BROWSERHIVE_SHUTDOWN_TIMEOUT` |
 | Config file | `"shutdownTimeout"` |
-| Type | a duration like '2h', '30m', '90s', '500ms', or an integer of milliseconds |
+| Type | a duration like `2h`, `30m`, `90s`, `500ms`, or an integer of milliseconds |
 | Default | `20s` |
 | Notes | restart required |
 
@@ -303,7 +303,7 @@ Per-session close and trace-finalize cap.
 | CLI flag | `--sessionCloseTimeout` |
 | Environment | `BROWSERHIVE_SESSION_CLOSE_TIMEOUT` |
 | Config file | `"sessionCloseTimeout"` |
-| Type | a duration like '2h', '30m', '90s', '500ms', or an integer of milliseconds |
+| Type | a duration like `2h`, `30m`, `90s`, `500ms`, or an integer of milliseconds |
 | Default | `10s` |
 | Notes | restart required |
 
@@ -364,7 +364,7 @@ Default headless mode; launch_session headless overrides per session.
 | CLI flag | `--defaultHeadless` |
 | Environment | `BROWSERHIVE_DEFAULT_HEADLESS` |
 | Config file | `"defaultHeadless"` |
-| Type | a boolean: 'true', 'false', '1', '0', 'yes' or 'no' |
+| Type | a boolean: `true`, `false`, `1`, `0`, `yes` or `no` |
 | Default | `true` |
 | Notes | restart required |
 
@@ -420,7 +420,7 @@ Maximum concurrent browser sessions, or unbounded. Derived from available RAM wh
 | CLI flag | `--maxSessions` |
 | Environment | `BROWSERHIVE_MAX_SESSIONS` |
 | Config file | `"maxSessions"` |
-| Type | an integer >= 1 or 'unbounded' |
+| Type | an integer >= 1 or `unbounded` |
 | Default | derived from available RAM: `min(floor(RAM_GiB / 1.5), 20)`, where RAM is host RAM capped by the cgroup memory limit on Linux |
 | Notes | restart required |
 
@@ -434,7 +434,7 @@ Sliding inactivity lease after which an idle session is reaped.
 | CLI flag | `--sessionLease` |
 | Environment | `BROWSERHIVE_SESSION_LEASE` |
 | Config file | `"sessionLease"` |
-| Type | a duration of at least '1m' |
+| Type | a duration of at least `1m` |
 | Default | `2h` |
 | Notes | restart required |
 
@@ -448,7 +448,7 @@ Server cap on how long request_attention may block.
 | CLI flag | `--attentionTimeout` |
 | Environment | `BROWSERHIVE_ATTENTION_TIMEOUT` |
 | Config file | `"attentionTimeout"` |
-| Type | a duration of at least '1m' |
+| Type | a duration of at least `1m` |
 | Default | `6h` |
 | Notes | restart required |
 
@@ -462,7 +462,7 @@ Floor for request_attention max_wait; 0 disables it. Must be less than attention
 | CLI flag | `--minAttentionWait` |
 | Environment | `BROWSERHIVE_MIN_ATTENTION_WAIT` |
 | Config file | `"minAttentionWait"` |
-| Type | a duration like '2h', '30m', '90s', '500ms', or an integer of milliseconds |
+| Type | a duration like `2h`, `30m`, `90s`, `500ms`, or an integer of milliseconds |
 | Default | `30m` |
 | Notes | restart required |
 
@@ -476,7 +476,7 @@ Allow the evaluate tool. false makes every evaluate return EVALUATE_DISABLED.
 | CLI flag | `--allowEvaluate` |
 | Environment | `BROWSERHIVE_ALLOW_EVALUATE` |
 | Config file | `"allowEvaluate"` |
-| Type | a boolean: 'true', 'false', '1', '0', 'yes' or 'no' |
+| Type | a boolean: `true`, `false`, `1`, `0`, `yes` or `no` |
 | Default | `true` |
 | Notes | restart required |
 
@@ -504,7 +504,7 @@ Reload the blocklist when the file changes (debounced). Requires blocklist.
 | CLI flag | `--blocklistWatch` |
 | Environment | `BROWSERHIVE_BLOCKLIST_WATCH` |
 | Config file | `"blocklistWatch"` |
-| Type | a boolean: 'true', 'false', '1', '0', 'yes' or 'no' |
+| Type | a boolean: `true`, `false`, `1`, `0`, `yes` or `no` |
 | Default | `false` |
 | Notes | restart required |
 
@@ -532,7 +532,7 @@ Session templates. false: list_templates answers TOOL_NOT_AVAILABLE, launch_sess
 | CLI flag | `--templates` |
 | Environment | `BROWSERHIVE_TEMPLATES` |
 | Config file | `"templates"` |
-| Type | a boolean: 'true', 'false', '1', '0', 'yes' or 'no' |
+| Type | a boolean: `true`, `false`, `1`, `0`, `yes` or `no` |
 | Default | `true` |
 | Notes | restart required |
 
@@ -574,7 +574,7 @@ How often a running template browser's rolling checkpoint is rewritten; versions
 | CLI flag | `--templateCheckpointInterval` |
 | Environment | `BROWSERHIVE_TEMPLATE_CHECKPOINT_INTERVAL` |
 | Config file | `"templateCheckpointInterval"` |
-| Type | a duration of at least '1m' |
+| Type | a duration of at least `1m` |
 | Default | `15m` |
 | Notes | restart required |
 
@@ -602,7 +602,7 @@ A template browser's memory (PSS on Linux, RSS elsewhere) above which the heavie
 | CLI flag | `--templateRecycleRss` |
 | Environment | `BROWSERHIVE_TEMPLATE_RECYCLE_RSS` |
 | Config file | `"templateRecycleRss"` |
-| Type | a size of at least '512MiB' |
+| Type | a size of at least `512MiB` |
 | Default | `3GiB` |
 | Notes | restart required |
 
@@ -616,7 +616,7 @@ How long a template's browser stays open with no session before it is stopped; 0
 | CLI flag | `--templateHostIdleTimeout` |
 | Environment | `BROWSERHIVE_TEMPLATE_HOST_IDLE_TIMEOUT` |
 | Config file | `"templateHostIdleTimeout"` |
-| Type | a duration like '2h', '30m', '90s', '500ms', or an integer of milliseconds |
+| Type | a duration like `2h`, `30m`, `90s`, `500ms`, or an integer of milliseconds |
 | Default | `1h` |
 | Notes | restart required |
 
@@ -644,7 +644,7 @@ Age after which a template's browser is drained and restarted.
 | CLI flag | `--templateRecycleAfter` |
 | Environment | `BROWSERHIVE_TEMPLATE_RECYCLE_AFTER` |
 | Config file | `"templateRecycleAfter"` |
-| Type | a duration of at least '1h' |
+| Type | a duration of at least `1h` |
 | Default | `24h` |
 | Notes | restart required |
 
@@ -658,7 +658,7 @@ How long a draining template browser waits for its sessions before closing them.
 | CLI flag | `--templateDrainTimeout` |
 | Environment | `BROWSERHIVE_TEMPLATE_DRAIN_TIMEOUT` |
 | Config file | `"templateDrainTimeout"` |
-| Type | a duration between '1m' and '2h' |
+| Type | a duration between `1m` and `2h` |
 | Default | `15m` |
 | Notes | restart required |
 
@@ -672,7 +672,7 @@ Site packs for template sites (spec 13 §9). false: no pack data is used; templa
 | CLI flag | `--sitePacks` |
 | Environment | `BROWSERHIVE_SITE_PACKS` |
 | Config file | `"sitePacks"` |
-| Type | a boolean: 'true', 'false', '1', '0', 'yes' or 'no' |
+| Type | a boolean: `true`, `false`, `1`, `0`, `yes` or `no` |
 | Default | `true` |
 | Notes | restart required |
 
@@ -686,7 +686,7 @@ The automatic site-pack update check (D-55): 5 minutes after start and then ever
 | CLI flag | `--sitePacksUpdateCheck` |
 | Environment | `BROWSERHIVE_SITE_PACKS_UPDATE_CHECK` |
 | Config file | `"sitePacksUpdateCheck"` |
-| Type | a boolean: 'true', 'false', '1', '0', 'yes' or 'no' |
+| Type | a boolean: `true`, `false`, `1`, `0`, `yes` or `no` |
 | Default | `true` |
 | Notes | restart required |
 
@@ -700,7 +700,7 @@ true: registry updates of followed packs that only tighten rules (or change noth
 | CLI flag | `--sitePacksAutoUpdate` |
 | Environment | `BROWSERHIVE_SITE_PACKS_AUTO_UPDATE` |
 | Config file | `"sitePacksAutoUpdate"` |
-| Type | a boolean: 'true', 'false', '1', '0', 'yes' or 'no' |
+| Type | a boolean: `true`, `false`, `1`, `0`, `yes` or `no` |
 | Default | `false` |
 | Notes | restart required |
 
@@ -714,7 +714,7 @@ The site-pack registry folder (https only). A mirror must serve the same signed 
 | CLI flag | `--sitePacksUrl` |
 | Environment | `BROWSERHIVE_SITE_PACKS_URL` |
 | Config file | `"sitePacksUrl"` |
-| Type | an absolute https: URL without credentials, query or fragment, like 'https://browserhive.ai/registry/v1/' |
+| Type | an absolute https: URL without credentials, query or fragment, like `https://browserhive.ai/registry/v1/` |
 | Default | `https://browserhive.ai/registry/v1/` |
 | Notes | restart required |
 
@@ -765,7 +765,7 @@ Coherent fingerprint identity per session. Defaults to true only when stealth=ma
 | CLI flag | `--fingerprint` |
 | Environment | `BROWSERHIVE_FINGERPRINT` |
 | Config file | `"fingerprint"` |
-| Type | a boolean: 'true', 'false', '1', '0', 'yes' or 'no' |
+| Type | a boolean: `true`, `false`, `1`, `0`, `yes` or `no` |
 | Default | derived from `stealth`: `true` when `stealth=max`, otherwise `false` |
 | Notes | restart required |
 
@@ -779,7 +779,7 @@ Human-like cursor movement and typing cadence. Requires stealth standard or max.
 | CLI flag | `--humanize` |
 | Environment | `BROWSERHIVE_HUMANIZE` |
 | Config file | `"humanize"` |
-| Type | a boolean: 'true', 'false', '1', '0', 'yes' or 'no' |
+| Type | a boolean: `true`, `false`, `1`, `0`, `yes` or `no` |
 | Default | `false` |
 | Notes | restart required |
 
@@ -817,7 +817,7 @@ Log level, optionally per module: info,sessions=debug,http=warn. Levels: error, 
 | CLI flag | `--logLevel` |
 | Environment | `BROWSERHIVE_LOG_LEVEL` |
 | Config file | `"logLevel"` |
-| Type | a level spec like 'info' or 'info,sessions=debug,http=warn' (levels: error, warn, info, debug, trace) |
+| Type | a level spec like `info` or `info,sessions=debug,http=warn` (levels: error, warn, info, debug, trace) |
 | Default | `info` |
 | Examples | `info`, `info,sessions=debug` |
 | Notes | runtime-adjustable |
@@ -901,7 +901,7 @@ Record a Playwright trace per session. Defaults to the value of admin.
 | CLI flag | `--trace` |
 | Environment | `BROWSERHIVE_TRACE` |
 | Config file | `"trace"` |
-| Type | a boolean: 'true', 'false', '1', '0', 'yes' or 'no' |
+| Type | a boolean: `true`, `false`, `1`, `0`, `yes` or `no` |
 | Default | derived from `admin`: same value |
 | Notes | restart required |
 
@@ -915,7 +915,7 @@ Store a JPEG after each tool call. Requires trace=true.
 | CLI flag | `--screenshotTrace` |
 | Environment | `BROWSERHIVE_SCREENSHOT_TRACE` |
 | Config file | `"screenshotTrace"` |
-| Type | a boolean: 'true', 'false', '1', '0', 'yes' or 'no' |
+| Type | a boolean: `true`, `false`, `1`, `0`, `yes` or `no` |
 | Default | `false` |
 | Notes | restart required |
 
@@ -971,7 +971,7 @@ Disk budget for the database and artifacts before the oldest rows are pruned.
 | CLI flag | `--retentionBytes` |
 | Environment | `BROWSERHIVE_RETENTION_BYTES` |
 | Config file | `"retentionBytes"` |
-| Type | a size of at least '64MiB' |
+| Type | a size of at least `64MiB` |
 | Default | `1GiB` |
 | Notes | restart required |
 
@@ -999,7 +999,7 @@ Query parameter names kept when URLs are sanitized for storage; all others are s
 | CLI flag | `--urlQueryAllowlist` |
 | Environment | `BROWSERHIVE_URL_QUERY_ALLOWLIST` |
 | Config file | `"urlQueryAllowlist"` |
-| Type | a comma-separated list like 'a,b,c' (or a JSON array of strings) |
+| Type | a comma-separated list like `a,b,c` (or a JSON array of strings) |
 | Default | empty list |
 | Notes | restart required |
 
@@ -1027,7 +1027,7 @@ Export traces, metrics and logs over OTLP/HTTP.
 | CLI flag | `--otel` |
 | Environment | `BROWSERHIVE_OTEL` |
 | Config file | `"otel"` |
-| Type | a boolean: 'true', 'false', '1', '0', 'yes' or 'no' |
+| Type | a boolean: `true`, `false`, `1`, `0`, `yes` or `no` |
 | Default | `false` |
 | Notes | restart required |
 
@@ -1041,7 +1041,7 @@ OTLP/HTTP base URL; /v1/traces, /v1/metrics and /v1/logs are appended.
 | CLI flag | `--otelEndpoint` |
 | Environment | `BROWSERHIVE_OTEL_ENDPOINT` |
 | Config file | `"otelEndpoint"` |
-| Type | an absolute http: or https: URL like 'http://127.0.0.1:4318' |
+| Type | an absolute http: or https: URL like `http://127.0.0.1:4318` |
 | Default | `http://127.0.0.1:4318` |
 | Notes | restart required |
 
@@ -1069,7 +1069,7 @@ Headers sent with every OTLP request, e.g. Authorization=Bearer …
 | CLI flag | `--otelHeaders` |
 | Environment | `BROWSERHIVE_OTEL_HEADERS` |
 | Config file | `"otelHeaders"` |
-| Type | a comma-separated map like 'k=v,k2=v2' (or a JSON object of strings) |
+| Type | a comma-separated map like `k=v,k2=v2` (or a JSON object of strings) |
 | Default | `{}` |
 | Notes | restart required · secret (rendered `<redacted>`) |
 
@@ -1125,7 +1125,7 @@ Also export db.query and cdp.command spans.
 | CLI flag | `--otelVerbose` |
 | Environment | `BROWSERHIVE_OTEL_VERBOSE` |
 | Config file | `"otelVerbose"` |
-| Type | a boolean: 'true', 'false', '1', '0', 'yes' or 'no' |
+| Type | a boolean: `true`, `false`, `1`, `0`, `yes` or `no` |
 | Default | `false` |
 | Notes | restart required |
 

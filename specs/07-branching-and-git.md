@@ -51,7 +51,7 @@ Types: `feat`, `fix`, `perf`, `refactor`, `docs`, `test`, `build`, `ci`, `chore`
 
 ### 3.2 Scopes
 
-One of: `contracts`, `core`, `dashboard`, `cli`, `sessions`, `browsers`, `stealth`, `tools`, `http`, `ws`, `auth`, `vault`, `attention`, `persistence`, `observability`, `config`, `blocklist`, `notifications`, `docs`, `ci`, `deps`, `release`. Multiple scopes are comma-separated; omit the scope only for repo-wide changes.
+One of: `contracts`, `core`, `dashboard`, `cli`, `sessions`, `browsers`, `stealth`, `tools`, `http`, `ws`, `auth`, `vault`, `attention`, `persistence`, `observability`, `config`, `blocklist`, `notifications`, `docs`, `ci`, `deps`, `release`, `security`, `website`. The `commitlint` job (`.github/workflows/ci.yml`) accepts exactly this list. Multiple scopes are comma-separated; omit the scope only for repo-wide changes.
 
 ### 3.3 Breaking changes
 

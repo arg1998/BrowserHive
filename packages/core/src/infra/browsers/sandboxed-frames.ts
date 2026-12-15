@@ -3,25 +3,28 @@
 import { launchArgKey } from '../../kernel/deny-list.ts';
 
 /**
- * Patchright 1.63's own `--disable-features` list (`chromiumSwitches.ts`, always on its command
- * line). Chromium keeps only the last `--disable-features` switch (measured on Chromium 153: an
- * extra one alone turns `ThirdPartyStoragePartitioning` back on), so ours repeats the whole list.
- * `sandboxed-frames.test.ts` compares it with the installed Patchright on every run.
+ * Patchright 1.66's own `--disable-features` list (`chromiumSwitches.ts`, always on its command
+ * line): Playwright's list minus `MediaRouter` and `ThirdPartyStoragePartitioning`, which
+ * Patchright filters out so the browser keeps them on as Chrome does. Chromium keeps only the last
+ * `--disable-features` switch (measured on Chromium 153: an extra one alone turned
+ * `ThirdPartyStoragePartitioning` back on under Patchright 1.63, which disabled it), so ours
+ * repeats the whole list. `sandboxed-frames.test.ts` compares it with the installed Patchright on
+ * every run.
  */
 export const PATCHRIGHT_DISABLED_FEATURES: readonly string[] = [
   'AvoidUnnecessaryBeforeUnloadCheckSync',
   'DestroyProfileOnBrowserClose',
-  'DialMediaRouteProvider',
-  'GlobalMediaControls',
   'HttpsUpgrades',
+  'HttpsFirstBalancedModeAutoEnable',
   'LensOverlay',
-  'MediaRouter',
   'PaintHolding',
-  'ThirdPartyStoragePartitioning',
-  'BlockOriginHeaderModificationOnRedirect',
-  'Translate',
-  'AutoDeElevate',
+  'SuppressFullscreenFromUnfocusedView',
+  'AvoidCorsURLLoaderRestartOnRedirect',
+  'TcpPortRandomizationWin',
   'OptimizationHints',
+  'NetworkTimeServiceQuerying',
+  'AimEnabled',
+  'PreconnectToSearch',
   'msForceBrowserSignIn',
   'msEdgeUpdateLaunchServicesPreferredVersion',
 ];
