@@ -283,6 +283,28 @@ describe('planCli precedence', () => {
     expect(exitOf(plan(['purge'], { BROWSERHIVE_DATA_DIR: '' })).code).toBe(64);
   });
 
+  it('doctor checks the --dataDir or BROWSERHIVE_DATA_DIR it was given when --config is broken', () => {
+    const files = { '/work/broken.json': '{ nope' };
+    const viaFlag = plan(
+      ['doctor', '--config', '/work/broken.json', '--dataDir', '/srv/bh'],
+      {},
+      files,
+    );
+    expect(viaFlag).toMatchObject({
+      kind: 'run',
+      invocation: { command: 'doctor', dataDir: '/srv/bh' },
+    });
+    const viaEnv = plan(
+      ['doctor', '--config', '/work/broken.json'],
+      { BROWSERHIVE_DATA_DIR: '/srv/env' },
+      files,
+    );
+    expect(viaEnv).toMatchObject({ invocation: { command: 'doctor', dataDir: '/srv/env' } });
+    // Nothing usable: the OS default, as before.
+    const none = plan(['doctor', '--config', '/work/broken.json'], {}, files);
+    expect(none).toMatchObject({ invocation: { command: 'doctor', dataDir: DATA_DIR } });
+  });
+
   it('doctor carries a config failure instead of exiting', () => {
     const result = plan(['doctor'], { BROWSERHIVE_PORT: 'abc' });
     expect(result).toMatchObject({

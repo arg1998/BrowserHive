@@ -38,11 +38,16 @@ jobs:
       - name: Chrome version
         id: chrome
         run: echo "version=$(google-chrome --version)" >> "$GITHUB_OUTPUT"
+      # `dashboard-offline.test.ts` drives the built dashboard (its offline page and worker, D-59),
+      # as in ci.yml's integration job (issue #107: without it the suite failed before any Chrome check).
+      - run: bun run --filter @browserhive/dashboard build
       - name: Integration suite on Google Chrome
         env:
           BHDEV_TEST_CHANNEL: chrome
         run: bun run test:integration
+      # Runs even when the integration suite failed, so one run reports both kinds of drift.
       - name: Stealth and sandbox matrix on Google Chrome
+        if: ${{ !cancelled() && steps.chrome.outcome == 'success' }}
         run: bun packages/browserhive/scripts/stealth-matrix.ts --channels chrome --sandbox config:off,config:auto,config:on --strict --summary "$GITHUB_STEP_SUMMARY"
       - name: Open or update the drift issue
         if: failure()

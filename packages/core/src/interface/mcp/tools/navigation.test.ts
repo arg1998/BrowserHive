@@ -221,6 +221,23 @@ describe('navigation tools', () => {
       textOf(await h.call('wait_for_url', { session_id: id, url: 'x', timeout: 5 })),
     ).toStartWith('[WAIT_TIMEOUT]');
   });
+
+  it('wait_for_url answers INVALID_ARGUMENTS for a pattern or flags RegExp refuses, not INTERNAL_ERROR', async () => {
+    h = await createToolHarness();
+    const id = await h.launch();
+    const badPattern = await h.call('wait_for_url', { session_id: id, url: { pattern: '(' } });
+    expect(textOf(badPattern)).toStartWith('[INVALID_ARGUMENTS] url.pattern: ');
+    expect(badPattern._meta?.['browserhive.ai/error']).toMatchObject({
+      code: 'INVALID_ARGUMENTS',
+      details: { issues: [{ path: 'url.pattern' }] },
+    });
+    const badFlags = await h.call('wait_for_url', {
+      session_id: id,
+      url: { pattern: 'x', flags: 'q' },
+    });
+    expect(textOf(badFlags)).toStartWith('[INVALID_ARGUMENTS] url.flags: ');
+    expect(handle().firstPage.calls.some((c) => c.method === 'waitForURL')).toBe(false);
+  });
 });
 
 describe('tab tools', () => {

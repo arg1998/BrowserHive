@@ -8,9 +8,35 @@ import type { Page } from '../../../ports/page-types.ts';
 import type { ToolCallContext } from '../context.ts';
 import type { PageVisit } from '../definition.ts';
 
+/**
+ * The tab each call resolved through {@link pageOf}, keyed by the call. Read when the call fails: a
+ * page that closes drops its tab before the driver's rejection arrives, so the id is taken here.
+ */
+const resolvedTabs = new WeakMap<ToolCallContext, string>();
+
 /** The page for `tabId`, or the active tab. @throws `TAB_NOT_FOUND` */
 export function pageOf(ctx: ToolCallContext, session: Session, tabId?: string): Page {
-  return ctx.services.sessions.page(session, tabId);
+  const page = ctx.services.sessions.page(session, tabId);
+  const resolved = tabId ?? session.tabs.idFor(page);
+  if (resolved !== undefined) resolvedTabs.set(ctx, resolved);
+  return page;
+}
+
+/**
+ * Classifies a driver failure with the call's tab: a "target closed" failure of a live session is
+ * the tab closing under the call (`PAGE_CLOSED`, which tab), not `BROWSER_CRASHED`, which tells the
+ * agent to abandon a healthy session. Without a resolved tab, or once the session is dead, the
+ * classifier decides as before.
+ */
+export function classifyFailure(
+  ctx: ToolCallContext,
+  err: unknown,
+  context: DriverErrorContext,
+): AppError | null {
+  const tabId = context.tabId ?? resolvedTabs.get(ctx);
+  const live = ctx.session !== null && !ctx.session.dead;
+  const withTab = live && tabId !== undefined ? { ...context, tabId } : context;
+  return ctx.services.pageActions.classifyError(err, withTab);
 }
 
 /** `page.url()` that never throws (a closed page answers `about:blank`). */
@@ -55,7 +81,7 @@ export async function drive<T>(
     return await run();
   } catch (err) {
     if (isAppError(err)) throw err;
-    const classified = ctx.services.pageActions.classifyError(err, context);
+    const classified = classifyFailure(ctx, err, context);
     if (classified !== null) throw classified;
     throw err;
   }
@@ -81,7 +107,7 @@ export async function navigation<T>(
     return await run();
   } catch (err) {
     if (isAppError(err)) throw err;
-    const classified = ctx.services.pageActions.classifyError(err, context);
+    const classified = classifyFailure(ctx, err, context);
     const timedOut =
       (err instanceof Error && err.name === 'TimeoutError') || classified?.code === 'WAIT_TIMEOUT';
     if (timedOut && classified?.code !== 'NAVIGATION_FAILED') {

@@ -245,6 +245,23 @@ for (const stealth of STEALTH) {
       expect(errorOf(clicked)).toMatchObject({ code: 'DOWNLOAD_FAILED' });
     });
 
+    it('a download_file trigger that matches nothing reports the click, not the download wait', async () => {
+      const h = state.harness;
+      const id = await launch();
+      await h.callJson('navigate', { session_id: id, url: state.fixture.url('/download-page') });
+      // Both waits share the timeout; the download wait used to win the race and hide the click.
+      const result = await h.call('download_file', {
+        session_id: id,
+        trigger_selector: '#no-such-trigger',
+        timeout: 500,
+      });
+      expect(errorOf(result)).toMatchObject({ code: 'DOWNLOAD_FAILED' });
+      const reason = String(errorOf(result).details?.['reason']);
+      expect(reason).toStartWith('could not click "#no-such-trigger": ');
+      expect(reason).toContain('Timeout 500ms exceeded');
+      expect(reason).not.toContain('waitForEvent');
+    });
+
     it('the real download failure message classifies as DOWNLOAD_FAILED', async () => {
       const h = state.harness;
       const id = await launch();
@@ -271,6 +288,82 @@ for (const stealth of STEALTH) {
         code: 'DOWNLOAD_FAILED',
         details: { reason: 'the download did not finish within 1500 ms' },
       });
+    });
+
+    it('an evaluate cut short by a navigation is SCRIPT_ERROR and the session lives on, not BROWSER_CRASHED', async () => {
+      const h = state.harness;
+      const id = await launch();
+      await h.callJson('navigate', { session_id: id, url: state.fixture.url('/') });
+      const navigating = "new Promise((r) => { location.href = '/form'; setTimeout(r, 3000); })";
+      // The real wording, below the tool layer: the row must match it.
+      const err = await rejection(() => rawPage(id).evaluate(navigating));
+      expect(classifyDriverError(err, { sessionId: id })?.code).toBe('SCRIPT_ERROR');
+      await rawPage(id).waitForURL('**/form');
+      await h.callJson('navigate', { session_id: id, url: state.fixture.url('/') });
+      const result = await h.call('evaluate', { session_id: id, expression: navigating });
+      expect(errorOf(result)).toMatchObject({
+        code: 'SCRIPT_ERROR',
+        details: { message: expect.stringContaining('Execution context was destroyed') },
+      });
+      // The browser is fine: the next calls work.
+      await h.callJson('wait_for_url', { session_id: id, url: '**/form' });
+      await h.callJson('wait_for_load_state', { session_id: id });
+      const after = await h.callJson<{ result: string }>('evaluate', {
+        session_id: id,
+        expression: 'location.pathname',
+      });
+      expect(after.result).toBe('/form');
+    });
+
+    it('a navigate the page interrupts with a navigation of its own is NAVIGATION_FAILED, not DOWNLOAD_FAILED', async () => {
+      const h = state.harness;
+      const id = await launch();
+      await h.callJson('navigate', { session_id: id, url: state.fixture.url('/') });
+      // The page navigates itself (here: a script the test runs; in real life the site's own), and
+      // the agent's navigate starts while that navigation is still in flight. Measured on
+      // Patchright 1.63: the goto rejects with `Navigation to "<url>" is interrupted by another
+      // navigation to "<url>"`, which reached the agent as DOWNLOAD_FAILED before the fix.
+      await rejection(() =>
+        rawPage(id).evaluate(
+          "new Promise((r) => { location.href = '/form'; setTimeout(r, 3000); })",
+        ),
+      );
+      const home = state.fixture.url('/');
+      const result = await h.call('navigate', { session_id: id, url: home });
+      if (result.isError === true) {
+        expect(errorOf(result)).toMatchObject({
+          code: 'NAVIGATION_FAILED',
+          details: { url: home, net_error: 'interrupted by another navigation' },
+        });
+      }
+      expect(errorOf(result).code).not.toBe('DOWNLOAD_FAILED');
+    });
+
+    it('a call whose tab closes under it is PAGE_CLOSED naming the tab, not BROWSER_CRASHED', async () => {
+      const h = state.harness;
+      const id = await launch();
+      await h.callJson('navigate', { session_id: id, url: state.fixture.url('/') });
+      const tab = await h.callJson<{ tab_id: string }>('new_tab', {
+        session_id: id,
+        url: state.fixture.url('/'),
+      });
+      const page = rawPage(id);
+      // No `tab_id`: the active tab, which the site (here: the test) closes mid-wait.
+      const waiting = h.call('wait_for_selector', {
+        session_id: id,
+        selector: '#never',
+        timeout: 10_000,
+      });
+      await Bun.sleep(300);
+      await page.close();
+      const result = await waiting;
+      expect(errorOf(result)).toMatchObject({
+        code: 'PAGE_CLOSED',
+        details: { tab_id: tab.tab_id },
+      });
+      // The session is alive: the first tab is active again.
+      const info = await h.callJson<{ page_count: number }>('session_info', { session_id: id });
+      expect(info.page_count).toBe(1);
     });
 
     it('an upload to a non-file input is UPLOAD_FAILED', async () => {

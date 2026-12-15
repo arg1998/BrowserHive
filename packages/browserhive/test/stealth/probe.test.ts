@@ -1,6 +1,6 @@
-/** @module test/stealth/probe.test — the client-hint coherence checks of the stealth probe (issue #18): vendor per channel, UA agreement, majors, engine versions. */
+/** @module test/stealth/probe.test — the client-hint coherence checks of the stealth probe (issue #18): vendor per channel, UA agreement, majors, engine versions; and the process filter of its sandbox reading. */
 import { describe, expect, it } from 'bun:test';
-import { brandProblems } from './probe.ts';
+import { brandProblems, descendantsOf, type ProcEntry, parentPidOfStat } from './probe.ts';
 
 const chromeUa =
   'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/154.0.0.0 Safari/537.36';
@@ -108,5 +108,27 @@ describe('brandProblems', () => {
         '155.0.4283.45',
       ),
     ).toEqual(['fullVersionList has no Chromium']);
+  });
+});
+
+describe('sandbox reading: only the processes this run started', () => {
+  it('reads the parent id after the process name, spaces and parentheses included', () => {
+    expect(parentPidOfStat('4242 (chrome) S 4100 4242 4242 0 -1')).toBe(4100);
+    expect(parentPidOfStat('4243 (Web Content (x)) S 4242 4242 0 0 -1')).toBe(4242);
+    expect(parentPidOfStat('garbage')).toBeNull();
+  });
+
+  it("keeps this run's browser tree and drops another daemon's --no-sandbox browser", () => {
+    const entries: ProcEntry[] = [
+      { pid: 100, ppid: 1, line: 'bun test' },
+      { pid: 101, ppid: 100, line: 'chrome --remote-debugging-pipe' },
+      { pid: 102, ppid: 101, line: 'chrome --type=zygote' },
+      { pid: 103, ppid: 102, line: 'chrome --type=renderer' },
+      // Another BrowserHive daemon on the same machine.
+      { pid: 200, ppid: 1, line: 'bun browserhive' },
+      { pid: 201, ppid: 200, line: 'chrome --remote-debugging-pipe --no-sandbox' },
+    ];
+    expect(descendantsOf(entries, 100).map((entry) => entry.pid)).toEqual([101, 102, 103]);
+    expect(descendantsOf(entries, 999)).toEqual([]);
   });
 });

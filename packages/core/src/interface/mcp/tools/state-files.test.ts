@@ -180,8 +180,10 @@ describe('file tools', () => {
       size: h.script.downloadBody.length,
     });
     handle().firstPage.failWith('click', new Error('page.click: element detached'));
-    expect(
-      textOf(await h.call('download_file', { session_id: id, trigger_selector: '#x' })),
-    ).toStartWith('[DOWNLOAD_FAILED]');
+    const failed = textOf(
+      await h.call('download_file', { session_id: id, trigger_selector: '#x' }),
+    );
+    expect(failed).toStartWith('[DOWNLOAD_FAILED]');
+    expect(failed).toContain('could not click "#x": page.click: element detached');
   });
 });
