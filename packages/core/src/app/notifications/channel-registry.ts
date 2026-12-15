@@ -54,6 +54,14 @@ export interface ChannelRegistryDeps {
   readonly onRemoved?: (channelId: string) => Promise<void>;
 }
 
+/** The health fields of a channel row the outbox keeps current in the registry's cache. */
+export type CachedChannelHealth = Partial<
+  Pick<
+    NotificationChannelRecord,
+    'status' | 'failureCount' | 'lastError' | 'lastOkAt' | 'lastFailureAt'
+  >
+>;
+
 /**
  * The in-memory view of `notification_channels` the planner and the outbox read on every change,
  * so a notification with no external channel costs no query. Reload after any change to the table.
@@ -152,10 +160,17 @@ export class ChannelRegistry {
     status: NotificationChannelStatus,
     failureCount: number,
   ): void {
+    this.setCachedHealth(channelId, { status, failureCount });
+  }
+
+  /**
+   * Updates the cached health of one channel (status, breaker count, last error and the times of
+   * the last success and failure) after the outbox wrote them to the table, so the channel views
+   * show what the table holds without a reload.
+   */
+  setCachedHealth(channelId: string, health: CachedChannelHealth): void {
     this.entries = this.entries.map((e) =>
-      e.record.channelId === channelId
-        ? { ...e, record: { ...e.record, status, failureCount } }
-        : e,
+      e.record.channelId === channelId ? { ...e, record: { ...e.record, ...health } } : e,
     );
   }
 

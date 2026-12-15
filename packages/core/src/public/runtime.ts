@@ -65,7 +65,11 @@ export {
   WS_BUFFERED_BYTES_MAX_SERIES,
 } from '../infra/telemetry/metrics.ts';
 export { createOtelLogSink } from '../infra/telemetry/otel-log-sink.ts';
-export { createTelemetry, type Telemetry } from '../infra/telemetry/telemetry.ts';
+export {
+  createTelemetry,
+  type Telemetry,
+  type TelemetryDegradation,
+} from '../infra/telemetry/telemetry.ts';
 export { AppError, isAppError } from '../kernel/errors/app-error.ts';
 export { serializeError } from '../kernel/errors/serialize-error.ts';
 export { createRedactor, type Redactor, SecretRegistry } from '../kernel/redact.ts';

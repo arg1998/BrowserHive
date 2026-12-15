@@ -21,7 +21,8 @@ export const TRACE_FINALIZE_TIMEOUT_MS = 10_000;
  * `stop({ path })` + `start(originalOptions)` around the fill is what actually excludes the window.
  */
 export interface TracingLike {
-  start(options: TracingStartOptions): Promise<void>;
+  /** Playwright 1.66 resolves with a `Disposable` (stop on dispose); the handle stops explicitly and ignores it. */
+  start(options: TracingStartOptions): Promise<unknown>;
   stop(options?: { path?: string }): Promise<void>;
 }
 

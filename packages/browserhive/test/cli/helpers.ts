@@ -466,7 +466,7 @@ export function probeState(overrides: Partial<ProbeState> = {}): ProbeState {
     bun: '1.4.2',
     sqlite: '3.53.2',
     patchright: {
-      packageVersion: '1.63.0',
+      packageVersion: '1.66.0',
       executablePath: '/cache/chromium-1243/chrome',
       installed: true,
     },

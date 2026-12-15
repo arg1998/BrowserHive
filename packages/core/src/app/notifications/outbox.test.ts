@@ -324,6 +324,32 @@ describe('failures', () => {
     expect(auth.deliveries()[0]?.lastError).toBe('auth: Unauthorized');
   });
 
+  it("is dead at once when the platform asks to wait past the job's 24 h lifetime", async () => {
+    const t = await setup();
+    // A Retry-After of ~3 years (seconds) or an HTTP date far ahead: never a job parked for years.
+    t.fake.script(
+      new ChannelSendError('rate_limited', 'slow down', { retryAfterMs: 99_999_999_000 }),
+    );
+    await attention(t);
+    await t.outbox.tick();
+    expect(t.deliveries()[0]).toMatchObject({
+      status: 'dead',
+      reason: 'expired',
+      attempts: 1,
+      nextAttemptAt: null,
+    });
+    // A wait that still fits in the lifetime is honoured.
+    const ok = await setup();
+    ok.fake.script(new ChannelSendError('rate_limited', 'slow down', { retryAfterMs: 3_600_000 }));
+    await attention(ok);
+    const start = ok.clock.now();
+    await ok.outbox.tick();
+    expect(ok.deliveries()[0]).toMatchObject({
+      status: 'retrying',
+      nextAttemptAt: start + 3_600_000,
+    });
+  });
+
   it('recovers jobs a crash left sending', async () => {
     const t = await setup();
     await attention(t);
@@ -364,6 +390,51 @@ describe('failures', () => {
     expect(t.statuses().at(-1)).toEqual(['send', 1, 'suppressed', 'channel_paused']);
     await t.outbox.tick();
     expect(t.fake.calls).toHaveLength(5);
+  });
+});
+
+describe('channel health in the registry (what GET /channels shows)', () => {
+  it('carries the last error, the failure time and the last success, not only the status and count', async () => {
+    const t = await setup();
+    t.fake.script(new Error('socket hang up'));
+    await attention(t);
+    const failedAt = t.clock.now();
+    await t.outbox.tick();
+    expect(t.registry.get('nc-000000000001')?.record).toMatchObject({
+      failureCount: 1,
+      lastError: 'unavailable: socket hang up',
+      lastFailureAt: failedAt,
+      lastOkAt: null,
+    });
+    await t.clock.advance(1_000);
+    const okAt = t.clock.now();
+    await t.outbox.tick();
+    expect(t.registry.get('nc-000000000001')?.record).toMatchObject({
+      failureCount: 0,
+      lastError: 'unavailable: socket hang up',
+      lastFailureAt: failedAt,
+      lastOkAt: okAt,
+    });
+    // The cache matches the table.
+    const row = await t.repos.notificationChannels.get('nc-000000000001');
+    expect(row).toMatchObject({ failureCount: 0, lastOkAt: okAt, lastFailureAt: failedAt });
+  });
+
+  it('a broken channel shows why', async () => {
+    const t = await setup();
+    t.fake.script(
+      ...Array.from({ length: 5 }, () => new ChannelSendError('unavailable', 'HTTP 500')),
+    );
+    await attention(t);
+    for (let i = 0; i < 5; i++) {
+      await t.outbox.tick();
+      await t.clock.advance(20 * 60_000);
+    }
+    expect(t.registry.get('nc-000000000001')?.record).toMatchObject({
+      status: 'broken',
+      failureCount: 5,
+      lastError: 'unavailable: HTTP 500',
+    });
   });
 });
 

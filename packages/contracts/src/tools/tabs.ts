@@ -2,6 +2,7 @@
 import { z } from 'zod';
 import {
   annotations,
+  PAGE_ERRORS,
   SavedDownload,
   SEALED_TEXT_NOTE,
   SESSION_ERRORS,
@@ -54,6 +55,7 @@ export const NEW_TAB = defineTool({
     'TEMPLATE_BUSY',
     'SITE_OPERATOR_PENDING',
     'TEMPLATE_UNAVAILABLE',
+    ...PAGE_ERRORS,
   ],
   since: SINCE,
 });
@@ -82,7 +84,7 @@ export const SWITCH_TAB = defineTool({
   annotations: annotations(false, false, true, false),
   pack: 'tabs',
   capability: 'mutate',
-  errors: [...SESSION_ERRORS, 'TAB_NOT_FOUND'],
+  errors: [...SESSION_ERRORS, 'TAB_NOT_FOUND', ...PAGE_ERRORS],
   since: SINCE,
 });
 
