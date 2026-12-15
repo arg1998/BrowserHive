@@ -104,6 +104,69 @@ describe('historyStep (D59)', () => {
     expect(Date.now() - started).toBeLessThan(2_000);
   });
 
+  it('timeout 0 means no limit (the tool convention): a load that takes a while is waited for', async () => {
+    let fire: () => void = () => undefined;
+    const fired = new Promise<void>((resolve) => {
+      fire = resolve;
+    });
+    const timeouts: unknown[] = [];
+    const page = fakePage({ events: { load: () => fired }, states: ['loading'] });
+    const waitForLoadState = page.waitForLoadState;
+    const recording: HistoryPage = {
+      evaluate: page.evaluate,
+      waitForLoadState: ((state?: string, options?: { timeout?: number }) => {
+        timeouts.push(options?.timeout);
+        return waitForLoadState(state as 'load', options);
+      }) as HistoryPage['waitForLoadState'],
+    };
+    const { go, calls } = goRecorder();
+    let outcome: string | undefined;
+    const step = historyStep(recording, go, 'load', 0, 'goBack').then(
+      () => {
+        outcome = 'done';
+      },
+      (err: unknown) => {
+        outcome = `failed: ${(err as Error).message}`;
+      },
+    );
+    await Bun.sleep(300);
+    expect(outcome).toBeUndefined();
+    fire();
+    await step;
+    expect(outcome).toBe('done');
+    expect(calls).toEqual([{ waitUntil: 'commit', timeout: 0 }]);
+    // The driver's own wait has no limit either (Playwright's `0`).
+    expect(timeouts).toEqual([0]);
+  });
+
+  it('timeout 0: a driver wait that fails (the tab closed) ends the step with its error', async () => {
+    const page = fakePage({
+      events: {
+        load: async () => {
+          throw new Error('waitForLoadState: Target page, context or browser has been closed');
+        },
+      },
+      states: ['loading'],
+    });
+    const error = await historyStep(page, goRecorder().go, 'load', 0, 'goBack').then(
+      () => null,
+      (err: unknown) => err as Error,
+    );
+    expect(error?.message).toContain('has been closed');
+  });
+
+  it('timeout 0 with networkidle passes no limit to the quiet-period wait', async () => {
+    const timeouts: unknown[] = [];
+    const page: HistoryPage = {
+      evaluate: (async () => 'complete') as unknown as HistoryPage['evaluate'],
+      waitForLoadState: (async (_state?: string, options?: { timeout?: number }) => {
+        timeouts.push(options?.timeout);
+      }) as HistoryPage['waitForLoadState'],
+    };
+    await historyStep(page, goRecorder().go, 'networkidle', 0, 'goForward');
+    expect(timeouts).toEqual([0, 0]);
+  });
+
   it('networkidle: the document first, then the quiet period from the driver', async () => {
     const page = fakePage({
       events: { networkidle: async () => undefined },
