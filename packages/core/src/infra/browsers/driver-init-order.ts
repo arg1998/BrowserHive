@@ -168,9 +168,8 @@ export function registerInitScriptsBeforeResume(page: object): boolean {
 export function orderInitScripts(context: BrowserContext, log: Logger): void {
   const apply = (page: Page): void => {
     if (!registerInitScriptsBeforeResume(page)) {
-      log.warn('init scripts may miss a popup first document: the driver is not the verified one', {
-        ref: 'init_script_order',
-      });
+      // The driver is not the shape D-88 was verified on: a popup's first document may miss them.
+      log.warn('init scripts unordered', { ref: 'init_script_order' });
     }
   };
   const first = context.pages()[0];
