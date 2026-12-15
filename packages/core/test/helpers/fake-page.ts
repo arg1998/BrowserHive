@@ -150,8 +150,9 @@ export class FakePage {
     return this.script.html;
   }
 
-  async evaluate(expression: unknown, arg?: unknown): Promise<unknown> {
-    await this.run('evaluate', [expression, arg]);
+  async evaluate(expression: unknown, arg?: unknown, ...rest: unknown[]): Promise<unknown> {
+    // Patchright's options bag (`isolatedContext`) is recorded when given.
+    await this.run('evaluate', [expression, arg, ...rest]);
     return this.script.evaluateResult;
   }
 

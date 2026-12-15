@@ -63,8 +63,8 @@ Sessions can run in one of three browsers, called channels:
 On a terminal, `init` shows what it found and a menu:
 
 ```
-✓ chromium    Chrome for Testing 153.0.8010.12 (bundled, always kept)
-✓ chrome      Google Chrome 154.0.8037.57 at /opt/google/chrome/chrome
+✓ chromium    Chrome for Testing 160.0.8195.19 (bundled, always kept)
+✓ chrome      Google Chrome 159.0.8154.58 at /opt/google/chrome/chrome
 – edge        not installed
 ! sandbox     chrome: works · chromium: unavailable here (AppArmor), falls back
 
@@ -73,10 +73,10 @@ Which browser should sessions use by default?
   1) Chromium (bundled)                                   ← current
      + Same build everywhere; tested with this BrowserHive release
      + Nothing to install; works in CI, Docker and without admin rights
-     − Reports its pinned full version (153.0.8010.12); your Google Chrome is 154.0.8037.57
+     − Reports its pinned full version (160.0.8195.19); your Google Chrome is 159.0.8154.58
      − Runs without the sandbox here unless you add an AppArmor profile
 
-  2) Google Chrome (installed 154.0.8037.57)              recommended for stealth
+  2) Google Chrome (installed 159.0.8154.58)              recommended for stealth
      + The real browser at the version real users run; updates itself
      + Sandbox works on this machine
      − Updates on its own schedule: can get ahead of what BrowserHive was tested with

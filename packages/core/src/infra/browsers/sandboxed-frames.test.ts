@@ -20,14 +20,20 @@ function installedPatchrightFeatures(): string[] {
   const bundle = readFileSync(require.resolve('patchright-core/lib/coreBundle'), 'utf8');
   const start = bundle.indexOf('disabledFeatures = [');
   expect(start).toBeGreaterThan(-1);
-  const end = bundle.indexOf('].filter(Boolean)', start);
+  const end = bundle.indexOf('].filter(', start);
   expect(end).toBeGreaterThan(start);
   const body = bundle
     .slice(start, end)
     .split('\n')
     .filter((line) => !line.trim().startsWith('//'))
     .join('\n');
-  return [...body.matchAll(/"([^"]+)"/g)].map((match) => match[1] ?? '');
+  // Patchright 1.66 filters names out of the list (`feature !== "MediaRouter"`): those never reach
+  // the command line.
+  const filter = bundle.slice(end, bundle.indexOf('\n', end));
+  const dropped = new Set([...filter.matchAll(/!==\s*"([^"]+)"/g)].map((match) => match[1]));
+  return [...body.matchAll(/"([^"]+)"/g)]
+    .map((match) => match[1] ?? '')
+    .filter((feature) => !dropped.has(feature));
 }
 
 describe('sandboxed frames switch', () => {
