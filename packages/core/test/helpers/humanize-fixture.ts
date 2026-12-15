@@ -39,7 +39,8 @@ auto.addEventListener('focus', () => { list.hidden = false; auto.setAttribute('a
 export const HUMANIZE_PAGE = `
 <style>
   body { font: 16px/1.5 sans-serif; margin: 0 40px; }
-  nav { height: 40px; }
+  /* Room below the menu: its open list must not cover the controls a test clicks. */
+  nav { height: 40px; margin-bottom: 140px; }
   #menu { position: relative; display: inline-block; padding: 4px 12px; }
   #menu-list { display: none; position: absolute; top: 100%; left: 0; width: 160px; padding: 6px; background: #eee; }
   #menu-item { display: block; padding: 6px; }
