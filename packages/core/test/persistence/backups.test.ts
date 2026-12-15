@@ -1,7 +1,14 @@
 /** @module test/persistence/backups.test — backup selection and pruning across schema versions (D-04, spec 13 §9.9): pruning never deletes the pre-upgrade backup of an incompatible migration, and the "binary too old" refusal names the backup that binary can restore, not a later backup of the newer schema. */
 
 import { describe, expect, it, setDefaultTimeout } from 'bun:test';
-import { copyFileSync, existsSync, utimesSync, writeFileSync } from 'node:fs';
+import {
+  copyFileSync,
+  existsSync,
+  mkdirSync,
+  readdirSync,
+  utimesSync,
+  writeFileSync,
+} from 'node:fs';
 import { join } from 'node:path';
 import { SqliteMaintenanceService } from '../../src/infra/persistence/maintenance.ts';
 import {
@@ -118,6 +125,45 @@ describe('backups across schema versions', () => {
         expect(error.details['backup_path']).toBe(preUpgrade ?? '');
         expect(error.message).toContain(`browserhive db restore ${preUpgrade ?? ''}`);
       }
+    } finally {
+      dir.dispose();
+    }
+  });
+
+  it('keeps backupsKeep backups across a migration and manual backups, more than the default 5', async () => {
+    const dir = tempDir();
+    try {
+      const path = join(dir.path, 'browserhive.db');
+      copyFileSync(join(FIXTURES, 'v12.db'), path);
+      const backupsDir = join(dir.path, 'backups');
+      mkdirSync(backupsDir);
+      for (let at = 1; at <= 7; at++) backupFile(backupsDir, 12, at);
+      const clock = new FakeClock();
+      const logger = new FakeLogger();
+      const handle = await openDatabase({
+        path,
+        dataDir: dir.path,
+        appVersion: 'test',
+        clock,
+        logger,
+        backupsKeep: 10,
+      });
+      expect(handle.backupPath).toContain('browserhive-v12-');
+      // The pre-migration backup joins the seven: none is pruned under backupsKeep=10.
+      expect(readdirSync(backupsDir).length).toBe(8);
+      const maintenance = new SqliteMaintenanceService({
+        handle,
+        clock,
+        logger,
+        appVersion: 'test',
+        backupsKeep: 10,
+      });
+      for (let i = 0; i < 3; i++) {
+        clock.advance(60_000);
+        await maintenance.backup();
+      }
+      await handle.close();
+      expect(readdirSync(backupsDir).length).toBe(10);
     } finally {
       dir.dispose();
     }

@@ -32,6 +32,8 @@ export interface OpenDatabaseOptions {
   readonly querySpans?: boolean;
   /** Migration list override (tests). Default: the shipped list. */
   readonly migrations?: readonly Migration[];
+  /** Backups kept after a pre-migration backup (`backupsKeep`). Default 5. */
+  readonly backupsKeep?: number;
 }
 
 /** An open database. */
@@ -120,6 +122,7 @@ export async function openDatabase(options: OpenDatabaseOptions): Promise<Databa
         clock,
         logger,
         backupsDir: inMemory ? null : backupsDir,
+        ...(options.backupsKeep !== undefined && { backupsKeep: options.backupsKeep }),
       });
       applied = result.applied;
       backupPath = result.backupPath;

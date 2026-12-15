@@ -49,8 +49,8 @@
     "hono": "4.13.16",
     "kysely": "0.29.9",
     "nanoid": "^6.0.2",
-    "patchright": "1.63.0",
-    "patchright-core": "1.63.0",
+    "patchright": "1.66.0",
+    "patchright-core": "1.66.0",
     "tldts": "^7.6.8",
     "zod": "4.6.7"
   },
