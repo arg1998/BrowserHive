@@ -8,6 +8,8 @@ export interface ScrollScriptArgs {
   readonly x: number;
   readonly y: number;
   readonly behavior: 'auto' | 'smooth';
+  /** `read` only: wait until the position holds still (a wheel just sent may land a frame later). */
+  readonly settle?: boolean;
 }
 
 /** What the script reports: the position of what scrolls, and what that is. */
@@ -101,6 +103,16 @@ export async function scrollInPage(args: ScrollScriptArgs): Promise<ScrollScript
     scroller.scrollBy({ left: args.dx, top: args.dy, behavior: args.behavior });
   } else if (args.mode === 'to') {
     scroller.scrollTo({ left: args.x, top: args.y, behavior: args.behavior });
+  }
+  if (args.mode === 'read' && args.settle === true) {
+    // Two equal reads 34 ms apart, at most ~270 ms.
+    let last = read();
+    for (let i = 0; i < 8; i++) {
+      await new Promise((resolve) => setTimeout(resolve, 34));
+      const now = read();
+      if (now.x === last.x && now.y === last.y) break;
+      last = now;
+    }
   }
   if (args.mode !== 'read' && args.behavior === 'smooth') {
     // A smooth scroll moves over several frames: report where it settles (≤ 1 s). Its first frame

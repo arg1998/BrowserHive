@@ -91,7 +91,7 @@ describe('dispatcher hooks of the before-action strategies', () => {
     await executeTool(h, 'click', { session_id: id, selector: '#go' });
     await executeTool(h, 'hover', { session_id: id, selector: '#go' });
     await executeTool(h, 'fill', { session_id: id, selector: '#name', value: 'x' });
-    expect(spy.calls).toEqual(['humanClick', 'humanHover']);
+    expect(spy.calls).toEqual(['humanClick', 'humanHover', 'humanFill:30000']);
   });
 
   it('hands the site gate over as the re-check; each run gets the earlier decisions', async () => {

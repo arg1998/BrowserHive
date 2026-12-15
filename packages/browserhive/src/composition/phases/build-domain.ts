@@ -109,7 +109,8 @@ async function buildDomain(
     logger,
     secrets,
   });
-  const pageActions = createPlaywrightPageActions({ clock });
+  // Idle reading between tool calls of humanized sessions (D-89).
+  const pageActions = createPlaywrightPageActions({ clock, idle: true, logger });
 
   // Session close settles its operator requests and releases per-session vault/humanize state.
   const offClosed = bus.subscribe('session.closed', ({ payload }) => {

@@ -450,6 +450,16 @@ export class ExclusiveWindows implements WindowControl {
     return this.keeper.around(targets, run);
   }
 
+  /** True when the operator restored the window of `page` by hand. Never rejects. */
+  async restoredByOperator(context: BrowserContext, page: Page): Promise<boolean> {
+    try {
+      const windowId = await this.windowOf(await this.targetIdOf(context, page));
+      return windowId !== null && this.keeper.restoredByOperator(windowId);
+    } catch {
+      return false;
+    }
+  }
+
   async windowOf(targetId: string): Promise<number | null> {
     try {
       return (await this.cdp.send('Browser.getWindowForTarget', { targetId })).windowId;

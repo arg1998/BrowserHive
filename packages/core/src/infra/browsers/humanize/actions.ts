@@ -8,8 +8,9 @@
  * click: it waits for the element to be attached, visible, stable, enabled, and not covered, retrying
  * as the page settles, and it resolves selectors across frames. Driving `mouse.move`/`down`/`up` at
  * raw coordinates throws all of that away. So the humanized path *runs the native waits first*
- * (`scrollIntoViewIfNeeded` → `boundingBox`) and only takes over for the final movement. If the
- * element cannot produce a box, the native call runs instead and produces its own — correct — error.
+ * (`waitFor(visible)` → `boundingBox`), brings an off-screen target into view with the wheel
+ * (`approach.ts`, D-89) and only takes over for the final movement. If the element cannot produce a
+ * box, the native call runs instead and produces its own — correct — error.
  *
  * **2. Never blow the tool's time budget.** Human cadence costs hundreds of milliseconds per action
  * and, for typing, potentially far more. A tool call that overruns its timeout surfaces as
@@ -17,27 +18,33 @@
  * entry point therefore estimates its cost against the caller's timeout and degrades or steps aside
  * before that can happen.
  *
- * `fill`/`drag_and_drop`/`select_option` stay native even under humanize: `fill` is a single value
- * assignment (no cadence to imitate, and a humanized one would be honest-but-slower for nothing),
- * `select_option` drives a native popup no pointer path reaches, and humanizing a drag would trade a
- * behavioural signal for outright broken drags.
+ * `fill` of a text-like field is typed (a value that appears in one `input` event with no key is
+ * what Turnstile-style checks reject, F9.5); other fields stay native. `select_option` and
+ * `drag_and_drop` only get an approach (the pointer travels to the element first): the select popup
+ * is native, and the drag itself stays Playwright's so HTML5 drag events still fire (D-89).
  */
 
+import { type ApproachLocator, bringIntoView } from './approach.ts';
 import type { Vector } from './bezier.ts';
 import { sleep as defaultSleep, type Sleep } from './clock.ts';
 import {
   type BoundingBox,
   type CursorPage,
   type CursorTracker,
-  clickBox,
   hoverBox,
   type MouseButton,
   moveTo,
+  prePressSettle,
+  pressHere,
   scrollBy,
 } from './cursor.ts';
-import type { Rng } from './rng.ts';
+import { IDLE_PATH } from './idle.ts';
+import { pointInsideBox } from './path.ts';
+import { reachPressPoint } from './press-target.ts';
+import { type Rng, uniformInt } from './rng.ts';
 import {
   DEFAULT_TYPING_OPTIONS,
+  keyHold,
   performTyping,
   planTyping,
   type TypingKeyboard,
@@ -60,14 +67,11 @@ export const BUDGET_FRACTION = 0.6;
 export const POINTER_ESTIMATE_MS = 1_200;
 
 /** The `Locator` surface the policy layer needs. A structural subset of Playwright's. */
-export interface ActionLocator {
-  scrollIntoViewIfNeeded(options?: { timeout?: number }): Promise<void>;
-  boundingBox(options?: { timeout?: number }): Promise<BoundingBox | null>;
-}
+export type ActionLocator = ApproachLocator;
 
 /** The `Page` surface the policy layer needs. A structural subset of Playwright's. */
 export interface ActionPage extends CursorPage {
-  locator(selector: string): ActionLocator;
+  locator(selector: string): { first(): ActionLocator };
   readonly keyboard: TypingKeyboard & {
     down(key: string): Promise<void>;
     up(key: string): Promise<void>;
@@ -91,15 +95,17 @@ export interface ActionContext {
  * path, which will raise the accurate diagnosis (hidden, detached, zero-sized, covered) rather than
  * us guessing at one.
  */
-async function resolveBox(
-  page: ActionPage,
-  selector: string,
-  timeout: number,
-): Promise<BoundingBox | null> {
+async function resolveBox(context: ActionContext, selector: string): Promise<BoundingBox | null> {
   try {
-    const locator = page.locator(selector);
-    await locator.scrollIntoViewIfNeeded({ timeout });
-    const box = await locator.boundingBox({ timeout });
+    const box = await bringIntoView({
+      page: context.page,
+      locator: context.page.locator(selector).first(),
+      tracker: context.tracker,
+      rng: context.rng,
+      timeout: context.timeout,
+      ...(context.sleep !== undefined && { sleep: context.sleep }),
+      ...(context.timeout !== 0 && { budgetMs: context.timeout * BUDGET_FRACTION * 0.5 }),
+    });
     if (box === null || box.width <= 0 || box.height <= 0) return null;
     return box;
   } catch {
@@ -133,18 +139,34 @@ export interface HumanClickParams extends ActionContext {
  */
 export async function humanClick(params: HumanClickParams): Promise<void> {
   if (!withinBudget(POINTER_ESTIMATE_MS, params.timeout)) return params.native();
-  const box = await resolveBox(params.page, params.selector, params.timeout);
+  const box = await resolveBox(params, params.selector);
   if (box === null) return params.native();
+  // Never press on the wrong element: the landing point is hit-tested first (`press-target.ts`).
+  const at = await reachPressPoint({
+    page: params.page,
+    locator: params.page.locator(params.selector).first(),
+    tracker: params.tracker,
+    rng: params.rng,
+    timeout: params.timeout,
+    box,
+    first:
+      params.position === undefined
+        ? pointInsideBox(box, params.rng)
+        : { x: box.x + params.position.x, y: box.y + params.position.y },
+    fixed: params.position !== undefined,
+    settle: () => prePressSettle(params.rng),
+    ...(params.sleep !== undefined && { sleep: params.sleep }),
+  });
+  if (at === null) return params.native();
 
   const modifiers = params.modifiers ?? [];
   for (const modifier of modifiers) await params.page.keyboard.down(modifier);
   try {
-    await clickBox(params.page, params.tracker, box, {
+    await pressHere(params.page, {
       rng: params.rng,
       ...(params.sleep !== undefined && { sleep: params.sleep }),
       ...(params.button !== undefined && { button: params.button }),
       ...(params.clickCount !== undefined && { clickCount: params.clickCount }),
-      ...(params.position !== undefined && { position: params.position }),
     });
   } finally {
     // Release in reverse order, and always — a stuck modifier would poison every later keystroke.
@@ -161,7 +183,7 @@ export interface HumanHoverParams extends ActionContext {
 /** Humanized hover: the same curved approach, without the press. */
 export async function humanHover(params: HumanHoverParams): Promise<void> {
   if (!withinBudget(POINTER_ESTIMATE_MS, params.timeout)) return params.native();
-  const box = await resolveBox(params.page, params.selector, params.timeout);
+  const box = await resolveBox(params, params.selector);
   if (box === null) return params.native();
   await hoverBox(params.page, params.tracker, box, {
     rng: params.rng,
@@ -242,26 +264,208 @@ export interface HumanScrollParams {
   readonly tracker?: CursorTracker;
   /** Where the wheel must land (a scroll container): the pointer moves there first. */
   readonly at?: Vector;
+  /** Time the wheel may take (ms); the rest is returned for a native scroll. */
+  readonly budgetMs?: number;
 }
 
 /**
- * Humanized relative scroll, via real wheel events in several notches.
+ * Humanized relative scroll, via real wheel events in fixed-size notches (`wheel.ts`). Returns what
+ * was not wheeled (over 60 notches or the budget) for the caller to scroll natively.
  *
  * Worth calling out because it fixes an existing tell rather than only softening one: the native
  * implementation calls `window.scrollBy()`, so the document moves while **no `wheel` event is ever
  * dispatched**. A page listening for `wheel` sees scrolling with no cause.
  */
-export async function humanScroll(params: HumanScrollParams): Promise<void> {
+export async function humanScroll(
+  params: HumanScrollParams,
+): Promise<{ readonly x: number; readonly y: number }> {
   if (params.at !== undefined && params.tracker !== undefined) {
     await moveTo(params.page, params.tracker, params.at, {
       rng: params.rng,
+      path: IDLE_PATH,
       ...(params.sleep !== undefined && { sleep: params.sleep }),
     });
   }
-  await scrollBy(params.page, params.deltaX, params.deltaY, {
+  return await scrollBy(params.page, params.deltaX, params.deltaY, {
     rng: params.rng,
     ...(params.sleep !== undefined && { sleep: params.sleep }),
+    ...(params.budgetMs !== undefined && { budgetMs: params.budgetMs }),
   });
+}
+
+/** Field types `fill` types into when humanized; every other input type stays native. */
+export const TYPED_INPUT_TYPES: ReadonlySet<string> = new Set([
+  '',
+  'text',
+  'search',
+  'email',
+  'url',
+  'tel',
+  'password',
+  'number',
+]);
+
+/** What {@link humanFill} reads of the target (isolated world). */
+export interface FillTarget {
+  /** A text-like `input`, a `textarea`, or contenteditable, enabled and writable. */
+  readonly typed: boolean;
+  /** The field already holds text (selected and replaced first). */
+  readonly hasValue: boolean;
+  /** The `type` of an `<input>` (lower case), or `null` for a textarea or contenteditable. */
+  readonly inputType: string | null;
+}
+
+/**
+ * True when typing `value` would not do what native `fill` does, so `fill` stays native:
+ * - a line break into an `<input>`: typed, it is an Enter that can submit the form, where native
+ *   `fill` drops it;
+ * - `input[type=number]` with a value that is not a number: native `fill` refuses it ("Cannot type
+ *   text into input[type=number]", Playwright's own check), typed keys would leave the field empty
+ *   and report success.
+ */
+export function fillStaysNative(target: FillTarget, value: string): boolean {
+  if (target.inputType === null) return false;
+  if (/[\r\n]/.test(value)) return true;
+  if (target.inputType === 'number') {
+    const trimmed = value.trim();
+    return trimmed !== value || (trimmed !== '' && Number.isNaN(Number(trimmed)));
+  }
+  return false;
+}
+
+/** Runs on the element (isolated world): whether `fill` may type into it. Self-contained. */
+export function fillTargetOf(el: Element, types: readonly string[]): FillTarget {
+  const html = el as HTMLElement;
+  if (el instanceof HTMLInputElement) {
+    const type = (el.getAttribute('type') ?? '').toLowerCase();
+    const ok = types.includes(type) && !el.disabled && !el.readOnly;
+    return { typed: ok, hasValue: el.value.length > 0, inputType: type };
+  }
+  if (el instanceof HTMLTextAreaElement) {
+    return { typed: !el.disabled && !el.readOnly, hasValue: el.value.length > 0, inputType: null };
+  }
+  if (html.isContentEditable) {
+    return { typed: true, hasValue: (html.textContent ?? '').length > 0, inputType: null };
+  }
+  return { typed: false, hasValue: false, inputType: null };
+}
+
+/** Inputs to {@link humanFill}. */
+export interface HumanFillParams extends ActionContext {
+  readonly selector: string;
+  readonly value: string;
+  /** Native `fill` (non-text fields, and when humanization cannot proceed). */
+  readonly native: () => Promise<void>;
+  readonly onProgress?: (typed: number, total: number) => void;
+}
+
+/**
+ * Humanized `fill` of a text-like field: a humanized click to focus, `ControlOrMeta+A` (held) when
+ * the field has text, then the value typed with human cadence (typing replaces the selection), or
+ * `Backspace` for an empty value. Any other field, a field that cannot be read, or a budget too small
+ * stays on native `fill`. The final value is what was typed: a page that reformats keys (an input
+ * mask) sees them as it would from a person.
+ */
+export async function humanFill(params: HumanFillParams): Promise<void> {
+  let target: FillTarget;
+  try {
+    target = await params.page
+      .locator(params.selector)
+      .first()
+      .evaluate(fillTargetOf, [...TYPED_INPUT_TYPES], { timeout: params.timeout });
+  } catch {
+    return params.native();
+  }
+  if (!target.typed || fillStaysNative(target, params.value)) return params.native();
+  const wait = params.sleep ?? defaultSleep;
+  const focus = async (): Promise<void> => {
+    await humanClick({
+      ...params,
+      native: async () => {
+        throw new Error('field not clickable');
+      },
+    });
+    if (target.hasValue) {
+      await wait(uniformInt(params.rng, 120, 380));
+      await params.page.keyboard.press('ControlOrMeta+A', { delay: keyHold(params.rng) });
+    }
+  };
+  if (params.value === '') {
+    if (!target.hasValue) return;
+    try {
+      await focus();
+    } catch {
+      return params.native();
+    }
+    await wait(uniformInt(params.rng, 90, 260));
+    await params.page.keyboard.press('Backspace', { delay: keyHold(params.rng) });
+    return;
+  }
+  let focused = false;
+  try {
+    await humanType({
+      ...params,
+      text: params.value,
+      focus: async () => {
+        await focus();
+        focused = true;
+      },
+      native: params.native,
+    });
+  } catch (err) {
+    // The click could not land (covered, moved): native `fill` reports the page's real state.
+    if (!focused) return params.native();
+    throw err;
+  }
+}
+
+/** Inputs to {@link approachPoint}. */
+export interface ApproachPointParams extends ActionContext {
+  readonly selector: string;
+}
+
+/**
+ * Brings the element into view by wheel and moves the pointer to a point inside it, without
+ * pressing (`select_option`, `drag_and_drop`). Returns the point relative to the element's box with
+ * a step count (8–20) for a drag from it, or `null` when the element has no box (the native call that follows reports why). Never throws.
+ */
+export async function approachPoint(
+  params: ApproachPointParams,
+): Promise<{ readonly x: number; readonly y: number; readonly steps: number } | null> {
+  if (!withinBudget(POINTER_ESTIMATE_MS, params.timeout)) return null;
+  const box = await resolveBox(params, params.selector);
+  if (box === null) return null;
+  let point: { readonly x: number; readonly y: number } | null;
+  try {
+    // A point that hits the element, so the native drag starts on it (not on a covering menu).
+    point = await reachPressPoint({
+      page: params.page,
+      locator: params.page.locator(params.selector).first(),
+      tracker: params.tracker,
+      rng: params.rng,
+      timeout: params.timeout,
+      box,
+      first: pointInsideBox(box, params.rng),
+      fixed: false,
+      settle: () => 0,
+      ...(params.sleep !== undefined && { sleep: params.sleep }),
+    });
+  } catch {
+    return null;
+  }
+  if (point === null) return null;
+  const now =
+    (await params.page
+      .locator(params.selector)
+      .first()
+      .boundingBox()
+      .catch(() => null)) ?? box;
+  return { x: point.x - now.x, y: point.y - now.y, steps: uniformInt(params.rng, 8, 20) };
+}
+
+/** A key hold for `press_key` (spec 02 §7 `KEY_HOLD_MS`). */
+export function pressHold(rng: Rng): number {
+  return keyHold(rng);
 }
 
 /** Re-exported so callers can drive a bare movement (e.g. resyncing after a takeover). */

@@ -219,7 +219,21 @@ export function spyPageActions(): { actions: PageActions; calls: string[] } {
         calls.push(
           input.at === undefined ? 'humanScroll' : `humanScroll@${input.at.x},${input.at.y}`,
         );
+        return { x: 0, y: 0 };
       },
+      humanFill: async (_id, input) => {
+        calls.push(`humanFill:${input.timeout}`);
+        await input.native();
+      },
+      approach: async () => {
+        calls.push('approach');
+        return null;
+      },
+      humanScrollIntoView: async (_id, input) => {
+        calls.push('humanScrollIntoView');
+        await input.native();
+      },
+      documentWheelPoint: async () => null,
       invalidateCursor: (id, page) => {
         calls.push('invalidateCursor');
         real.invalidateCursor(id, page);

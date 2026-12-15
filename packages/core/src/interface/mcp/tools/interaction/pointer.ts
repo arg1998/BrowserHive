@@ -96,20 +96,46 @@ export const typeText = defineTool('type_text', {
   },
 });
 
-/** `fill`: always native. */
+/**
+ * `fill`: native, or when humanized, typed into a text-like field (a humanized click, select-all,
+ * then human cadence; other field types stay native). Typing raises the timeout to fit the estimate,
+ * as `type_text` does.
+ */
 export const fill = defineTool('fill', {
   policies: [sessionOwnership],
   async handler(ctx, args) {
     const session = requireSession(ctx);
     const page = pageOf(ctx, session, args.tab_id);
-    await act(ctx, session, args.selector, args.timeout, () =>
-      page.fill(args.selector, args.value, { timeout: args.timeout }),
-    );
+    const native = async (): Promise<void> =>
+      page.fill(args.selector, args.value, { timeout: args.timeout });
+    if (!humanized(ctx, session, page)) {
+      await act(ctx, session, args.selector, args.timeout, native);
+    } else {
+      const actions = ctx.services.pageActions;
+      const estimated = actions.estimateTypingMs(args.value);
+      const budget =
+        args.timeout === 0 ? 0 : Math.max(args.timeout, estimated + TYPING_HEADROOM_MS);
+      await act(ctx, session, args.selector, budget, () =>
+        actions.humanFill(session.id, {
+          page,
+          timeout: budget,
+          selector: args.selector,
+          value: args.value,
+          native,
+          onProgress: (typed, total) => {
+            void ctx.reportProgress({ progress: typed, total }).catch(() => undefined);
+          },
+        }),
+      );
+    }
     return json({ session_id: session.id, selector: args.selector, ok: true as const });
   },
 });
 
-/** `press_key`: with a selector it focuses first; without, `keyboard.press` (no timeout, not wrapped). */
+/**
+ * `press_key`: with a selector it focuses first; without, `keyboard.press` (no timeout, not
+ * wrapped). Humanized, the key is held down for a human hold time (spec 02 §7 `KEY_HOLD_MS`).
+ */
 export const pressKey = defineTool('press_key', {
   policies: [sessionOwnership],
   async handler(ctx, args) {
@@ -124,13 +150,16 @@ export const pressKey = defineTool('press_key', {
     }
     const page = pageOf(ctx, session, args.tab_id);
     const selector = args.selector;
+    const hold = humanized(ctx, session, page)
+      ? { delay: ctx.services.pageActions.keyHoldMs(session.id) }
+      : {};
     if (selector !== undefined) {
       await act(ctx, session, selector, args.timeout, () =>
-        page.press(selector, args.key, { timeout: args.timeout }),
+        page.press(selector, args.key, { timeout: args.timeout, ...hold }),
       );
     } else {
       // No timeout to give (spec 02 §3.5); the classifier still maps an unknown key name.
-      await drive(ctx, { sessionId: session.id }, () => page.keyboard.press(args.key));
+      await drive(ctx, { sessionId: session.id }, () => page.keyboard.press(args.key, hold));
     }
     return json({ session_id: session.id, key: args.key, ok: true as const });
   },
