@@ -7,7 +7,10 @@ if (labels.includes('no-changeset')) {
   process.exit(0);
 }
 const base = process.env['GITHUB_BASE_REF'] ?? 'main';
-execSync(`git fetch origin ${base} --depth=1`, { stdio: 'ignore' });
+// A full fetch: the checkout has the whole history (`fetch-depth: 0`), and a `--depth=1` fetch of a
+// base that moved since the checkout marks the new tip shallow, so `base...HEAD` finds no merge base
+// and the check fails a PR whose only fault is that another PR merged meanwhile.
+execSync(`git fetch origin ${base}`, { stdio: 'ignore' });
 const changed = execSync(`git diff --name-only origin/${base}...HEAD`, { encoding: 'utf8' })
   .split('\n')
   .filter(Boolean);
