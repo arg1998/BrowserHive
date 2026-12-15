@@ -2,9 +2,13 @@
 
 import { beforeEach, describe, expect, it } from 'bun:test';
 import { FakeClock } from '../../../test/helpers/fake-clock.ts';
+import { FakeIdGenerator } from '../../../test/helpers/fake-id-generator.ts';
 import { FakeVaultBackend } from '../../../test/helpers/fake-vault-backend.ts';
 import { createVaultRepos } from '../../../test/helpers/in-memory-vault-repos.ts';
+import { RecordingEventBus } from '../../../test/helpers/recording-event-bus.ts';
 import { createCollectingLogger } from '../../../test/helpers/test-logger.ts';
+import { OperatorRequestBroker } from '../../domain/operator-requests/broker.ts';
+import type { OperatorRequestEvents } from '../../domain/operator-requests/types.ts';
 import type { VaultBackend } from '../../ports/vault-backend.ts';
 import { VaultService } from './vault-service.ts';
 
@@ -350,5 +354,43 @@ describe('VaultService.admin — bindings CRUD with optimistic versions', () => 
         })
       ).wouldFill,
     ).toEqual(['gh']);
+  });
+});
+
+describe('VaultService.resolveConfirm — vault confirmations only', () => {
+  it('an attention request or a security intercept id answers NOT_FOUND and stays open (scope vault:confirm is not attention:resolve)', async () => {
+    const clock = new FakeClock(5_000);
+    const repos = createVaultRepos();
+    const confirm = new OperatorRequestBroker({
+      requests: repos.requests,
+      actions: repos.actions,
+      leases: { pause: () => undefined, resume: () => undefined },
+      events: new RecordingEventBus<OperatorRequestEvents>(),
+      clock,
+      ids: new FakeIdGenerator(),
+      logger: createCollectingLogger(),
+    });
+    const service = new VaultService({
+      backend: new FakeVaultBackend(),
+      broker: null,
+      bindings: repos.bindings,
+      policies: repos.policies,
+      audit: repos.audit,
+      confirm,
+      clock,
+      logger: createCollectingLogger(),
+    });
+    const base = { sessionId: 'demo-00000001', owner: 'local', reason: 'x' } as const;
+    const attention = await confirm.open({ ...base, kind: 'attention', mode: 'takeover' });
+    const intercept = await confirm.open({ ...base, kind: 'security_intercept' });
+    for (const id of [attention.id, intercept.id]) {
+      await expect(service.resolveConfirm(id, 'approve', 'admin')).rejects.toMatchObject({
+        code: 'NOT_FOUND',
+      });
+    }
+    expect(confirm.listOpen().map((r) => r.requestId)).toEqual([attention.id, intercept.id]);
+    // A vault confirmation still settles.
+    const fill = await confirm.open({ ...base, kind: 'vault_confirm', entryName: 'work.github' });
+    expect(await service.resolveConfirm(fill.id, 'approve', 'admin')).toBe('resolved');
   });
 });

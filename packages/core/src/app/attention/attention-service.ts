@@ -269,6 +269,12 @@ export class AttentionService {
     by: string,
     message: string | undefined,
   ): Promise<OperatorRequestTerminalStatus> {
+    // One broker holds every kind: a vault confirmation is settled only through its own route and
+    // scope (`vault:confirm`), never as an attention request (`attention:resolve`).
+    const row = await this.deps.broker.get(requestId);
+    if (row === null || !ATTENTION_QUEUE_KINDS.includes(row.kind)) {
+      throw new AppError('NOT_FOUND', {});
+    }
     const result = await this.deps.broker.resolve(
       requestId,
       { status, ...(message !== undefined && { message }) },
