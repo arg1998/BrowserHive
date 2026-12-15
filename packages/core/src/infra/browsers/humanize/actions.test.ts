@@ -64,8 +64,10 @@ function fakePage(box: BoundingBox | null) {
           if (box === null) throw new Error('element is not visible');
         },
         boundingBox: async () => box,
-        evaluate: async () => {
-          throw new Error('not in view: no evaluate expected');
+        // Only the press check runs in the page here: every point hits the target.
+        evaluate: async <R>(fn: { name: string }) => {
+          if (fn.name !== 'pressProbe') throw new Error(`unexpected page call ${fn.name}`);
+          return { ok: true, free: null, cover: null } as R;
         },
       }),
     }),
@@ -87,7 +89,7 @@ describe('policy constants (spec 02 §7)', () => {
 });
 
 describe('humanClick', () => {
-  it('drives a curved path then presses, wrapping modifiers around the click', async () => {
+  it('drives a curved path then presses, wrapping modifiers around the press', async () => {
     const { page, events } = fakePage(BOX);
     let native = 0;
     await humanClick({
@@ -104,8 +106,11 @@ describe('humanClick', () => {
     });
     expect(native).toBe(0);
     expect(events.filter((e) => e === 'move').length).toBeGreaterThan(5);
-    expect(events[0]).toBe('kdown:Control');
-    expect(events[1]).toBe('kdown:Shift');
+    // Modifiers wrap the press itself, once the point is checked.
+    const ctrl = events.indexOf('kdown:Control');
+    expect(ctrl).toBeGreaterThan(events.lastIndexOf('move'));
+    expect(events[ctrl + 1]).toBe('kdown:Shift');
+    expect(events[ctrl + 2]).toBe('down');
     expect(events.slice(-2)).toEqual(['kup:Shift', 'kup:Control']);
     expect(events.indexOf('down')).toBeGreaterThan(events.lastIndexOf('move'));
   });
@@ -285,7 +290,8 @@ describe('humanFill (D-89)', () => {
       locator: () => ({
         first: () => ({
           ...first,
-          evaluate: async <R>() => {
+          evaluate: async <R>(fn: { name: string }) => {
+            if (fn.name === 'pressProbe') return { ok: true, free: null, cover: null } as R;
             if (target === 'throws') throw new Error('detached');
             return { inputType: 'text', ...target } as R;
           },

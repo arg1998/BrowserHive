@@ -214,6 +214,31 @@ export async function clickBox(
   }
 }
 
+/**
+ * Presses where the pointer is: `clickCount` presses, each held for a dwell, separated by the
+ * inter-click gap. The caller has moved onto the target and checked the point.
+ */
+export async function pressHere(
+  page: CursorPage,
+  options: Pick<
+    ClickOptions,
+    'rng' | 'sleep' | 'button' | 'clickCount' | 'pressDwellMs' | 'interClickMs'
+  >,
+): Promise<void> {
+  const wait = options.sleep ?? defaultSleep;
+  const dwell = options.pressDwellMs ?? DEFAULT_PRESS_DWELL;
+  const gap = options.interClickMs ?? DEFAULT_INTER_CLICK;
+  const button = options.button ?? 'left';
+  const count = Math.max(1, options.clickCount ?? 1);
+  for (let i = 1; i <= count; i++) {
+    if (i > 1) await wait(uniformInt(options.rng, gap.min, gap.max));
+    await page.mouse.down({ button, clickCount: i });
+    // A real press is held for a moment; down-then-instantly-up is a machine.
+    await wait(uniformInt(options.rng, dwell.min, dwell.max));
+    await page.mouse.up({ button, clickCount: i });
+  }
+}
+
 /** Move onto an element's box without pressing. */
 export async function hoverBox(
   page: CursorPage,

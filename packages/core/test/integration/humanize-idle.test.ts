@@ -290,6 +290,29 @@ describe('idle reading (real Chromium)', () => {
 });
 
 describe('humanized tools (real Chromium)', () => {
+  it('never presses on what covers the target: a hover list opened over it is stepped off first', async () => {
+    const { h, url } = await stack();
+    const id = await h.launch({ stealth: true, humanize: true });
+    await executeTool(h, 'navigate', { session_id: id, url: url('/humanize') });
+    for (let round = 0; round < 3; round++) {
+      await evaluateMainWorld(pageOf(h, id), true, () => {
+        location.hash = '';
+        (document.getElementById('under') as HTMLElement).textContent = 'Under';
+      });
+      // The list opens over the button and stays open while the pointer is on it.
+      await executeTool(h, 'hover', { session_id: id, selector: '#trap-trigger' });
+      await clearLog(h, id);
+      await executeTool(h, 'click', { session_id: id, selector: '#under' });
+      const log = await readLog(h, id);
+      expect(of(log, 'mousedown').map((e) => e.target)).toEqual(['button#under']);
+      const state = await evaluateMainWorld(pageOf(h, id), true, () => ({
+        hash: location.hash,
+        text: document.getElementById('under')?.textContent,
+      }));
+      expect(state).toEqual({ hash: '', text: 'under clicked' });
+    }
+  }, 120_000);
+
   it('a click far below wheels the target into view in notches, then presses', async () => {
     const { h, url } = await stack();
     const id = await h.launch({ stealth: true, humanize: true });

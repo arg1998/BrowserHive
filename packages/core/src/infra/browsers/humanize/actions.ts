@@ -31,14 +31,16 @@ import {
   type BoundingBox,
   type CursorPage,
   type CursorTracker,
-  clickBox,
   hoverBox,
   type MouseButton,
   moveTo,
+  prePressSettle,
+  pressHere,
   scrollBy,
 } from './cursor.ts';
 import { IDLE_PATH } from './idle.ts';
 import { pointInsideBox } from './path.ts';
+import { reachPressPoint } from './press-target.ts';
 import { type Rng, uniformInt } from './rng.ts';
 import {
   DEFAULT_TYPING_OPTIONS,
@@ -139,16 +141,32 @@ export async function humanClick(params: HumanClickParams): Promise<void> {
   if (!withinBudget(POINTER_ESTIMATE_MS, params.timeout)) return params.native();
   const box = await resolveBox(params, params.selector);
   if (box === null) return params.native();
+  // Never press on the wrong element: the landing point is hit-tested first (`press-target.ts`).
+  const at = await reachPressPoint({
+    page: params.page,
+    locator: params.page.locator(params.selector).first(),
+    tracker: params.tracker,
+    rng: params.rng,
+    timeout: params.timeout,
+    box,
+    first:
+      params.position === undefined
+        ? pointInsideBox(box, params.rng)
+        : { x: box.x + params.position.x, y: box.y + params.position.y },
+    fixed: params.position !== undefined,
+    settle: () => prePressSettle(params.rng),
+    ...(params.sleep !== undefined && { sleep: params.sleep }),
+  });
+  if (at === null) return params.native();
 
   const modifiers = params.modifiers ?? [];
   for (const modifier of modifiers) await params.page.keyboard.down(modifier);
   try {
-    await clickBox(params.page, params.tracker, box, {
+    await pressHere(params.page, {
       rng: params.rng,
       ...(params.sleep !== undefined && { sleep: params.sleep }),
       ...(params.button !== undefined && { button: params.button }),
       ...(params.clickCount !== undefined && { clickCount: params.clickCount }),
-      ...(params.position !== undefined && { position: params.position }),
     });
   } finally {
     // Release in reverse order, and always — a stuck modifier would poison every later keystroke.
@@ -417,16 +435,32 @@ export async function approachPoint(
   if (!withinBudget(POINTER_ESTIMATE_MS, params.timeout)) return null;
   const box = await resolveBox(params, params.selector);
   if (box === null) return null;
-  const point = pointInsideBox(box, params.rng);
+  let point: { readonly x: number; readonly y: number } | null;
   try {
-    await moveTo(params.page, params.tracker, point, {
+    // A point that hits the element, so the native drag starts on it (not on a covering menu).
+    point = await reachPressPoint({
+      page: params.page,
+      locator: params.page.locator(params.selector).first(),
+      tracker: params.tracker,
       rng: params.rng,
+      timeout: params.timeout,
+      box,
+      first: pointInsideBox(box, params.rng),
+      fixed: false,
+      settle: () => 0,
       ...(params.sleep !== undefined && { sleep: params.sleep }),
     });
   } catch {
     return null;
   }
-  return { x: point.x - box.x, y: point.y - box.y, steps: uniformInt(params.rng, 8, 20) };
+  if (point === null) return null;
+  const now =
+    (await params.page
+      .locator(params.selector)
+      .first()
+      .boundingBox()
+      .catch(() => null)) ?? box;
+  return { x: point.x - now.x, y: point.y - now.y, steps: uniformInt(params.rng, 8, 20) };
 }
 
 /** A key hold for `press_key` (spec 02 §7 `KEY_HOLD_MS`). */

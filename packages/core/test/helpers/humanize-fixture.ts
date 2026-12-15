@@ -39,8 +39,13 @@ auto.addEventListener('focus', () => { list.hidden = false; auto.setAttribute('a
 export const HUMANIZE_PAGE = `
 <style>
   body { font: 16px/1.5 sans-serif; margin: 0 40px; }
-  /* Room below the menu: its open list must not cover the controls a test clicks. */
-  nav { height: 40px; margin-bottom: 140px; }
+  nav { height: 40px; }
+  /* A hover list that opens over the button below its trigger (the humanized press check). */
+  #trap { position: relative; height: 130px; }
+  #trap-list { display: none; position: absolute; z-index: 1; left: 0; top: 16px; width: 320px; height: 104px; background: #eee; }
+  #trap-trigger:hover + #trap-list, #trap-list:hover { display: block; }
+  #trap-item { display: block; height: 104px; }
+  #under { position: absolute; left: 20px; top: 55px; }
   #menu { position: relative; display: inline-block; padding: 4px 12px; }
   #menu-list { display: none; position: absolute; top: 100%; left: 0; width: 160px; padding: 6px; background: #eee; }
   #menu-item { display: block; padding: 6px; }
@@ -49,6 +54,8 @@ export const HUMANIZE_PAGE = `
 </style>
 <nav><span id="menu">Menu<span id="menu-list"><a id="menu-item" href="#item">Item</a></span></span></nav>
 <a id="titled" href="#t" title="A tooltip">a titled link</a>
+<div id="trap"><span id="trap-trigger">Products</span><div id="trap-list"><a id="trap-item" href="#trap">Trap item</a></div>
+  <button id="under" onclick="this.textContent='under clicked'">Under</button></div>
 <div>
   <input id="auto" aria-expanded="false" autocomplete="off">
   <ul id="auto-list" role="listbox" hidden><li role="option">one</li><li role="option">two</li></ul>
