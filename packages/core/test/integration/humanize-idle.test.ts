@@ -106,12 +106,31 @@ async function evalTool(harness: ToolHarness, id: string, expression: string): P
 
 const of = (log: readonly LogEntry[], type: string) => log.filter((e) => e.type === type);
 
-/** Every `scroll` has a `wheel` in the 100 ms before it. */
+/**
+ * A `scroll` event fires with the frame after its wheel's scroll: up to 86 ms later in 14 traced
+ * clicks on macOS CI, whose frames come up to 217 ms apart (measured), so a 100 ms window failed
+ * there although every scroll came from a wheel. The window is a bound on frame pacing, not the
+ * claim; {@link scrolledOnlyByWheel} checks the claim.
+ */
+const SCROLL_LAG_MS = 400;
+
+/** Every `scroll` has a `wheel` in the {@link SCROLL_LAG_MS} before it (the failure lists them). */
 function noScrollWithoutWheel(log: readonly LogEntry[]): void {
   const wheels = of(log, 'wheel');
-  for (const s of of(log, 'scroll')) {
-    expect(wheels.some((w) => w.t <= s.t && s.t - w.t < 100)).toBe(true);
-  }
+  const lags = of(log, 'scroll').map((s) => ({
+    t: s.t,
+    y: s.y,
+    lag:
+      s.t - Math.max(Number.NEGATIVE_INFINITY, ...wheels.filter((w) => w.t <= s.t).map((w) => w.t)),
+  }));
+  measured(`scroll after its wheel: max ${Math.max(0, ...lags.map((l) => l.lag)).toFixed(0)} ms`);
+  expect(lags.filter((l) => !(l.lag < SCROLL_LAG_MS))).toEqual([]);
+}
+
+/** The page moved exactly as far as its wheels say (±2 px): nothing scrolled it natively. */
+function scrolledOnlyByWheel(log: readonly LogEntry[], from: number, to: number): void {
+  const wheeled = of(log, 'wheel').reduce((sum, w) => sum + (w.dy ?? 0), 0);
+  expect(Math.abs(to - from - wheeled)).toBeLessThanOrEqual(2);
 }
 
 /**
@@ -357,13 +376,12 @@ describe('humanized tools (real Chromium)', () => {
     expect(wheels.every((w) => w.t < (down?.t ?? 0))).toBe(true);
     for (const w of wheels.slice(0, -1)) expect(Math.abs(w.dy ?? 0)).toBe(NOTCH);
     noScrollWithoutWheel(log);
-    expect(
-      await evaluateMainWorld(
-        pageOf(h, id),
-        true,
-        () => document.getElementById('far')?.textContent,
-      ),
-    ).toBe('far clicked');
+    const after = await evaluateMainWorld(pageOf(h, id), true, () => ({
+      text: document.getElementById('far')?.textContent,
+      y: scrollY,
+    }));
+    scrolledOnlyByWheel(log, 0, after.y);
+    expect(after.text).toBe('far clicked');
   }, 60_000);
 
   it('on a page that renders slowly, a wheeled-in click lands on its target (macOS CI)', async () => {
@@ -386,6 +404,7 @@ describe('humanized tools (real Chromium)', () => {
       expect(of(log, 'mousedown').map((e) => e.target)).toEqual([
         selector === '#far' ? 'button#far' : 'input#auto',
       ]);
+      noScrollWithoutWheel(log);
     }
   }, 120_000);
 
