@@ -367,6 +367,51 @@ describe('failures', () => {
   });
 });
 
+describe('channel health in the registry (what GET /channels shows)', () => {
+  it('carries the last error, the failure time and the last success, not only the status and count', async () => {
+    const t = await setup();
+    t.fake.script(new Error('socket hang up'));
+    await attention(t);
+    const failedAt = t.clock.now();
+    await t.outbox.tick();
+    expect(t.registry.get('nc-000000000001')?.record).toMatchObject({
+      failureCount: 1,
+      lastError: 'unavailable: socket hang up',
+      lastFailureAt: failedAt,
+      lastOkAt: null,
+    });
+    await t.clock.advance(1_000);
+    const okAt = t.clock.now();
+    await t.outbox.tick();
+    expect(t.registry.get('nc-000000000001')?.record).toMatchObject({
+      failureCount: 0,
+      lastError: 'unavailable: socket hang up',
+      lastFailureAt: failedAt,
+      lastOkAt: okAt,
+    });
+    // The cache matches the table.
+    const row = await t.repos.notificationChannels.get('nc-000000000001');
+    expect(row).toMatchObject({ failureCount: 0, lastOkAt: okAt, lastFailureAt: failedAt });
+  });
+
+  it('a broken channel shows why', async () => {
+    const t = await setup();
+    t.fake.script(
+      ...Array.from({ length: 5 }, () => new ChannelSendError('unavailable', 'HTTP 500')),
+    );
+    await attention(t);
+    for (let i = 0; i < 5; i++) {
+      await t.outbox.tick();
+      await t.clock.advance(20 * 60_000);
+    }
+    expect(t.registry.get('nc-000000000001')?.record).toMatchObject({
+      status: 'broken',
+      failureCount: 5,
+      lastError: 'unavailable: HTTP 500',
+    });
+  });
+});
+
 describe('backlog', () => {
   it('collapses more than 20 pending info sends into the newest with a note', async () => {
     const t = await setup();
