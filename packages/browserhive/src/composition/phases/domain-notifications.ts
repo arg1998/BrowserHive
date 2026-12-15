@@ -18,6 +18,11 @@ import type { OperatorsParts } from './domain-operators.ts';
 export const IMAGE_KEEP_MS = 7 * 24 * 60 * 60 * 1000;
 /** How often old notification screenshots are pruned. */
 export const IMAGE_PRUNE_INTERVAL_MS = 6 * 60 * 60 * 1000;
+/**
+ * The first prune runs this soon after start: a server that lives less than one interval (a stdio
+ * server, a laptop daemon stopped every evening) would otherwise never prune at all.
+ */
+export const IMAGE_FIRST_PRUNE_DELAY_MS = 2 * 60 * 1000;
 
 /** What {@link notificationParts} needs. */
 export interface NotificationPartsInput {
@@ -74,15 +79,18 @@ export function notificationParts(input: NotificationPartsInput) {
       return approve ? 'Approved. The fill goes ahead.' : 'Denied. Nothing was filled.';
     },
   });
-  const stopImagePrune = timers.every(
-    asyncTick(
-      async () => {
-        await images.prune(clock.now() - IMAGE_KEEP_MS);
-      },
-      (err) => logger.warn('image prune failed', { err: serializeError(err) }),
-    ),
-    IMAGE_PRUNE_INTERVAL_MS,
+  const prune = asyncTick(
+    async () => {
+      await images.prune(clock.now() - IMAGE_KEEP_MS);
+    },
+    (err) => logger.warn('image prune failed', { err: serializeError(err) }),
   );
+  const stopFirstPrune = timers.schedule(prune, IMAGE_FIRST_PRUNE_DELAY_MS);
+  const stopRepeatPrune = timers.every(prune, IMAGE_PRUNE_INTERVAL_MS);
+  const stopImagePrune = (): void => {
+    stopFirstPrune();
+    stopRepeatPrune();
+  };
   undo.push(stopImagePrune);
   return {
     images,

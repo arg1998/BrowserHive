@@ -1,6 +1,7 @@
 /** @module interface/mcp/tools/interaction — select_option, scroll, drag_and_drop, and the interaction pack. */
 
 import { z } from 'zod';
+import { AppError, isAppError } from '../../../../kernel/errors/app-error.ts';
 import { requireSession } from '../../context.ts';
 import { defineTool, json, type ToolPack } from '../../definition.ts';
 import { sessionOwnership } from '../../policies.ts';
@@ -131,6 +132,25 @@ export const scroll = defineTool('scroll', {
 });
 
 /**
+ * Names the `drag_and_drop` argument whose selector did not parse: the classifier reports
+ * `selector`, and the driver's message quotes the selector it refused. Other errors pass unchanged.
+ */
+function unparsedSelectorField(err: unknown, source: string, target: string): unknown {
+  if (!isAppError(err, 'INVALID_ARGUMENTS')) return err;
+  const issue = err.details.issues[0];
+  if (issue === undefined || issue.path !== 'selector') return err;
+  const quotes = (selector: string): boolean =>
+    issue.message.includes(`selector ${JSON.stringify(selector)}`) ||
+    issue.message.endsWith(`selector ${selector}`);
+  const path = quotes(target) && !quotes(source) ? 'target_selector' : 'source_selector';
+  return new AppError(
+    'INVALID_ARGUMENTS',
+    { issues: [{ path, message: issue.message }] },
+    { publicMessage: `${path}: ${issue.message}`, cause: err },
+  );
+}
+
+/**
  * `drag_and_drop`: native; humanized, the pointer travels onto the source first and the native drag
  * starts from that point and moves in 8–20 steps (so HTML5 drag events still fire). Errors report
  * `source → target`.
@@ -141,23 +161,27 @@ export const dragAndDrop = defineTool('drag_and_drop', {
     const session = requireSession(ctx);
     const page = pageOf(ctx, session, args.tab_id);
     const label = `${args.source_selector} → ${args.target_selector}`;
-    await act(ctx, session, label, args.timeout, async () => {
-      const actions = ctx.services.pageActions;
-      const from = humanized(ctx, session, page)
-        ? await actions.approach(session.id, {
-            page,
-            timeout: args.timeout,
-            selector: args.source_selector,
-          })
-        : null;
-      await page.dragAndDrop(args.source_selector, args.target_selector, {
-        timeout: args.timeout,
-        ...(from !== null && {
-          sourcePosition: { x: from.x, y: from.y },
-          steps: from.steps,
-        }),
+    try {
+      await act(ctx, session, label, args.timeout, async () => {
+        const actions = ctx.services.pageActions;
+        const from = humanized(ctx, session, page)
+          ? await actions.approach(session.id, {
+              page,
+              timeout: args.timeout,
+              selector: args.source_selector,
+            })
+          : null;
+        await page.dragAndDrop(args.source_selector, args.target_selector, {
+          timeout: args.timeout,
+          ...(from !== null && {
+            sourcePosition: { x: from.x, y: from.y },
+            steps: from.steps,
+          }),
+        });
       });
-    });
+    } catch (err) {
+      throw unparsedSelectorField(err, args.source_selector, args.target_selector);
+    }
     return json({ session_id: session.id, ok: true as const });
   },
 });

@@ -150,6 +150,19 @@ describe('db (temp file database)', () => {
   });
 });
 
+describe('db restore of the database in use', () => {
+  it('keeps the database when the file named is the current database itself', async () => {
+    const current = join(dataDir, 'browserhive.db');
+    const restored = await cli(['db', 'restore', current, '--yes']);
+    expect(restored.stderr).toBe('');
+    expect(restored.code).toBe(0);
+    expect(restored.stdout).toContain('✓ current database backed up:');
+    const status = await cli(['db', 'status', '--json']);
+    expect(status.code).toBe(0);
+    expect(JSON.parse(status.stdout)).toMatchObject({ user_version: SCHEMA_VERSION });
+  });
+});
+
 describe('db restore over a database newer than the binary (the downgrade path, D-04)', () => {
   it('copies the newer database aside byte for byte, without opening it, then restores', async () => {
     const snapshot = join(root, 'pre-upgrade.db');

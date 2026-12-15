@@ -186,10 +186,27 @@ export class RealtimeHub implements HubCommandHost {
     }
   }
 
-  /** Reaps sockets silent for `staleMs` (1001) and those overloaded past the grace (1013). */
+  /** Closes every socket authenticated by the API token `credentialId` (revocation) with 4401. */
+  closeCredential(credentialId: string): void {
+    for (const conn of [...this.conns]) {
+      if (conn.credentialId !== credentialId) continue;
+      conn.close(WS_CLOSE.UNAUTHORIZED, 'token revoked');
+      this.close(conn);
+    }
+  }
+
+  /**
+   * Reaps sockets silent for `staleMs` (1001), those whose API token expired (4401) and those
+   * overloaded past the grace (1013).
+   */
   sweep(): void {
     const now = this.now();
     for (const conn of [...this.conns]) {
+      if (conn.credentialExpired(now)) {
+        conn.close(WS_CLOSE.UNAUTHORIZED, 'token expired');
+        this.close(conn);
+        continue;
+      }
       if (now - conn.lastSeenAt > this.limits.staleMs) {
         conn.close(WS_CLOSE.GOING_AWAY, 'connection stale');
         this.close(conn);
@@ -424,6 +441,11 @@ export class RealtimeHub implements HubCommandHost {
             const sessionId = conn.authSessionId;
             if (sessionId !== undefined && !(await this.deps.auth.touchSession(sessionId))) {
               conn.close(WS_CLOSE.UNAUTHORIZED, 'session expired');
+              this.close(conn);
+              return;
+            }
+            if (conn.credentialExpired(this.now())) {
+              conn.close(WS_CLOSE.UNAUTHORIZED, 'token expired');
               this.close(conn);
               return;
             }

@@ -3,7 +3,7 @@
 import { dirname, join } from 'node:path';
 import { sessionDirLayout } from '../../../../app/sessions/profile-dir.ts';
 import type { Session } from '../../../../domain/session/session.ts';
-import { AppError, isAppError } from '../../../../kernel/errors/app-error.ts';
+import type { AppError } from '../../../../kernel/errors/app-error.ts';
 import { serializeError } from '../../../../kernel/errors/serialize-error.ts';
 import type { PageReadRequest } from '../../../../ports/page-actions.ts';
 import type { Page } from '../../../../ports/page-types.ts';
@@ -18,7 +18,7 @@ import {
 import { evaluateAllowed, sandboxPath, sessionOwnership } from '../../policies.ts';
 import { resolveScreenshotSavePath } from '../../sandbox.ts';
 import { isolatedEvaluate } from '../interaction/act.ts';
-import { drive, firstLine, pageOf, registryError, safeUrl } from '../shared.ts';
+import { drive, pageOf, registryError, safeUrl } from '../shared.ts';
 import { contentWhenSettled } from './content.ts';
 import { wrapFunctionExpression } from './evaluate-wrap.ts';
 import { pageText, type TextPage } from './paging.ts';
@@ -112,17 +112,14 @@ export const screenshot = defineTool('screenshot', {
 /** Budget of one reading call's driver work, in ms (the tool `Timeout` default). */
 const READ_TIMEOUT_MS = 30_000;
 
-/** Playwright's selector parser errors (`Unexpected token … while parsing css selector …`, `Unknown engine …`). */
-const SELECTOR_SYNTAX_RE = /while parsing (?:css )?selector/;
-
 /** `ELEMENT_NOT_FOUND` for a reading tool's `selector` that matched nothing. */
 function notFound(selector: string): AppError<'ELEMENT_NOT_FOUND'> {
   return registryError('ELEMENT_NOT_FOUND', { selector, count: 0 });
 }
 
 /**
- * Runs a reading tool's driver work: a selector the driver cannot parse is `INVALID_ARGUMENTS` on
- * `selector` (not `INTERNAL_ERROR`); everything else goes through the classifier.
+ * Runs a reading tool's driver work through the classifier (a selector the driver cannot parse is
+ * `INVALID_ARGUMENTS` on `selector`, not `INTERNAL_ERROR`, there as for every tool).
  */
 function reading<T>(
   ctx: ToolCallContext,
@@ -134,20 +131,7 @@ function reading<T>(
   return drive(
     ctx,
     { sessionId: session.id, what, ...(selector !== undefined && { selector }) },
-    async () => {
-      try {
-        return await run();
-      } catch (err) {
-        if (isAppError(err) || selector === undefined) throw err;
-        if (!(err instanceof Error) || !SELECTOR_SYNTAX_RE.test(err.message)) throw err;
-        const message = firstLine(err).replace(/^[\w.]+:\s*/, '');
-        throw new AppError(
-          'INVALID_ARGUMENTS',
-          { issues: [{ path: 'selector', message }] },
-          { publicMessage: `selector: ${message}`, cause: err },
-        );
-      }
-    },
+    run,
   );
 }
 
