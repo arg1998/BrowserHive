@@ -75,6 +75,12 @@ export class ExclusiveSessionView<H extends ExclusiveViewHost = ExclusiveViewHos
     return windows != null ? windows.around(this.host.context, run) : run();
   }
 
+  /** The operator restored the window of `page` by hand (D-77). */
+  async operatorWindow(page: Page): Promise<boolean> {
+    const windows = this.host.windows;
+    return windows != null ? await windows.restoredByOperator(this.host.context, page) : false;
+  }
+
   cookies(urls?: readonly string[]): Promise<Cookie[]> {
     const context = this.host.context;
     return urls !== undefined ? context.cookies(urls) : context.cookies();

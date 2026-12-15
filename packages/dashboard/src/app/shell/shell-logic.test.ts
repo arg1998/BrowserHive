@@ -1,4 +1,4 @@
-/** @module app/shell/shell-logic.test — sidebar pin resolution, vault nav gating, health pill state, already-here toasts, keyboard-map sections, palette ordering */
+/** @module app/shell/shell-logic.test — sidebar pin resolution, vault nav gating, one active item per page, health pill state, already-here toasts, keyboard-map sections, palette ordering */
 import { describe, expect, it } from 'bun:test';
 import { isAlreadyAt } from '@/app/providers/NotificationsProvider.tsx';
 import type { Shortcut } from '@/lib/keyboard.ts';
@@ -9,7 +9,7 @@ import { withPageCrumb } from './page-crumb.tsx';
 import { groupNavItems, sitesNeedingSignIn } from './SidebarNav.tsx';
 import { parseSidebarPreference, resolveSidebar } from './sidebar-state.ts';
 import type { PaletteCommand } from './use-palette-commands.ts';
-import type { NavItem } from './use-route-table.ts';
+import { hasNestedNavItem, type NavItem } from './use-route-table.ts';
 
 const nav = (to: string, requires?: NavItem['requires'], parent?: string): NavItem => ({
   id: to,
@@ -49,6 +49,15 @@ describe('sidebar', () => {
       '/vault/log',
     ]);
     expect(groupNavItems(items, caps(true)).enabled).toHaveLength(3);
+  });
+
+  it('matches an item exactly when another item lives below it, so /vault/log lights one item', () => {
+    const items = [nav('/overview'), nav('/vault', 'vault'), nav('/vault/log', 'vault')];
+    expect(hasNestedNavItem(nav('/vault'), items)).toBe(true);
+    expect(hasNestedNavItem(nav('/vault/log'), items)).toBe(false);
+    expect(hasNestedNavItem(nav('/overview'), items)).toBe(false);
+    // A shared prefix is not nesting.
+    expect(hasNestedNavItem(nav('/site'), [nav('/site'), nav('/site-packs')])).toBe(false);
   });
 });
 

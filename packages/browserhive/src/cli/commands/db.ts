@@ -201,7 +201,11 @@ export async function runDbRestore(
     }
   }
   const lock = deps.lock.acquire(dataDir, 'db restore');
+  // Staged next to the target before anything is removed: the file named may be the database in
+  // use itself (or a link to it), which the unlink below would otherwise delete before the copy.
+  const staged = `${target}.restoring`;
   try {
+    await deps.copyFile(file, staged);
     // The header alone: a database newer than this binary is never opened (opening it read-write
     // could checkpoint or drop its WAL), only copied.
     const current = (await databaseExists(deps, dataDir))
@@ -223,8 +227,9 @@ export async function runDbRestore(
       out.status('ok', `current database backed up: ${backup}`);
     }
     for (const suffix of ['', '-wal', '-shm']) await deps.fs.unlink(`${target}${suffix}`);
-    await deps.copyFile(file, target);
+    await deps.copyFile(staged, target);
   } finally {
+    await deps.fs.unlink(staged).catch(() => undefined);
     lock.release();
   }
   out.status('ok', `restored ${file}`, `schema v${info.userVersion} → ${target}`);

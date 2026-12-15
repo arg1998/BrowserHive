@@ -26,10 +26,64 @@
 
 import { chance, clamp, logNormal, pick, type Rng, uniform } from './rng.ts';
 
-/** One step of a typing plan: emit `text`, or press a named key, after waiting `delayMs`. */
+/**
+ * One step of a typing plan: emit `text`, or press a named key, after waiting `delayMs`, holding the
+ * key down for `holdMs` (absent: released at once).
+ */
 export type TypingAction =
-  | { readonly kind: 'text'; readonly text: string; readonly delayMs: number }
-  | { readonly kind: 'key'; readonly key: string; readonly delayMs: number };
+  | {
+      readonly kind: 'text';
+      readonly text: string;
+      readonly delayMs: number;
+      readonly holdMs?: number;
+    }
+  | {
+      readonly kind: 'key';
+      readonly key: string;
+      readonly delayMs: number;
+      readonly holdMs?: number;
+    };
+
+/**
+ * How long a key is held down: log-normal (median, sigma) clamped to [min, max] ms (spec 02 §7).
+ * Assumed from keystroke-dynamics literature (typical holds roughly 70–120 ms); a key released the
+ * instant it is pressed (Playwright without `delay`) is a machine.
+ */
+export const KEY_HOLD_MS = { median: 85, sigma: 0.3, min: 40, max: 180 } as const;
+
+/** Gap kept between a key's release and the next key's press when a hold is shortened (ms). */
+const MIN_KEY_GAP_MS = 5;
+
+/** One draw of {@link KEY_HOLD_MS}. */
+export function keyHold(rng: Rng): number {
+  const h = KEY_HOLD_MS;
+  return Math.round(clamp(logNormal(rng, Math.log(h.median), h.sigma), h.min, h.max));
+}
+
+/**
+ * Gives every step a key hold while keeping each key's press where the plan put it: the hold is
+ * taken out of the next step's delay (`delay = max(5, interval − hold)`), so press-to-press timing
+ * is the planned interval. A hold never exceeds the next interval minus 5 ms, and never goes under
+ * {@link KEY_HOLD_MS}`.min` (then the next press comes that much later).
+ */
+export function withHolds(actions: readonly TypingAction[], rng: Rng): TypingAction[] {
+  const out: TypingAction[] = [];
+  let previousHold = 0;
+  for (let i = 0; i < actions.length; i++) {
+    const action = actions[i];
+    if (action === undefined) continue;
+    const next = actions[i + 1];
+    let hold = keyHold(rng);
+    if (next !== undefined) {
+      hold = Math.max(KEY_HOLD_MS.min, Math.min(hold, next.delayMs - MIN_KEY_GAP_MS));
+    }
+    const delayMs =
+      i === 0 ? action.delayMs : Math.max(MIN_KEY_GAP_MS, action.delayMs - previousHold);
+    out.push({ ...action, delayMs, holdMs: hold });
+    previousHold = hold;
+  }
+  return out;
+}
 
 /** Tunables of the keystroke model. Production never overrides them. */
 export interface TypingOptions {
@@ -173,7 +227,8 @@ export function planTyping(
     actions.push({ kind: 'text', text: ch, delayMs: delay });
   }
 
-  return budgetMs === undefined ? actions : fitToBudget(actions, budgetMs);
+  const fitted = budgetMs === undefined ? actions : fitToBudget(actions, budgetMs);
+  return withHolds(fitted, rng);
 }
 
 /**
@@ -195,8 +250,9 @@ export function planDuration(actions: readonly TypingAction[]): number {
 
 /** The minimal keyboard surface {@link performTyping} drives. A subset of Playwright's `Keyboard`. */
 export interface TypingKeyboard {
-  type(text: string): Promise<void>;
-  press(key: string): Promise<void>;
+  /** With `delay`, Patchright holds each key `delay` ms between its down and up. */
+  type(text: string, options?: { delay?: number }): Promise<void>;
+  press(key: string, options?: { delay?: number }): Promise<void>;
 }
 
 /**
@@ -204,9 +260,9 @@ export interface TypingKeyboard {
  *
  * Each character goes through `keyboard.type()` rather than `keyboard.press()` so that arbitrary text
  * — accents, symbols, non-Latin scripts — is entered correctly; `press` takes key *names* and would
- * mangle anything outside the modelled keyboard layout. The cost is that key **dwell** (down-to-up
- * time) is whatever the driver emits rather than something we shape; inter-key interval is the far
- * stronger signal and it is fully ours.
+ * mangle anything outside the modelled keyboard layout. Key **dwell** (down-to-up) is the step's
+ * `holdMs`, passed as `delay`: Patchright then sends down, waits, up for a character of the US layout,
+ * and waits, then inserts the text for any other character (Patchright 1.63 source).
  */
 export async function performTyping(
   keyboard: TypingKeyboard,
@@ -218,8 +274,9 @@ export async function performTyping(
     const action = actions[i];
     if (action === undefined) continue;
     if (action.delayMs > 0) await sleep(action.delayMs);
-    if (action.kind === 'text') await keyboard.type(action.text);
-    else await keyboard.press(action.key);
+    const options = action.holdMs === undefined ? undefined : { delay: action.holdMs };
+    if (action.kind === 'text') await keyboard.type(action.text, options);
+    else await keyboard.press(action.key, options);
     onAction?.(i + 1, actions.length);
   }
 }

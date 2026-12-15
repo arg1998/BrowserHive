@@ -76,7 +76,7 @@ export const TYPE_TEXT = defineTool({
   since: SINCE,
 });
 
-/** `fill`: always the native `page.fill`, never humanized. */
+/** `fill`: the native `page.fill`; humanized sessions type into text-like fields (D-89). */
 export const FILL = defineTool({
   name: 'fill',
   title: 'Fill',
@@ -206,7 +206,7 @@ export const SCROLL = defineTool({
   since: SINCE,
 });
 
-/** `drag_and_drop`: always native; the reported selector is `` `${source} → ${target}` ``. */
+/** `drag_and_drop`: native drag (humanized sessions approach the source first, D-89); the reported selector is `` `${source} → ${target}` ``. */
 export const DRAG_AND_DROP = defineTool({
   name: 'drag_and_drop',
   title: 'Drag and drop',

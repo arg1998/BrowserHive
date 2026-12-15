@@ -16,6 +16,7 @@ import type { Logger } from '../../ports/logger.ts';
 import type { ToolCallContext } from './context.ts';
 import type { PolicyContext, ToolFacts, ToolResult } from './definition.ts';
 import type { ResolvedIdentity } from './identity.ts';
+import { withIdle } from './idle-hook.ts';
 import { exceedsInputElements, MAX_TOOL_INPUT_ELEMENTS } from './input-limit.ts';
 import { publishObservation, type TerminalOutcome } from './observe.ts';
 import type { ToolRegistry } from './registry.ts';
@@ -284,8 +285,14 @@ export class ToolDispatcher {
       const around = WINDOW_RAISING_TOOLS.has(name)
         ? site?.view?.aroundAction?.bind(site.view)
         : undefined;
+      // Idle reading (D-89) stops and puts back what it changed before the call, inside the site
+      // strategies (it keeps reading during a dwell wait) and outside the window keeper.
       const invoke = () =>
-        around !== undefined ? around(() => handler(handlerCtx, args)) : handler(handlerCtx, args);
+        withIdle(services, site, name, () =>
+          around !== undefined
+            ? around(() => handler(handlerCtx, args))
+            : handler(handlerCtx, args),
+        );
       // Before-action strategies of site packs wrap the handler (a turn is released when it
       // settles); a call that waited for one passes the gate again before it acts.
       const actions = services.siteActions;

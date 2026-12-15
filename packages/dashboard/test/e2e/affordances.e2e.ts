@@ -1,4 +1,4 @@
-/** @module dashboard/test/e2e/affordances.e2e — real-browser guards: a focused control paints a 2px outline, and the pointer over a row's URL text hits the row link; skips cleanly without a daemon */
+/** @module dashboard/test/e2e/affordances.e2e — real-browser guards: a focused control paints a 2px outline, the pointer over a row's URL text hits the row link, no page scrolls sideways at tablet widths, and the channel platform cards do not squeeze their facts onto two lines at 1024px; skips cleanly without a daemon */
 import { expect, type Page, test } from '@playwright/test';
 
 const baseUrl = process.env['BROWSERHIVE_E2E_URL'];
@@ -75,5 +75,57 @@ test.describe('affordances', () => {
       { x: box.x + box.width / 2, y: box.y + box.height / 2 },
     );
     expect(hit).toBe(true);
+  });
+
+  // Spec 04 §1 principle 3 and §10: no horizontal document overflow. Tablet widths are where a
+  // table first shows its action columns while the sidebar still takes 240px.
+  for (const width of [768, 1024]) {
+    test(`no page scrolls sideways at ${width}px`, async ({ page }, testInfo) => {
+      test.skip(testInfo.project.name === 'phone', 'a tablet width on the desktop browser');
+      await signIn(page);
+      await page.setViewportSize({ width, height: 900 });
+      const offenders: string[] = [];
+      for (const path of ['/overview', '/sessions', '/saved-logins', '/websites', '/system']) {
+        await page.goto(path);
+        await expect(page.getByRole('heading', { level: 1 })).toBeVisible();
+        await page.waitForLoadState('networkidle').catch(() => undefined);
+        const extra = await page.evaluate(
+          () => document.documentElement.scrollWidth - document.documentElement.clientWidth,
+        );
+        if (extra > 0) offenders.push(`${path} +${extra}px`);
+      }
+      expect(offenders).toEqual([]);
+    });
+  }
+
+  test('the saved-login delete button is in view at 1024px (spec 04 §12.7.1)', async ({
+    page,
+  }, testInfo) => {
+    test.skip(testInfo.project.name === 'phone', 'a tablet width on the desktop browser');
+    await signIn(page);
+    await page.setViewportSize({ width: 1024, height: 900 });
+    await page.goto('/saved-logins');
+    const remove = page.getByRole('button', { name: /^Delete saved login/ }).first();
+    await expect(remove).toBeVisible();
+    const box = await remove.boundingBox();
+    const surface = await page.getByRole('region', { name: 'Saved logins' }).boundingBox();
+    if (box === null || surface === null) throw new Error('not laid out');
+    expect(box.x + box.width).toBeLessThanOrEqual(surface.x + surface.width);
+  });
+
+  test('channel platform cards keep their facts on one line at 1024px', async ({
+    page,
+  }, testInfo) => {
+    test.skip(testInfo.project.name === 'phone', 'a tablet width on the desktop browser');
+    await signIn(page);
+    await page.setViewportSize({ width: 1024, height: 900 });
+    await page.goto('/notifications/channels/new');
+    const card = page.locator('label:has(input[value="telegram"])');
+    await expect(card).toBeVisible();
+    // The fact chips are `leading-5` (20px): a taller chip wrapped because the column is too narrow.
+    const tallest = await card
+      .locator('.rounded-full')
+      .evaluateAll((chips) => Math.max(...chips.map((c) => c.getBoundingClientRect().height)));
+    expect(tallest).toBeLessThanOrEqual(24);
   });
 });

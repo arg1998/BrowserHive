@@ -22,6 +22,7 @@ function harness() {
   const bus = new InProcessEventBus<DomainEvents>({ clock, logger: new CollectingLogger() });
   const published: { topic: string; event: FeedEvent }[] = [];
   const closed: string[] = [];
+  const closedCredentials: string[] = [];
   const logs: LogEntry[] = [];
   const timers: (() => void)[] = [];
   const endedSessions: string[] = [];
@@ -38,10 +39,11 @@ function harness() {
       publish: (topic, event) => published.push({ topic, event }),
       publishLog: (entry) => logs.push(entry),
       closeAuthSession: (id) => closed.push(id),
+      closeCredential: (id) => closedCredentials.push(id),
     },
     onSessionClosed: (id) => endedSessions.push(id),
   });
-  return { bus, published, closed, logs, timers, endedSessions, source, stop };
+  return { bus, published, closed, closedCredentials, logs, timers, endedSessions, source, stop };
 }
 
 const SID = SessionId.parse('shop-00000001');
@@ -153,6 +155,21 @@ describe('feed fan-out', () => {
       reason: 'crash',
     });
     expect(h.endedSessions).toEqual([SID]);
+  });
+
+  it("closes a revoked API token's sockets on auth.token_revoked", () => {
+    const h = harness();
+    h.bus.publish('auth.token_revoked', {
+      eventId: 'e-01J00000000000000000000001',
+      type: 'token_revoked' as const,
+      principalId: 'admin',
+      ip: null,
+      userAgent: null,
+      details: { credential_id: 'cred-1', subject: 'bot', public_prefix: 'abcdefgh' },
+      occurredAt: NOW,
+    });
+    expect(h.closedCredentials).toEqual(['cred-1']);
+    expect(h.closed).toEqual([]);
   });
 
   it('forwards ring-buffer records and stops on unsubscribe', () => {

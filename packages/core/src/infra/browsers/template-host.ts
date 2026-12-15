@@ -624,6 +624,13 @@ export class PlaywrightTemplateHost implements TemplateHost, TemplateViewHost {
     return this.minimizedWindows.around(targets, run);
   }
 
+  /** True when the operator restored the window of `page` by hand (D-77). Never rejects. */
+  async restoredByOperator(page: Page): Promise<boolean> {
+    if (this.headless) return false;
+    const windowId = await this.windowOf(page).catch(() => null);
+    return windowId !== null && this.minimizedWindows.restoredByOperator(windowId);
+  }
+
   /** The window that holds `page`, or `null` when it cannot be read. */
   async windowOf(page: Page): Promise<number | null> {
     const targetId = this.dispatcher.targetIdOf(page);

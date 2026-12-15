@@ -1,5 +1,7 @@
 /** @module test/helpers/fixture-server — deterministic pages on 127.0.0.1:0 for integration tests (spec 09 §9). */
 
+import { HUMANIZE_PAGE } from './humanize-fixture.ts';
+
 const html = (body: string, head = ''): Response =>
   new Response(
     `<!doctype html><html><head><meta charset="utf-8">${head}</head><body>${body}</body></html>`,
@@ -331,6 +333,8 @@ export function startFixtureServer(): FixtureServer {
           return html(`${READING_BODY}<script>${TAMPER_SCRIPT}</script>`);
         case '/reading-big':
           return html(bigBody());
+        case '/humanize':
+          return html(HUMANIZE_PAGE);
         case '/elements':
           return html(
             `<h1 id="h">Elements</h1>

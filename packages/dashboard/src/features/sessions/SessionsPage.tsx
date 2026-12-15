@@ -41,6 +41,20 @@ export function countText(
   return `${formatNumber(total)} ${total === 1 ? 'session' : 'sessions'} · ${formatNumber(live)} live`;
 }
 
+/**
+ * Sessions the Live view lists: every state but `closed` and `crashed` (the server's `view=live` is
+ * "not closed yet"), so a session paused on an attention request counts as live too.
+ */
+export function openSessionCount(
+  states:
+    | readonly { readonly value: string | number | boolean | null; readonly count: number }[]
+    | undefined,
+): number {
+  return (states ?? [])
+    .filter((f) => f.value !== 'closed' && f.value !== 'crashed')
+    .reduce((sum, f) => sum + f.count, 0);
+}
+
 const EMPTY_SELECTION: ReadonlyMap<string, boolean> = new Map();
 
 /** Sessions list. */
@@ -89,7 +103,7 @@ export function SessionsPage() {
     [now, showOwner],
   );
   const total = query.data?.page.total;
-  const liveShown = query.data?.facets.states.find((f) => f.value === 'live')?.count ?? 0;
+  const liveShown = openSessionCount(query.data?.facets.states);
   // One count on screen: the header counts the fleet while unfiltered; once a filter is
   // on, the filter row says how many match and the header goes back to its description.
   const filtered = hasSessionFilters(search) && search.view !== 'archived';

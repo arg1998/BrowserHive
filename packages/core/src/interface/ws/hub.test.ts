@@ -539,6 +539,39 @@ describe('connection lifecycle', () => {
     expect(hub.connections()).toHaveLength(1);
   });
 
+  it("token revocation closes that token's sockets with 4401 only", () => {
+    const mine = new FakeSocket();
+    const other = new FakeSocket();
+    const cookie = new FakeSocket();
+    hub.open(mine, OPERATOR_TOKEN);
+    hub.open(other, { ...OPERATOR_TOKEN, auth: { method: 'bearer', credentialId: 'cred-2' } });
+    hub.open(cookie, OPERATOR);
+    hub.closeCredential('cred-1');
+    expect(mine.closed?.code).toBe(WS_CLOSE.UNAUTHORIZED);
+    expect(other.closed).toBeNull();
+    expect(cookie.closed).toBeNull();
+    expect(hub.connections()).toHaveLength(2);
+  });
+
+  it('an expired API token closes 4401 on the next command and on the sweep', async () => {
+    const expiring = (credentialId: string): RequestPrincipal => ({
+      ...OPERATOR_TOKEN,
+      auth: { method: 'bearer', credentialId, expiresAt: clock.now() + 1000 },
+    });
+    const active = new FakeSocket();
+    const idle = new FakeSocket();
+    const conn = hub.open(active, expiring('cred-a'));
+    hub.open(idle, expiring('cred-b'));
+    await send(conn, { type: 'ping', corr: 'p' });
+    expect(active.last()).toMatchObject({ corr: 'p', payload: { type: 'pong' } });
+    await clock.advance(1000);
+    await send(conn, { type: 'ping', corr: 'p2' });
+    expect(active.closed?.code).toBe(WS_CLOSE.UNAUTHORIZED);
+    hub.sweep();
+    expect(idle.closed?.code).toBe(WS_CLOSE.UNAUTHORIZED);
+    expect(hub.connections()).toHaveLength(0);
+  });
+
   it('reaps sockets silent for 60 s with 1001 and releases their screencasts', async () => {
     const socket = new FakeSocket();
     const conn = hub.open(socket, OPERATOR);

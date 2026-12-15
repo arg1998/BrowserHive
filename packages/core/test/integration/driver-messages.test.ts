@@ -366,6 +366,45 @@ for (const stealth of STEALTH) {
       expect(info.page_count).toBe(1);
     });
 
+    it('an unparseable selector, an unknown key and an empty clip are INVALID_ARGUMENTS on that field, not INTERNAL_ERROR', async () => {
+      const h = state.harness;
+      const id = await launch();
+      await h.callJson('navigate', { session_id: id, url: state.fixture.url('/elements') });
+      const cases: readonly [string, Record<string, unknown>, string][] = [
+        ['click', { selector: 'div[' }, 'selector'],
+        ['fill', { selector: '##', value: 'x' }, 'selector'],
+        ['type_text', { selector: 'div[', text: 'x' }, 'selector'],
+        ['hover', { selector: 'foo=bar' }, 'selector'],
+        ['select_option', { selector: 'div[', values: ['a'] }, 'selector'],
+        ['press_key', { selector: 'div[', key: 'Enter' }, 'selector'],
+        ['scroll', { mode: 'selector', selector: 'div[' }, 'selector'],
+        ['wait_for_selector', { selector: 'div[' }, 'selector'],
+        ['drag_and_drop', { source_selector: '#text', target_selector: 'div[' }, 'target_selector'],
+        ['drag_and_drop', { source_selector: 'div[', target_selector: '#text' }, 'source_selector'],
+        ['press_key', { key: 'NoSuchKey' }, 'key'],
+        ['press_key', { key: 'NoSuchKey', selector: '#text' }, 'key'],
+        ['screenshot', { clip: { x: 0, y: 0, width: 0, height: 10 } }, 'clip.width'],
+        ['screenshot', { clip: { x: 100000, y: 100000, width: 10, height: 10 } }, 'clip'],
+      ];
+      for (const [tool, args, path] of cases) {
+        const result = await h.call(tool, { session_id: id, timeout: 1000, ...args });
+        expect({ tool, path, error: errorOf(result) }).toMatchObject({
+          tool,
+          path,
+          error: { code: 'INVALID_ARGUMENTS', details: { issues: [{ path }] } },
+        });
+        expect(textOf(result)).toStartWith(`[INVALID_ARGUMENTS] ${path}: `);
+      }
+      // The raw wording, so a driver upgrade that rewords it fails here.
+      const page = rawPage(id);
+      const selectorErr = await rejection(() => page.click('div[', { timeout: 1000 }));
+      expect(classifyDriverError(selectorErr, { selector: 'div[' })?.code).toBe(
+        'INVALID_ARGUMENTS',
+      );
+      const keyErr = await rejection(() => page.keyboard.press('NoSuchKey'));
+      expect(classifyDriverError(keyErr)?.code).toBe('INVALID_ARGUMENTS');
+    });
+
     it('an upload to a non-file input is UPLOAD_FAILED', async () => {
       const h = state.harness;
       const id = await launch();

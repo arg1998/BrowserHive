@@ -133,7 +133,7 @@ describe('interaction tools (native)', () => {
 });
 
 describe('interaction tools (humanized)', () => {
-  it('click / hover / type_text / scroll(by) take the humanized path; fill stays native', async () => {
+  it('click / hover / type_text / fill / scroll take the humanized path; select and drag approach', async () => {
     const spy = spyPageActions();
     h = await createToolHarness({ pageActions: spy.actions });
     const id = await h.launch({ stealth: true, humanize: true });
@@ -141,15 +141,28 @@ describe('interaction tools (humanized)', () => {
     await executeTool(h, 'click', { ...s, selector: '#go' });
     await executeTool(h, 'hover', { ...s, selector: '#go' });
     await executeTool(h, 'type_text', { ...s, selector: '#bio', text: 'hi', timeout: 1000 });
-    await executeTool(h, 'fill', { ...s, selector: '#name', value: 'x' });
+    await executeTool(h, 'fill', { ...s, selector: '#name', value: 'x', timeout: 1000 });
     await executeTool(h, 'scroll', { ...s, mode: 'by', dy: 100 });
+    await executeTool(h, 'scroll', { ...s, mode: 'to', x: 0, y: 50 });
+    await executeTool(h, 'scroll', { ...s, mode: 'selector', selector: '#go' });
+    await executeTool(h, 'select_option', { ...s, selector: '#pick', values: ['a'] });
+    await executeTool(h, 'drag_and_drop', {
+      ...s,
+      source_selector: '#go',
+      target_selector: '#name',
+    });
     await executeTool(h, 'set_viewport', { ...s, width: 800, height: 600 });
-    // typing budget = max(timeout, estimate(2 chars)=312 + 5000)
+    // typing budget = max(timeout, estimate(n chars) + 5000): 2 chars 312, 1 char 156
     expect(spy.calls).toEqual([
       'humanClick',
       'humanHover',
       'humanType:5312',
+      'humanFill:5156',
       'humanScroll',
+      'humanScroll',
+      'humanScrollIntoView',
+      'approach',
+      'approach',
       'invalidateCursor',
     ]);
   });

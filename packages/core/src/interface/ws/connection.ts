@@ -83,4 +83,15 @@ export class WsConnection {
       ? this.principal.auth.sessionId
       : undefined;
   }
+
+  /** The API token this socket was opened with, when bearer-authenticated. */
+  get credentialId(): string | undefined {
+    return this.principal.auth.method === 'bearer' ? this.principal.auth.credentialId : undefined;
+  }
+
+  /** True once the API token this socket was opened with has passed its expiry. */
+  credentialExpired(now: number): boolean {
+    const { method, expiresAt } = this.principal.auth;
+    return method === 'bearer' && expiresAt !== undefined && now >= expiresAt;
+  }
 }
