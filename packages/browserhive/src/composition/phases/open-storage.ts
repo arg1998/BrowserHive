@@ -42,6 +42,7 @@ export async function openStoragePhase(ctx: BootContext): Promise<PhaseHandle> {
       clock: ctx.clock,
       logger,
       querySpans: ctx.config.otel && ctx.config.otelVerbose,
+      backupsKeep: ctx.config.backupsKeep,
     });
   } catch (err) {
     ctx.health.check('db', 'failed');
@@ -66,6 +67,7 @@ export async function openStoragePhase(ctx: BootContext): Promise<PhaseHandle> {
     logger,
     appVersion: ctx.input.appVersion,
     queue,
+    backupsKeep: ctx.config.backupsKeep,
   });
   const persistSink = createLogPersistSink({ queue, level: ctx.config.logPersist });
   if (persistSink !== null) logger.addSink(persistSink);

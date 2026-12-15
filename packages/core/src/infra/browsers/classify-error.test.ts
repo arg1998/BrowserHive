@@ -88,6 +88,14 @@ const FIXTURES: readonly {
     details: { url: 'https://nope.invalid/', net_error: 'net::ERR_NAME_NOT_RESOLVED' },
   },
   {
+    name: 'navigation interrupted by another navigation (Patchright 1.63)',
+    message:
+      'goto: Navigation to "http://127.0.0.1:4000/" is interrupted by another navigation to "http://127.0.0.1:4000/form"\nCall log:\n  - navigating to "http://127.0.0.1:4000/", waiting until "load"',
+    ctx: { url: 'http://127.0.0.1:4000/' },
+    code: 'NAVIGATION_FAILED',
+    details: { url: 'http://127.0.0.1:4000/', net_error: 'interrupted by another navigation' },
+  },
+  {
     name: 'download canceled (Playwright 1.63, saveAs)',
     message: 'saveAs: canceled',
     code: 'DOWNLOAD_FAILED',
@@ -172,6 +180,27 @@ const FIXTURES: readonly {
     message: 'evaluateHandle: Error: boom',
     code: 'SCRIPT_ERROR',
     details: { message: 'Error: boom' },
+  },
+  {
+    name: 'evaluate cut short by a navigation (Patchright 1.63), with or without a tab',
+    message: 'evaluate: Execution context was destroyed, most likely because of a navigation.',
+    ctx: { sessionId: 'sess-1' },
+    code: 'SCRIPT_ERROR',
+    details: { message: 'Execution context was destroyed, most likely because of a navigation.' },
+  },
+  {
+    name: 'evaluate cut short by a navigation (prefixed form, a tab given)',
+    message: 'page.evaluate: Execution context was destroyed, most likely because of a navigation',
+    ctx: { sessionId: 'sess-1', tabId: 't-abc123' },
+    code: 'SCRIPT_ERROR',
+    details: { message: 'Execution context was destroyed, most likely because of a navigation' },
+  },
+  {
+    name: 'a closed tab under a non-evaluate call (Patchright 1.63)',
+    message: 'waitForSelector: Target page, context or browser has been closed',
+    ctx: { sessionId: 'sess-1', tabId: 't-abc123' },
+    code: 'PAGE_CLOSED',
+    details: { tab_id: 't-abc123' },
   },
   {
     name: 'script error (prefixed form)',

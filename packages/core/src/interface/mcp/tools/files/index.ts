@@ -5,7 +5,7 @@ import { requireSession } from '../../context.ts';
 import { defineTool, json, type ToolPack } from '../../definition.ts';
 import { sandboxPath, sessionOwnership } from '../../policies.ts';
 import { resolveUploadPath } from '../../sandbox.ts';
-import { firstLine, pageOf, registryError } from '../shared.ts';
+import { classifyFailure, firstLine, pageOf, registryError } from '../shared.ts';
 import { saveDownload } from './capture.ts';
 
 /** `upload_file`: every path must resolve under `<data-dir>/uploads/` before the page is touched. */
@@ -20,7 +20,7 @@ export const uploadFile = defineTool('upload_file', {
       await page.setInputFiles(args.selector, resolved, { timeout: args.timeout });
     } catch (err) {
       if (isAppError(err)) throw err;
-      const classified = ctx.services.pageActions.classifyError(err, {
+      const classified = classifyFailure(ctx, err, {
         selector: args.selector,
         timeoutMs: args.timeout,
         sessionId: session.id,
