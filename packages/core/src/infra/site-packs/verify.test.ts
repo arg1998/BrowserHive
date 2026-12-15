@@ -131,6 +131,39 @@ describe('keys.json (step 1)', () => {
   });
 });
 
+describe('instants that are not on the calendar (maintenance 2026-12)', () => {
+  // `Date.parse` gives NaN for these, and every freshness comparison with NaN is false: a signed
+  // file with such an instant would never expire. They are malformed, whoever signed them.
+  const BAD = [
+    '2026-13-01T00:00:00Z',
+    '2026-12-32T00:00:00Z',
+    '2026-12-01T25:00:00Z',
+    '2026-02-30T00:00:00Z',
+  ];
+
+  it('refuses keys.json whose expires or online not_after is not a real instant', () => {
+    for (const bad of BAD) {
+      expect(reason(keysOf(buildLayout({ now: NOW, keys: { expires: bad } })))).toBe('malformed');
+      const online = testKey();
+      const layout = buildLayout({
+        now: NOW,
+        online,
+        keys: { online: [{ key_id: online.keyId, public_key: online.publicKey, not_after: bad }] },
+      });
+      expect(reason(keysOf(layout))).toBe('malformed');
+    }
+  });
+
+  it('refuses index.json whose issued_at or expires is not a real instant', () => {
+    for (const bad of BAD) {
+      expect(reason(indexOf(buildLayout({ now: NOW, index: { expires: bad } })))).toBe('malformed');
+      expect(reason(indexOf(buildLayout({ now: NOW, index: { issued_at: bad } })))).toBe(
+        'malformed',
+      );
+    }
+  });
+});
+
 describe('index.json (step 2)', () => {
   it('verifies against an online key of the accepted keys.json', () => {
     const layout = buildLayout({ now: NOW, packs: [PACK] });
