@@ -53,9 +53,9 @@ export interface TemplateViewHost extends SessionHost {
    * is left alone.
    */
   keepMinimized(page: Page): Promise<void>;
-  /** Runs a tool call on `pages`; their windows it restored are minimized again (D-77). */
   /** The operator restored the window of `page` by hand (D-77). Never rejects. */
   restoredByOperator(page: Page): Promise<boolean>;
+  /** Runs a tool call on `pages`; their windows it restored are minimized again (D-77). */
   keepMinimizedAround<T>(pages: readonly Page[], run: () => Promise<T>): Promise<T>;
   /** Resizes the window of `page` on a headed host (never moves it). */
   resizeWindow(page: Page, width: number, height: number): Promise<void>;

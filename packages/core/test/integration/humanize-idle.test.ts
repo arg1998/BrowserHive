@@ -253,6 +253,29 @@ describe('idle reading (real Chromium)', () => {
     );
   }, 180_000);
 
+  it('a modal that takes over scrolling is never wheeled by the restore', async () => {
+    const { h, url } = await stack();
+    const id = await launchReading(h, url('/humanize'));
+    const net = await untilIdleWheeled(h, id);
+    expect(net).not.toBe(0);
+    // The page opens a modal: the document stops scrolling, the modal's panel scrolls instead.
+    await evaluateMainWorld(pageOf(h, id), true, () => {
+      document.documentElement.style.overflow = 'hidden';
+      const modal = document.createElement('div');
+      modal.id = 'modal';
+      modal.style.cssText = 'position:fixed;inset:0;overflow:auto;background:#fff';
+      modal.innerHTML = '<div style="height:8000px">modal content</div>';
+      document.body.append(modal);
+    });
+    await evalTool(h, id, '1');
+    const modalTop = await evaluateMainWorld(
+      pageOf(h, id),
+      true,
+      () => (document.getElementById('modal') as HTMLElement).scrollTop,
+    );
+    expect(modalTop).toBe(0);
+  }, 180_000);
+
   it('an operator input aborts idle: nothing is put back afterwards', async () => {
     const { h, url } = await stack();
     const id = await launchReading(h, url('/humanize'));
@@ -323,6 +346,28 @@ describe('humanized tools (real Chromium)', () => {
     const native = await readLog(h, id);
     expect(of(native, 'keydown')).toEqual([]);
     expect(of(native, 'input').length).toBe(1);
+  }, 60_000);
+
+  it('fill stays native where typing would differ: no Enter from a line break, no silent non-number', async () => {
+    const { h, url } = await stack();
+    const id = await h.launch({ stealth: true, humanize: true });
+    await executeTool(h, 'navigate', { session_id: id, url: url('/humanize') });
+    await clearLog(h, id);
+    await executeTool(h, 'fill', { session_id: id, selector: '#line', value: 'hello\nworld' });
+    const state = await evaluateMainWorld(pageOf(h, id), true, () => ({
+      path: location.pathname,
+      value: (document.getElementById('line') as HTMLInputElement).value,
+    }));
+    expect(state.path).toBe('/humanize');
+    expect(state.value).toMatch(/^hello ?world$/);
+    expect(of(await readLog(h, id), 'keydown')).toEqual([]);
+    const refused = await h.call('fill', {
+      session_id: id,
+      selector: '#num',
+      value: 'abc',
+      timeout: 2_000,
+    });
+    expect(refused.isError).toBe(true);
   }, 60_000);
 
   it('press_key holds the key; select_option and drag_and_drop approach with the pointer first', async () => {

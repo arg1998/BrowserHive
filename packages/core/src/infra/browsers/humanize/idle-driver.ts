@@ -94,7 +94,10 @@ export interface IdleControllerDeps {
   readonly notch: number;
   /** Test seam: scales the waiting times (start, rests, cap, selection gap). Not configuration. */
   readonly timeScale?: number;
-  /** Test seam: a reading selection in every eligible episode (`always`) or never. Not configuration. */
+  /**
+   * Test seam: a reading selection in every eligible episode (`always`, also while
+   * `IDLE_SELECTION_ENABLED` is off) or never. Not configuration.
+   */
   readonly selection?: 'always' | 'never';
   readonly debug?: (message: string, fields?: Record<string, unknown>) => void;
 }
@@ -110,7 +113,12 @@ const IdleViewSchema = z.object({
   selectionEmpty: z.boolean(),
   documentKey: z.string(),
   viewport: z.object({ width: z.number(), height: z.number() }),
-  scroll: z.object({ target: z.enum(['window', 'element']), x: z.number(), y: z.number() }),
+  scroll: z.object({
+    target: z.enum(['window', 'element']),
+    key: z.string(),
+    x: z.number(),
+    y: z.number(),
+  }),
   lines: z.array(RectSchema.extend({ main: z.boolean(), selectable: z.boolean() })).max(24),
   pointerBox: RectSchema.nullable(),
 });
@@ -134,8 +142,13 @@ interface SessionIdle {
   page: IdlePage | null;
   /** Wheel deltas idle sent since the last call (what a restore undoes). */
   netWheelY: number;
-  /** The document and the offset before idle's first wheel (`null`: idle has not wheeled). */
-  snapshot: { readonly documentKey: string; readonly y: number } | null;
+  /**
+   * The document, the main scroller and its offset before idle's first wheel (`null`: idle has not
+   * wheeled). A restore wheels only that scroller of that document.
+   */
+  snapshot: { readonly documentKey: string; readonly scrollKey: string; readonly y: number } | null;
+  /** An episode stopped by an operator's input, still finishing its step in flight. */
+  draining: Promise<void> | null;
   /** A reading selection idle made is still there. */
   selected: boolean;
   lastSelectionAt: number;
@@ -174,13 +187,14 @@ export class IdleController {
 
   /** The call ended; at the session's last one, idle arms on `next` (`null`: stays off). */
   release(sessionId: string, hostKey: string, next: IdleNext | null): void {
-    const s = this.state(sessionId);
-    if (s.holds > 0) {
-      s.holds--;
-      const calls = (this.hostCalls.get(hostKey) ?? 1) - 1;
-      if (calls <= 0) this.hostCalls.delete(hostKey);
-      else this.hostCalls.set(hostKey, calls);
-    }
+    // Every release pairs one hold: the host's count goes down even when the session was forgotten
+    // meanwhile (closed or crashed during the call), or the template would never idle again.
+    const calls = (this.hostCalls.get(hostKey) ?? 1) - 1;
+    if (calls <= 0) this.hostCalls.delete(hostKey);
+    else this.hostCalls.set(hostKey, calls);
+    const s = this.sessions.get(sessionId);
+    if (s === undefined) return;
+    s.holds = Math.max(0, s.holds - 1);
     if (s.holds > 0 || next === null) return;
     this.arm(sessionId, s, hostKey, next);
   }
@@ -189,7 +203,12 @@ export class IdleController {
   abort(sessionId: string): void {
     const s = this.sessions.get(sessionId);
     if (s === undefined) return;
-    s.episode?.controller.abort();
+    const episode = s.episode;
+    if (episode !== null) {
+      episode.controller.abort();
+      // The next call still waits for the step in flight (≤ 1 s), but puts nothing back.
+      s.draining = episode.done;
+    }
     s.episode = null;
     s.netWheelY = 0;
     s.snapshot = null;
@@ -221,6 +240,7 @@ export class IdleController {
         snapshot: null,
         selected: false,
         lastSelectionAt: Number.NEGATIVE_INFINITY,
+        draining: null,
       };
       this.sessions.set(sessionId, s);
     }
@@ -254,6 +274,11 @@ export class IdleController {
     if (episode !== null) {
       episode.controller.abort();
       await episode.done;
+    }
+    const draining = s.draining;
+    if (draining !== null) {
+      await draining;
+      s.draining = null;
     }
     const page = s.page;
     if (page !== null && !page.isClosed() && (s.netWheelY !== 0 || s.selected)) {
@@ -332,7 +357,7 @@ export class IdleController {
     const selectChance = (p: number): boolean =>
       forced === 'always' ? true : forced === 'never' ? false : chance(rng, p);
     let maySelect =
-      IDLE_SELECTION_ENABLED &&
+      (IDLE_SELECTION_ENABLED || forced === 'always') &&
       next.pressSafe &&
       selectChance(SELECTION_EPISODE_CHANCE) &&
       this.deps.now() - s.lastSelectionAt >= this.scaled(SELECTION_MIN_GAP_MS);
@@ -349,8 +374,13 @@ export class IdleController {
         if (signal.aborted) return;
         if (view?.ready && view.visible && view.focused) {
           s.page = page;
-          if (s.snapshot !== null && s.snapshot.documentKey !== view.documentKey) {
-            // The page navigated by itself: there is nothing of idle's to put back.
+          if (
+            s.snapshot !== null &&
+            (s.snapshot.documentKey !== view.documentKey ||
+              s.snapshot.scrollKey !== view.scroll.key)
+          ) {
+            // The page navigated by itself, or its main scroller changed (a modal locked the
+            // document): there is nothing of idle's to put back.
             s.snapshot = null;
             s.netWheelY = 0;
             s.selected = false;
@@ -421,9 +451,14 @@ export class IdleController {
         tracker.set(page, { x, y });
       } else {
         if (step.delayMs > 0) await this.deps.sleep(step.delayMs, signal);
-        s.snapshot ??= { documentKey: view.documentKey, y: view.scroll.y };
-        await this.bounded(mouse.wheel(0, step.dy));
+        s.snapshot ??= {
+          documentKey: view.documentKey,
+          scrollKey: view.scroll.key,
+          y: view.scroll.y,
+        };
+        // Counted before it is sent: a wheel whose call times out still lands, and is put back.
         s.netWheelY += step.dy;
+        await this.bounded(mouse.wheel(0, step.dy));
       }
     }
   }
@@ -505,6 +540,9 @@ export class IdleController {
     const pointer = this.pointerOf(sessionId, page);
     const view = await this.settledView(page, signal);
     if (view === null || view.documentKey !== snapshot.documentKey) return;
+    // Another scroller is the main one now (a modal set `overflow: hidden` on the document): never
+    // wheel the new one by the old one's distance.
+    if (view.scroll.key !== snapshot.scrollKey) return;
     const delta = snapshot.y - view.scroll.y;
     if (Math.abs(delta) <= RESTORE_TOLERANCE_PX) return;
     const at = WheelPointSchema.safeParse(
@@ -533,6 +571,7 @@ export class IdleController {
     }
     const after = await this.settledView(page, signal);
     if (after === null || after.documentKey !== snapshot.documentKey) return;
+    if (after.scroll.key !== snapshot.scrollKey) return;
     const error = snapshot.y - after.scroll.y;
     if (Math.abs(error) > RESTORE_TOLERANCE_PX && !signal.aborted) {
       await this.bounded(page.mouse.wheel(0, error));

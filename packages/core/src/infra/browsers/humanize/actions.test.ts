@@ -5,6 +5,7 @@ import {
   type ActionPage,
   BUDGET_FRACTION,
   estimateTypingMs,
+  fillStaysNative,
   humanClick,
   humanFill,
   humanHover,
@@ -274,7 +275,9 @@ describe('humanScroll', () => {
 });
 
 describe('humanFill (D-89)', () => {
-  function fillPage(target: { typed: boolean; hasValue: boolean } | 'throws') {
+  function fillPage(
+    target: { typed: boolean; hasValue: boolean; inputType?: string | null } | 'throws',
+  ) {
     const { page, events, typed } = fakePage(BOX);
     const first = page.locator('#x').first();
     const withTarget: ActionPage = {
@@ -284,7 +287,7 @@ describe('humanFill (D-89)', () => {
           ...first,
           evaluate: async <R>() => {
             if (target === 'throws') throw new Error('detached');
-            return target as R;
+            return { inputType: 'text', ...target } as R;
           },
         }),
       }),
@@ -349,6 +352,25 @@ describe('humanFill (D-89)', () => {
       expect(native).toBe(1);
       expect(events).toEqual([]);
     }
+  });
+
+  it('stays native where typing would differ from fill: a line break in an input, a non-number', async () => {
+    const cases = [
+      [{ typed: true, hasValue: false, inputType: 'text' }, 'two\nlines', 1],
+      [{ typed: true, hasValue: false, inputType: 'number' }, 'abc', 1],
+      [{ typed: true, hasValue: false, inputType: 'number' }, ' 12', 1],
+      [{ typed: true, hasValue: false, inputType: 'number' }, '-1.5e3', 0],
+      [{ typed: true, hasValue: false, inputType: null }, 'two\nlines', 0],
+    ] as const;
+    for (const [target, value, expected] of cases) {
+      const { page } = fillPage(target);
+      let native = 0;
+      await humanFill({ ...base, page, selector: '#x', value, native: async () => void native++ });
+      expect(native).toBe(expected);
+    }
+    expect(fillStaysNative({ typed: true, hasValue: false, inputType: 'email' }, 'a@b.c')).toBe(
+      false,
+    );
   });
 
   it('pins the typed input types', () => {

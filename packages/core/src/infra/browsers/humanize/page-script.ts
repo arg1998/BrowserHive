@@ -34,6 +34,8 @@ export interface IdleView {
   /** The main scroller's offset (the document, else the largest visible scrollable element). */
   readonly scroll: {
     readonly target: 'window' | 'element';
+    /** Which scroller: `window`, or an id the isolated world gave that element (stable per document). */
+    readonly key: string;
     readonly x: number;
     readonly y: number;
   };
@@ -292,6 +294,21 @@ export function humanizePageScript(arg: PageScriptArg): unknown {
         pointerBox = { x: left, y: top, w: right - left, h: bottom - top };
     }
   }
+  // Ids live in the isolated world (the page cannot see or forge them) and last as long as the
+  // document.
+  const store = globalThis as unknown as {
+    __bhIdleScrollers?: { ids: WeakMap<Element, string>; next: number };
+  };
+  store.__bhIdleScrollers ??= { ids: new WeakMap(), next: 1 };
+  const registry = store.__bhIdleScrollers;
+  const keyOf = (el: Element): string => {
+    let id = registry.ids.get(el);
+    if (id === undefined) {
+      id = `el${registry.next++}`;
+      registry.ids.set(el, id);
+    }
+    return id;
+  };
   const view: IdleView = {
     ready: document.readyState !== 'loading',
     visible: document.visibilityState === 'visible',
@@ -303,8 +320,13 @@ export function humanizePageScript(arg: PageScriptArg): unknown {
     viewport: { width: vw, height: vh },
     scroll:
       scroller === null
-        ? { target: 'window', x: scrollX, y: scrollY }
-        : { target: 'element', x: scroller.scrollLeft, y: scroller.scrollTop },
+        ? { target: 'window', key: 'window', x: scrollX, y: scrollY }
+        : {
+            target: 'element',
+            key: keyOf(scroller),
+            x: scroller.scrollLeft,
+            y: scroller.scrollTop,
+          },
     lines,
     pointerBox,
   };

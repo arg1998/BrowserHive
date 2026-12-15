@@ -15,6 +15,11 @@ interface FakeIdlePage extends IdlePage {
   probe: boolean;
   /** When set, every `mouse.move` hangs forever. */
   hang: boolean;
+  /** A modal locked the document: its own scroller is the main one now. */
+  modal: boolean;
+  modalY: number;
+  /** When set, every `mouse.wheel` hangs (and lands anyway). */
+  wheelHang: boolean;
   closed: boolean;
 }
 
@@ -25,6 +30,9 @@ function fakePage(): FakeIdlePage {
     documentKey: 'doc-1',
     probe: true,
     hang: false,
+    modal: false,
+    modalY: 0,
+    wheelHang: false,
     closed: false,
     mouse: {
       move: async () => {
@@ -33,7 +41,9 @@ function fakePage(): FakeIdlePage {
       },
       wheel: async (_dx: number, dy: number) => {
         page.log.push(`wheel:${dy}`);
-        page.scrollY = Math.max(0, page.scrollY + dy);
+        if (page.modal) page.modalY = Math.max(0, page.modalY + dy);
+        else page.scrollY = Math.max(0, page.scrollY + dy);
+        if (page.wheelHang) await new Promise(() => undefined);
       },
       down: async () => {
         page.log.push('down');
@@ -59,7 +69,9 @@ function viewOf(page: FakeIdlePage): IdleView {
     selectionEmpty: true,
     documentKey: page.documentKey,
     viewport: { width: 1280, height: 800 },
-    scroll: { target: 'window', x: 0, y: page.scrollY },
+    scroll: page.modal
+      ? { target: 'element', key: 'el1', x: 0, y: page.modalY }
+      : { target: 'window', key: 'window', x: 0, y: page.scrollY },
     lines: [line(100), line(220), line(340), line(460)],
     pointerBox: { x: 100, y: 100, w: 200, h: 40 },
   };
@@ -75,7 +87,7 @@ function evaluate(page: IdlePage, expression: string): Promise<unknown> {
   return Promise.resolve(true);
 }
 
-function setup(seed = 'idle', rng?: Rng) {
+function setup(seed = 'idle', rng?: Rng, selection?: 'always' | 'never') {
   const clock = new FakeClock(0);
   const states = new Map<string, { rng: Rng; tracker: CursorTracker }>();
   const controller = new IdleController({
@@ -91,6 +103,7 @@ function setup(seed = 'idle', rng?: Rng) {
     },
     evaluateIsolated: evaluate,
     notch: 120,
+    ...(selection !== undefined && { selection }),
   });
   return { clock, controller };
 }
@@ -105,6 +118,12 @@ async function pass(clock: FakeClock, ms: number, step = 10): Promise<void> {
     await clock.advance(step);
     await flush();
   }
+}
+
+/** A call settles on a fresh session: its hold, then its release (every release pairs a hold). */
+function begin(controller: IdleController, id: string, key: string, n: IdleNext | null): void {
+  void controller.hold(id, key);
+  controller.release(id, key, n);
 }
 
 const next = (page: IdlePage, over: Partial<IdleNext> = {}): IdleNext => ({
@@ -147,7 +166,7 @@ describe('IdleController', () => {
   it('starts only after the start delay, then moves the pointer without pressing anything', async () => {
     const { clock, controller } = setup();
     const page = fakePage();
-    controller.release('s1', 's1', next(page));
+    begin(controller, 's1', 's1', next(page));
     await pass(clock, 390);
     expect(inputs(page)).toEqual([]);
     await pass(clock, 15_000, 50);
@@ -160,7 +179,7 @@ describe('IdleController', () => {
   it('a hold stops the glance, wheels the page back, and resolves only after the restore', async () => {
     const { clock, controller } = setup('restore');
     const page = fakePage();
-    controller.release('s1', 's1', next(page));
+    begin(controller, 's1', 's1', next(page));
     await untilWheeledAway(clock, page, 2_000);
     // Keep the clock moving while the hold restores (the restore paces its notches).
     let held = false;
@@ -180,7 +199,7 @@ describe('IdleController', () => {
   it('concurrent holds share one stop; idle re-arms only after the last release', async () => {
     const { clock, controller } = setup('shared');
     const page = fakePage();
-    controller.release('s1', 's1', next(page));
+    begin(controller, 's1', 's1', next(page));
     await pass(clock, 6_000, 50);
     const a = controller.hold('s1', 's1');
     const b = controller.hold('s1', 's1');
@@ -207,7 +226,7 @@ describe('IdleController', () => {
   it('an operator abort stops idle and puts nothing back', async () => {
     const { clock, controller } = setup('abort');
     const page = fakePage();
-    controller.release('s1', 's1', next(page));
+    begin(controller, 's1', 's1', next(page));
     await untilWheeledAway(clock, page, 2_000);
     const moved = page.scrollY;
     controller.abort('s1');
@@ -222,7 +241,7 @@ describe('IdleController', () => {
   it('a page that navigated meanwhile is not wheeled back', async () => {
     const { clock, controller } = setup('nav');
     const page = fakePage();
-    controller.release('s1', 's1', next(page));
+    begin(controller, 's1', 's1', next(page));
     await untilWheeledAway(clock, page, 2_000);
     const glancing = page.scrollY;
     // Let the glance in flight settle first.
@@ -239,7 +258,7 @@ describe('IdleController', () => {
   it('sends nothing after the active cap', async () => {
     const { clock, controller } = setup('cap');
     const page = fakePage();
-    controller.release('s1', 's1', next(page));
+    begin(controller, 's1', 's1', next(page));
     await pass(clock, 130_000, 200);
     const at = page.log.length;
     await pass(clock, 60_000, 500);
@@ -250,12 +269,12 @@ describe('IdleController', () => {
   it('does nothing while not eligible, and stops when a page closes', async () => {
     const { clock, controller } = setup();
     const page = fakePage();
-    controller.release('s1', 's1', next(page, { eligible: () => false }));
+    begin(controller, 's1', 's1', next(page, { eligible: () => false }));
     await pass(clock, 10_000, 100);
     expect(inputs(page)).toEqual([]);
     const closing = fakePage();
     closing.closed = true;
-    controller.release('s2', 's2', next(closing));
+    begin(controller, 's2', 's2', next(closing));
     await pass(clock, 10_000, 100);
     expect(closing.log).toEqual([]);
   });
@@ -264,7 +283,7 @@ describe('IdleController', () => {
     const { clock, controller } = setup('hang');
     const page = fakePage();
     page.hang = true;
-    controller.release('s1', 's1', next(page));
+    begin(controller, 's1', 's1', next(page));
     for (let i = 0; i < 2_000 && !page.log.includes('move'); i++) await pass(clock, 50);
     expect(page.log).toContain('move');
     await pass(clock, 1_100, 50);
@@ -288,11 +307,22 @@ describe('IdleController', () => {
     controller.forget('a');
   });
 
+  it('never selects while IDLE_SELECTION_ENABLED is off, even where a press is safe', async () => {
+    for (let i = 0; i < 4; i++) {
+      const { clock, controller } = setup(`off${i}`);
+      const page = fakePage();
+      begin(controller, 's1', 's1', next(page, { pressSafe: true }));
+      await pass(clock, 130_000, 250);
+      expect(page.log).not.toContain('down');
+      expect(page.log).not.toContain('script:probe-selection');
+    }
+  });
+
   it('never presses when a press is not safe (headed, template)', async () => {
     for (let i = 0; i < 6; i++) {
-      const { clock, controller } = setup(`nopress${i}`);
+      const { clock, controller } = setup(`nopress${i}`, undefined, 'always');
       const page = fakePage();
-      controller.release('s1', 's1', next(page, { pressSafe: false }));
+      begin(controller, 's1', 's1', next(page, { pressSafe: false }));
       await pass(clock, 130_000, 250);
       expect(page.log).not.toContain('down');
       expect(page.log).not.toContain('script:probe-selection');
@@ -302,9 +332,9 @@ describe('IdleController', () => {
   it('a reading selection: checked in the page first, pressed, dragged, released, cleared before the next call', async () => {
     let selections = 0;
     for (let i = 0; i < 40 && selections === 0; i++) {
-      const { clock, controller } = setup(`sel${i}`);
+      const { clock, controller } = setup(`sel${i}`, undefined, 'always');
       const page = fakePage();
-      controller.release('s1', 's1', next(page, { pressSafe: true }));
+      begin(controller, 's1', 's1', next(page, { pressSafe: true }));
       await pass(clock, 130_000, 250);
       const down = page.log.indexOf('down');
       if (down < 0) continue;
@@ -323,15 +353,75 @@ describe('IdleController', () => {
   it('a selection whose page check fails is not pressed', async () => {
     let probes = 0;
     for (let i = 0; i < 40 && probes === 0; i++) {
-      const { clock, controller } = setup(`sel${i}`);
+      const { clock, controller } = setup(`sel${i}`, undefined, 'always');
       const page = fakePage();
       page.probe = false;
-      controller.release('s1', 's1', next(page, { pressSafe: true }));
+      begin(controller, 's1', 's1', next(page, { pressSafe: true }));
       await pass(clock, 130_000, 250);
       if (!page.log.includes('script:probe-selection')) continue;
       probes++;
       expect(page.log).not.toContain('down');
     }
     expect(probes).toBe(1);
+  });
+
+  it('a release after the session was forgotten still frees the host (no leak)', async () => {
+    const { clock, controller } = setup('leak');
+    await controller.hold('b', 'tpl');
+    controller.forget('b');
+    controller.release('b', 'tpl', null);
+    const a = fakePage();
+    await controller.hold('a', 'tpl');
+    controller.release('a', 'tpl', next(a));
+    await pass(clock, 20_000, 100);
+    expect(inputs(a).length).toBeGreaterThan(0);
+    controller.forget('a');
+  });
+
+  it('does not restore when the main scroller changed (a modal locked the document)', async () => {
+    const { clock, controller } = setup('modal');
+    const page = fakePage();
+    begin(controller, 's1', 's1', next(page));
+    await untilWheeledAway(clock, page, 2_000);
+    // Let the glance settle, then a modal takes over scrolling.
+    page.modal = true;
+    const docY = page.scrollY;
+    await holdPassing(clock, controller, 's1');
+    expect(page.modalY).toBe(0);
+    expect(page.scrollY).toBe(docY);
+  });
+
+  it('a wheel whose call timed out is still counted and put back', async () => {
+    const { clock, controller } = setup('wheelhang');
+    const page = fakePage();
+    page.wheelHang = true;
+    begin(controller, 's1', 's1', next(page));
+    for (let i = 0; i < 4_000 && page.scrollY === 2_000; i++) await pass(clock, 50);
+    expect(page.scrollY).toBeLessThan(2_000);
+    await pass(clock, 1_100, 50);
+    expect(controller.active('s1')).toBe(false);
+    page.wheelHang = false;
+    await holdPassing(clock, controller, 's1');
+    expect(Math.abs(page.scrollY - 2_000)).toBeLessThanOrEqual(2);
+  });
+
+  it('a call right after an operator abort waits for the step in flight', async () => {
+    const { clock, controller } = setup('drain');
+    const page = fakePage();
+    begin(controller, 's1', 's1', next(page));
+    for (let i = 0; i < 2_000 && !page.log.includes('move'); i++) await pass(clock, 10);
+    page.hang = true;
+    for (let i = 0; i < 200 && page.log.filter((e) => e === 'move').length < 2; i++)
+      await pass(clock, 10);
+    controller.abort('s1');
+    let held = false;
+    const hold = controller.hold('s1', 's1').then(() => {
+      held = true;
+    });
+    await flush();
+    expect(held).toBe(false);
+    await pass(clock, 1_100, 50);
+    await hold;
+    expect(held).toBe(true);
   });
 });

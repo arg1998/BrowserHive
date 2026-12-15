@@ -41,7 +41,7 @@ const view = (over: Partial<IdleView> = {}): IdleView => ({
   selectionEmpty: true,
   documentKey: 'k',
   viewport: { width: 1280, height: 800 },
-  scroll: { target: 'window', x: 0, y: 2_000 },
+  scroll: { target: 'window', key: 'window', x: 0, y: 2_000 },
   lines: [line(100), line(200), line(300), line(500)],
   pointerBox: { x: 400, y: 300, w: 100, h: 40 },
   ...over,
@@ -79,7 +79,7 @@ describe('idle constants (spec 02 §7)', () => {
     expect(IDLE_CALL_TIMEOUT_MS).toBe(1_000);
     expect(IDLE_RESTORE_MAX_MS).toBe(1_500);
     expect(RESTORE_TOLERANCE_PX).toBe(2);
-    expect(IDLE_SELECTION_ENABLED).toBe(true);
+    expect(IDLE_SELECTION_ENABLED).toBe(false);
     expect(SELECTION_EPISODE_CHANCE).toBe(0.25);
     expect(SELECTION_MIN_GAP_MS).toBe(180_000);
   });
@@ -162,7 +162,7 @@ describe('planGlance', () => {
     for (let i = 0; i < 200; i++) {
       const glance = planGlance(
         seededRng(`t${i}`),
-        view({ scroll: { target: 'window', x: 0, y: 399 } }),
+        view({ scroll: { target: 'window', key: 'window', x: 0, y: 399 } }),
         ctx(),
       );
       expect(wheels(glance.steps)).toEqual([]);

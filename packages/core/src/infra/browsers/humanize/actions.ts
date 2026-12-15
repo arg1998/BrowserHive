@@ -293,6 +293,26 @@ export interface FillTarget {
   readonly typed: boolean;
   /** The field already holds text (selected and replaced first). */
   readonly hasValue: boolean;
+  /** The `type` of an `<input>` (lower case), or `null` for a textarea or contenteditable. */
+  readonly inputType: string | null;
+}
+
+/**
+ * True when typing `value` would not do what native `fill` does, so `fill` stays native:
+ * - a line break into an `<input>`: typed, it is an Enter that can submit the form, where native
+ *   `fill` drops it;
+ * - `input[type=number]` with a value that is not a number: native `fill` refuses it ("Cannot type
+ *   text into input[type=number]", Playwright's own check), typed keys would leave the field empty
+ *   and report success.
+ */
+export function fillStaysNative(target: FillTarget, value: string): boolean {
+  if (target.inputType === null) return false;
+  if (/[\r\n]/.test(value)) return true;
+  if (target.inputType === 'number') {
+    const trimmed = value.trim();
+    return trimmed !== value || (trimmed !== '' && Number.isNaN(Number(trimmed)));
+  }
+  return false;
 }
 
 /** Runs on the element (isolated world): whether `fill` may type into it. Self-contained. */
@@ -301,13 +321,15 @@ export function fillTargetOf(el: Element, types: readonly string[]): FillTarget 
   if (el instanceof HTMLInputElement) {
     const type = (el.getAttribute('type') ?? '').toLowerCase();
     const ok = types.includes(type) && !el.disabled && !el.readOnly;
-    return { typed: ok, hasValue: el.value.length > 0 };
+    return { typed: ok, hasValue: el.value.length > 0, inputType: type };
   }
   if (el instanceof HTMLTextAreaElement) {
-    return { typed: !el.disabled && !el.readOnly, hasValue: el.value.length > 0 };
+    return { typed: !el.disabled && !el.readOnly, hasValue: el.value.length > 0, inputType: null };
   }
-  if (html.isContentEditable) return { typed: true, hasValue: (html.textContent ?? '').length > 0 };
-  return { typed: false, hasValue: false };
+  if (html.isContentEditable) {
+    return { typed: true, hasValue: (html.textContent ?? '').length > 0, inputType: null };
+  }
+  return { typed: false, hasValue: false, inputType: null };
 }
 
 /** Inputs to {@link humanFill}. */
@@ -336,7 +358,7 @@ export async function humanFill(params: HumanFillParams): Promise<void> {
   } catch {
     return params.native();
   }
-  if (!target.typed) return params.native();
+  if (!target.typed || fillStaysNative(target, params.value)) return params.native();
   const wait = params.sleep ?? defaultSleep;
   const focus = async (): Promise<void> => {
     await humanClick({

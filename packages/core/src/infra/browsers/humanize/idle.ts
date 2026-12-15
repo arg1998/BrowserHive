@@ -77,9 +77,13 @@ export const RESTORE_TOLERANCE_PX = 2;
 
 /**
  * Reading selection (D-89; owner request, guarded): pressing on a line of plain text and dragging a
- * few words along it, the way people mark where they are reading. `false` turns it off in one line.
+ * few words along it, the way people mark where they are reading. **Off**: the press is a real
+ * click on the paragraph, and measured side effects followed (a document `click` listener opened a
+ * popup, a non-ARIA "click outside" menu closed, a `beforeunload` page with an armed
+ * `dismiss_next_dialog` aborted a later navigation). Built and tested; turned on only by an owner
+ * decision.
  */
-export const IDLE_SELECTION_ENABLED = true;
+export const IDLE_SELECTION_ENABLED = false;
 /** Chance that an idle episode may select at all (at most once in it). */
 export const SELECTION_EPISODE_CHANCE = 0.25;
 /** Chance per glance, in an episode that may select, that this glance is the selection. */

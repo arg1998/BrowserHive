@@ -52,6 +52,8 @@ export const HUMANIZE_PAGE = `
   <input id="auto" aria-expanded="false" autocomplete="off">
   <ul id="auto-list" role="listbox" hidden><li role="option">one</li><li role="option">two</li></ul>
   <input id="name" value="old value"><input id="when" type="date">
+  <form id="line-form" action="/submitted"><input id="line" name="line"></form>
+  <input id="num" type="number">
   <select id="pick"><option value="a">A</option><option value="b">B</option></select>
   <div id="src" draggable="true" style="display:inline-block;width:80px;height:30px;background:#cde">drag</div>
   <div id="dst" style="display:inline-block;width:80px;height:30px;background:#edc">drop</div>
