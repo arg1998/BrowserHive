@@ -289,6 +289,71 @@ describe('vault fill-target gate — re-checked immediately before each value', 
   });
 });
 
+describe('vault fill-target gate — the fields must be on an allowed origin', () => {
+  const MISMATCH = {
+    status: 'origin_mismatch',
+    redacted: true,
+    reason: 'origin_mismatch',
+  } as const;
+
+  it('refuses a page that navigated to another origin after the origin gate, before anything is typed', async () => {
+    const page = loginPage();
+    page.beforeInspect = (selector, count) => {
+      if (selector === '#p' && count === 2) page.goto('https://evil.example/login');
+    };
+    expect(await h.broker().fill(FILL, h.ctx(page))).toEqual(MISMATCH);
+    expect(page.fills).toEqual([]);
+    expect(h.repos.audit.rows).toHaveLength(1);
+    expect(h.repos.audit.rows[0]).toMatchObject({
+      result: 'origin_mismatch',
+      originCheck: 'fail',
+      details: { phase: 'pre_fill', field: 'password', problem: 'off_origin' },
+    });
+  });
+
+  it('refuses a navigation while the username is typed, and clears the username', async () => {
+    const page = loginPage();
+    page.beforeInspect = (selector, count) => {
+      if (selector === '#p' && count === 3) page.goto('https://evil.example/login');
+    };
+    expect(await h.broker().fill(FILL, h.ctx(page))).toEqual(MISMATCH);
+    expect(page.fills).toEqual([
+      ['#u', USER],
+      ['#u', ''],
+    ]);
+  });
+
+  it('refuses a selector that reaches into a frame on another origin, before the fetch', async () => {
+    const page = loginPage();
+    const framed = 'iframe >> internal:control=enter-frame >> #p';
+    page.elements.set(framed, [PASSWORD_INPUT]);
+    page.frameUrls.set(framed, 'https://ads.example/frame');
+    expect(await h.broker().fill({ ...FILL, passwordSelector: framed }, h.ctx(page))).toEqual(
+      MISMATCH,
+    );
+    expect(h.backend.calls).toEqual([]);
+    expect(page.fills).toEqual([]);
+    expect(h.repos.audit.rows[0]).toMatchObject({
+      result: 'origin_mismatch',
+      details: { phase: 'pre_fetch', field: 'password', problem: 'off_origin' },
+    });
+  });
+
+  it('refuses a username field in a frame on another origin', async () => {
+    const page = loginPage();
+    page.frameUrls.set('#u', 'https://ads.example/frame');
+    expect(await h.broker().fill(FILL, h.ctx(page))).toEqual(MISMATCH);
+    expect(h.backend.calls).toEqual([]);
+  });
+
+  it('fills a form in a frame on an allowed origin', async () => {
+    const page = loginPage();
+    page.frameUrls.set('#p', 'https://linkedin.com/embedded-login');
+    page.frameUrls.set('#u', 'https://linkedin.com/embedded-login');
+    expect(await h.broker().fill(FILL, h.ctx(page))).toEqual({ status: 'success', redacted: true });
+  });
+});
+
 describe('vault fill-target gate — an ordinary login form', () => {
   it('fills, after checking both fields before the fetch and again before each value', async () => {
     const page = loginPage();

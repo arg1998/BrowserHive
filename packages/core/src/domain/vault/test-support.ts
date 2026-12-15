@@ -89,6 +89,8 @@ export class FakePage implements VaultPage {
   readonly inspected: string[] = [];
   /** Every selector the broker waited for, in order. */
   readonly waits: string[] = [];
+  /** Selectors whose matches live in a frame at another URL (a frame-crossing selector). */
+  readonly frameUrls = new Map<string, string>();
   /** Called before each inspection with the selector and its 1-based inspection count. */
   beforeInspect: ((selector: string, count: number) => void) | null = null;
   /** When set, `fill` of this selector rejects with it. */
@@ -150,7 +152,17 @@ export class FakePage implements VaultPage {
     this.inspected.push(selector);
     const count = this.inspected.filter((s) => s === selector).length;
     this.beforeInspect?.(selector, count);
-    return Promise.resolve(fn([...(this.elements.get(selector) ?? [])]));
+    // Each match lives in a document: the page's (at inspection time) unless a frame says otherwise.
+    const documentUrl = this.frameUrls.get(selector) ?? this.currentUrl;
+    const matches = (this.elements.get(selector) ?? []).map((el) =>
+      Object.create(el, { ownerDocument: { value: { URL: documentUrl } } }),
+    );
+    return Promise.resolve(fn(matches));
+  }
+
+  /** The page navigates: later inspections see elements of a document at `url`. */
+  goto(url: string): void {
+    this.currentUrl = url;
   }
 }
 

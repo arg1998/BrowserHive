@@ -247,11 +247,24 @@ export class VaultBroker {
     }
     const resolved = decision.entry;
 
-    /** Audits a refused fill target (D-58); the agent sees only `password_target_invalid`. */
+    /**
+     * Audits a refused fill target (D-58); the agent sees only `password_target_invalid`, or
+     * `origin_mismatch` when the field is not on an allowed origin (a frame, or a page that
+     * navigated after gate 4).
+     */
     const refuseTarget = async (
       refusal: FillTargetRefusal,
       phase: 'pre_fetch' | 'pre_fill',
     ): Promise<VaultFillResult> => {
+      if (refusal.problem === 'off_origin') {
+        await audit('origin_mismatch', 'fail', {
+          reason: 'origin_mismatch',
+          phase,
+          field: refusal.field,
+          problem: refusal.problem,
+        });
+        return { status: 'origin_mismatch', redacted: true, reason: 'origin_mismatch' };
+      }
       await audit('blocked', 'pass', {
         reason: 'password_target_invalid',
         phase,
@@ -276,7 +289,7 @@ export class VaultBroker {
     }
 
     // 4b. Fill-target gate (D-58), before anyone is asked to confirm and before the fetch.
-    const preFetch = await fillTargetRefusal(page, request, 'if_present');
+    const preFetch = await fillTargetRefusal(page, request, 'if_present', resolved.origins);
     if (preFetch !== null) return refuseTarget(preFetch, 'pre_fetch');
 
     // 5. Dashboard confirmation before the credential is fetched.
@@ -326,12 +339,13 @@ export class VaultBroker {
         page,
         request,
         typeUsername ? 'required' : 'skip',
+        resolved.origins,
       );
       if (preUsername !== null) return await refuseTarget(preUsername, 'pre_fill');
       try {
         if (typeUsername) {
           await this.enterValue(ctx, request.usernameSelector, credential.username, rearm);
-          const prePassword = await fillTargetRefusal(page, request, 'skip');
+          const prePassword = await fillTargetRefusal(page, request, 'skip', resolved.origins);
           if (prePassword !== null) {
             await page.fill(request.usernameSelector, '', { timeout: 1000 }).catch(() => undefined);
             return await refuseTarget(prePassword, 'pre_fill');

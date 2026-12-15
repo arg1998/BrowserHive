@@ -412,4 +412,94 @@ describe('vault_fill end to end (fake bw + real Chromium)', () => {
     expect(s.repos.audit.rows.map((r) => r.reason)).toEqual(['origin_mismatch', 'vault_locked']);
     expect(await session.page.inputValue('#password')).toBe('');
   }, 60_000);
+  it('types nothing into a page that left the allowed origin after the origin gate, or into a frame on another origin', async () => {
+    const session = await state.launch({ slug: 'vault' });
+    const s = await stack(state.dataDir, join(state.dataDir, 'fake-bw-off-origin.log'), 5000);
+    await s.backend.unlock({ mode: 'token', token: secret(`${FAKE_BW_TOKEN}\n`) });
+    await s.repos.bindings.upsert({
+      handle: 'work.fixture-login',
+      tenantId: null,
+      title: 'Fixture',
+      itemName: FAKE_BW_FIXTURE.itemName,
+      itemId: FAKE_BW_FIXTURE.itemId,
+      groupId: FAKE_BW_FIXTURE.groupId,
+      allowedOrigins: ['login.test'],
+      authorizedPrincipals: [],
+      authorizedSessionSlugs: ['vault'],
+      allowAllSessions: false,
+      redactUsername: false,
+      requireNoEvaluate: true,
+      dashboardConfirm: false,
+      harnesses: null,
+      version: 1,
+      createdAt: s.clock.now(),
+      updatedAt: s.clock.now(),
+    });
+    const page = session.page;
+    const fields = '<input id="username"><input id="password" type="password">';
+    await page.context().route('http://login.test/**', (route) => {
+      const path = new URL(route.request().url()).pathname;
+      const body =
+        path === '/redirects'
+          ? '<p>loading</p><script>setTimeout(() => { location = "http://other.test/" }, 300)</script>'
+          : `${fields}<iframe src="http://other.test/"></iframe>`;
+      return route.fulfill({ contentType: 'text/html', body });
+    });
+    await page
+      .context()
+      .route('http://other.test/**', (route) =>
+        route.fulfill({ contentType: 'text/html', body: fields }),
+      );
+    const ctx = {
+      session: {
+        sessionId: session.view.sessionId,
+        slug: 'vault',
+        disableEvaluate: true,
+        vaultEnabled: true,
+        harness: null,
+        harnessDeclared: null,
+      },
+      page: vaultPage(session),
+      tracing: null,
+      principal: 'local',
+    };
+    const mismatch = {
+      status: 'origin_mismatch',
+      redacted: true,
+      reason: 'origin_mismatch',
+    } as const;
+
+    // The page passes the origin gate, then navigates away while the broker waits for the field.
+    await page.goto('http://login.test/redirects');
+    const navigated = await s.broker.fill(
+      {
+        entryName: 'work.fixture-login',
+        usernameSelector: '#username',
+        passwordSelector: '#password',
+      },
+      ctx,
+    );
+    expect(navigated).toEqual(mismatch);
+    expect(page.url()).toBe('http://other.test/');
+    expect(await page.inputValue('#password')).toBe('');
+
+    // A selector that crosses into a frame on another origin.
+    await page.goto('http://login.test/framed');
+    await page.frameLocator('iframe').locator('#password').waitFor();
+    const enter = 'iframe >> internal:control=enter-frame >> ';
+    const framed = await s.broker.fill(
+      {
+        entryName: 'work.fixture-login',
+        usernameSelector: `${enter}#username`,
+        passwordSelector: `${enter}#password`,
+      },
+      ctx,
+    );
+    expect(framed).toEqual(mismatch);
+    expect(await page.frameLocator('iframe').locator('#password').inputValue()).toBe('');
+    expect(s.repos.audit.rows.map((r) => [r.result, r.details?.['problem']])).toEqual([
+      ['origin_mismatch', 'off_origin'],
+      ['origin_mismatch', 'off_origin'],
+    ]);
+  }, 60_000);
 });

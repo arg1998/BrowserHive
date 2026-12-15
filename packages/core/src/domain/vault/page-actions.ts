@@ -43,6 +43,11 @@ export interface FieldFacts {
   readonly readOnly: boolean;
   /** A non-empty box and not `visibility: hidden` (Playwright's notion of visible). */
   readonly visible: boolean;
+  /**
+   * The URL of the document the element lives in (`''` when unreadable): the page's own URL for
+   * the main frame, the frame's URL for an element a frame-crossing selector reached.
+   */
+  readonly url: string;
 }
 
 /** Why a selector is not an acceptable fill target. Audit detail only; the agent sees one reason. */
@@ -54,7 +59,9 @@ export type FillTargetProblem =
   | 'disabled'
   | 'readonly'
   | 'hidden'
-  | 'unverifiable';
+  | 'unverifiable'
+  /** The element's document is not on the entry's allowed origins (a frame, or a navigation since gate 4). */
+  | 'off_origin';
 
 /** A refused fill target: which field and why. */
 export interface FillTargetRefusal {
@@ -81,8 +88,22 @@ const NON_TEXT_INPUT_TYPES: ReadonlySet<string> = new Set([
  */
 function describeMatches(els: unknown[]): FieldFacts[] {
   return els.map((el) => {
-    const none = { input: false, type: '', disabled: false, readOnly: false, visible: false };
+    const none = {
+      input: false,
+      type: '',
+      disabled: false,
+      readOnly: false,
+      visible: false,
+      url: '',
+    };
     if (typeof el !== 'object' || el === null) return none;
+    let url = '';
+    if ('ownerDocument' in el) {
+      const doc: unknown = el.ownerDocument;
+      if (typeof doc === 'object' && doc !== null && 'URL' in doc && typeof doc.URL === 'string') {
+        url = doc.URL;
+      }
+    }
     const input =
       'localName' in el &&
       el.localName === 'input' &&
@@ -109,7 +130,7 @@ function describeMatches(els: unknown[]): FieldFacts[] {
     if (visible && 'checkVisibility' in el && typeof el.checkVisibility === 'function') {
       visible = el.checkVisibility({ visibilityProperty: true }) === true;
     }
-    return { input, type, disabled, readOnly, visible };
+    return { input, type, disabled, readOnly, visible, url };
   });
 }
 
@@ -126,7 +147,9 @@ function isFieldFacts(value: unknown): value is FieldFacts {
     'readOnly' in value &&
     typeof value.readOnly === 'boolean' &&
     'visible' in value &&
-    typeof value.visible === 'boolean'
+    typeof value.visible === 'boolean' &&
+    'url' in value &&
+    typeof value.url === 'string'
   );
 }
 
@@ -159,6 +182,21 @@ export function passwordTargetProblem(facts: readonly FieldFacts[]): FillTargetP
   if (only.readOnly) return 'readonly';
   if (!only.visible) return 'hidden';
   return null;
+}
+
+/**
+ * Every matched element must live in a document on the entry's allowed origins. The origin gate
+ * (4) reads the page URL once, before the field wait and the confirm; a page that navigated since,
+ * or a selector that crosses into a frame (`iframe >> internal:control=enter-frame >> input`),
+ * would otherwise receive the credential on an origin the binding never named.
+ */
+export function offOriginProblem(
+  facts: readonly FieldFacts[],
+  allowedOrigins: readonly string[],
+): FillTargetProblem | null {
+  return facts.every((f) => checkOrigin(f.url, allowedOrigins).outcome === 'pass')
+    ? null
+    : 'off_origin';
 }
 
 /** The username target must be exactly one `<input>` whose type takes typed text. */
@@ -195,16 +233,18 @@ export async function fillTargetRefusal(
   page: VaultPage,
   request: Pick<VaultFillRequest, 'usernameSelector' | 'passwordSelector'>,
   username: UsernameTargetMode,
+  allowedOrigins: readonly string[],
 ): Promise<FillTargetRefusal | null> {
   const password = await inspectTarget(page, request.passwordSelector);
   if (password === null) return { field: 'password', problem: 'unverifiable' };
-  const passwordProblem = passwordTargetProblem(password);
+  const passwordProblem =
+    passwordTargetProblem(password) ?? offOriginProblem(password, allowedOrigins);
   if (passwordProblem !== null) return { field: 'password', problem: passwordProblem };
   if (username === 'skip') return null;
   const user = await inspectTarget(page, request.usernameSelector);
   if (user === null) return { field: 'username', problem: 'unverifiable' };
   if (username === 'if_present' && user.length === 0) return null;
-  const userProblem = usernameTargetProblem(user);
+  const userProblem = usernameTargetProblem(user) ?? offOriginProblem(user, allowedOrigins);
   return userProblem === null ? null : { field: 'username', problem: userProblem };
 }
 
