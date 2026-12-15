@@ -75,24 +75,28 @@ const DATA_DIR_ENV = ['BROWSERHIVE_DATA_DIR', 'BROWSERHIVE_CONFIG', 'BROWSERHIVE
  * db or admin. A broken discovered config file falls back to env/flags/OS default.
  */
 export function resolveDataDir(input: PlanInput): ReturnType<typeof resolveConfig> {
-  const scopedEnv: Record<string, string | undefined> = {};
+  const base = dataDirBase(input);
+  const withFile = resolveConfig(base);
+  if (withFile.ok) return withFile;
+  const explicit = input.tokens.flags.has('config') || base.env['BROWSERHIVE_CONFIG'] !== undefined;
+  if (explicit) return withFile;
+  const withoutFile = resolveConfig({ ...base, configFile: false });
+  return withoutFile.ok ? withoutFile : withFile;
+}
+
+/** The {@link resolveDataDir} input: CLI flags and only the data-dir environment variables. */
+function dataDirBase(input: PlanInput) {
+  const env: Record<string, string | undefined> = {};
   for (const name of DATA_DIR_ENV) {
-    if (input.env[name] !== undefined) scopedEnv[name] = input.env[name];
+    if (input.env[name] !== undefined) env[name] = input.env[name];
   }
-  const base = {
+  return {
     argv: serverArgv(input.tokens),
-    env: scopedEnv,
+    env,
     cwd: input.context.cwd,
     host: input.context.host,
     fs: input.fs,
   };
-  const withFile = resolveConfig(base);
-  if (withFile.ok) return withFile;
-  const explicit =
-    input.tokens.flags.has('config') || scopedEnv['BROWSERHIVE_CONFIG'] !== undefined;
-  if (explicit) return withFile;
-  const withoutFile = resolveConfig({ ...base, configFile: false });
-  return withoutFile.ok ? withoutFile : withFile;
 }
 
 /**
@@ -114,18 +118,16 @@ export function colorOf(resolved: ResolvedConfigBundle, planned: ColorMode): Col
 }
 
 /**
- * The OS default data directory (no file, env or flags), for a doctor run with a broken config.
+ * The data directory for a doctor run whose config cannot be resolved: `--dataDir` or
+ * `BROWSERHIVE_DATA_DIR` without the config file, else the OS default. An explicit data directory
+ * is never swapped for the default one (that would inspect another installation's database).
  *
  * @returns The data directory.
  */
 export function fallbackDataDir(input: PlanInput): string {
-  const resolved = resolveConfig({
-    argv: [],
-    env: {},
-    cwd: input.context.cwd,
-    host: input.context.host,
-    fs: input.fs,
-    configFile: false,
-  });
+  const base = dataDirBase(input);
+  const withoutFile = resolveConfig({ ...base, configFile: false });
+  if (withoutFile.ok) return withoutFile.value.config.dataDir;
+  const resolved = resolveConfig({ ...base, argv: [], env: {}, configFile: false });
   return resolved.ok ? resolved.value.config.dataDir : input.context.cwd;
 }
