@@ -5,14 +5,15 @@ import { FakePage } from '../../../test/helpers/fake-page.ts';
 import { createPlaywrightPageActions } from './page-actions.ts';
 
 describe('createPlaywrightPageActions', () => {
-  it('passes isolatedContext=false as the fourth positional only for isolated drivers', async () => {
+  it('passes isolatedContext=false in the options bag only for isolated drivers', async () => {
     const actions = createPlaywrightPageActions();
     const page = new FakePage();
     await actions.evaluate(page.page, false, '1 + 1');
     await actions.evaluate(page.page, true, '2 + 2');
     const calls = page.calls.filter((c) => c.method === 'evaluate');
     expect(calls[0]?.args).toEqual(['1 + 1', undefined]);
-    expect(calls[1]?.args[0]).toBe('2 + 2');
+    // Patchright 1.66 reads the options bag and refuses a fourth argument.
+    expect(calls[1]?.args).toEqual(['2 + 2', undefined, { isolatedContext: false }]);
   });
 
   it('falls back to the native call when humanize cannot resolve a box', async () => {

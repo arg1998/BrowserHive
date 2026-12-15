@@ -23,6 +23,7 @@ import {
 } from './chromium-resolver.ts';
 import { applyClipboardPolicy } from './clipboard-policy.ts';
 import { suppressInjectRoute } from './driver.ts';
+import { orderInitScripts } from './driver-init-order.ts';
 import { contextOptionsFor, deriveFingerprint, scriptPayloadFor } from './fingerprint.ts';
 import { hostArgv } from './host-argv.ts';
 import type { HostFacts } from './host-facts.ts';
@@ -141,6 +142,9 @@ export async function launchTemplateHostWith(
     // Before the init script: no Patchright document route (D40); the host's own chain is the
     // only route on its context.
     suppressInjectRoute(context);
+    // On the host's first page, before it navigates: popups get the init scripts in their first
+    // document (D-88; the clipboard denial and the stealth identity rely on it).
+    orderInitScripts(context, log);
     if (spec.stealth) {
       const payload = mergeNativeGetterPayloads(
         assertDisplay ? scriptPayloadFor(fingerprint) : undefined,
