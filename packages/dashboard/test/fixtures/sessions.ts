@@ -88,7 +88,11 @@ export function sessionsPage(
         { value: 'chrome', count: 0 },
       ],
       persistence_modes: [{ value: 'memory', count: rows.length }],
-      states: [{ value: 'live', count: rows.filter((r) => r.live).length }],
+      // One bucket per state present, as the server reports them.
+      states: [...new Set(rows.map((r) => r.state))].map((value) => ({
+        value,
+        count: rows.filter((r) => r.state === value).length,
+      })),
     },
   };
 }
