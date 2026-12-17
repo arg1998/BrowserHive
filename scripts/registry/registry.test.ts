@@ -16,15 +16,17 @@ import {
 } from 'node:crypto';
 import {
   cpSync,
+  type Dirent,
   mkdirSync,
   mkdtempSync,
+  readdirSync,
   readFileSync,
   rmSync,
   symlinkSync,
   writeFileSync,
 } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { join, resolve } from 'node:path';
+import { join, relative, resolve } from 'node:path';
 import type { SitePacksTrustRoot } from '@browserhive/core/ports/site-packs';
 import { PINNED_TRUST_ROOT, verifySignedLayout } from '@browserhive/core/server';
 import { canonicalJson, readRootKeys } from '../registry-common.mjs';
@@ -649,6 +651,196 @@ describe('verification #99: bounded steps, placeholder roots, regular files', ()
       ]);
       expect(carried.code).toBe(0);
       expect(carried.out).toContain('last signature is ignored');
+    },
+    T,
+  );
+});
+
+describe('resign: the weekly re-sign without approval (D-90)', () => {
+  const resign = (
+    out: string,
+    previous: string,
+    last: string | null,
+    extra: string[] = [],
+    env: Record<string, string> = { REGISTRY_ONLINE_KEY: secret },
+  ) =>
+    signer(
+      [
+        'resign',
+        '--out',
+        join(work, out),
+        '--previous',
+        previous,
+        ...(last === null ? [] : ['--last-signed', last]),
+        ...extra,
+      ],
+      env,
+    );
+  /** Every file under `dir`, relative, sorted. */
+  const filesOf = (dir: string) =>
+    (readdirSync(dir, { recursive: true, withFileTypes: true }) as Dirent[])
+      .filter((e) => e.isFile())
+      .map((e) => relative(dir, join(e.parentPath, e.name)).split('\\').join('/'))
+      .sort();
+  const indexOf = (dir: string) => JSON.parse(readFileSync(join(dir, 'index.json'), 'utf8'));
+  const FRESHNESS = ['version', 'issued_at', 'expires'];
+  const content = (index: Record<string, unknown>) =>
+    Object.fromEntries(Object.entries(index).filter(([k]) => !FRESHNESS.includes(k)));
+
+  it(
+    'signs the last signature again: only version, issued_at and expires change; keys and packs byte for byte',
+    async () => {
+      const last = join(work, 'signed-3');
+      const result = resign('resigned', last, last, ['--checksums', join(work, 'rs-sums.txt')]);
+      expect(result.code).toBe(0);
+      expect(result.out).toContain('Re-signed index.json version 3 as version 4');
+      expect(result.out).not.toContain('yields other content');
+      const out = join(work, 'resigned');
+      const report = await verify(out, root);
+      expect(report.ok).toBe(true);
+      expect(report.index?.value.version).toBe(4);
+      expect((await verify(out, PINNED_TRUST_ROOT)).ok).toBe(false);
+      const was = indexOf(last);
+      const now = indexOf(out);
+      expect(Object.keys(now).sort()).toEqual(Object.keys(was).sort());
+      expect(content(now)).toEqual(content(was));
+      expect(Date.parse(now.expires) - Date.parse(now.issued_at)).toBe(14 * 86_400_000);
+      expect(filesOf(out)).toEqual(filesOf(last));
+      for (const file of filesOf(last)) {
+        if (file.startsWith('index.json')) continue;
+        expect([file, readFileSync(join(out, file))]).toEqual([
+          file,
+          readFileSync(join(last, file)),
+        ]);
+      }
+      expect(readFileSync(join(work, 'rs-sums.txt'), 'utf8')).toContain('  index.json.sig');
+      // The next week re-signs the re-sign, and a content signature follows it.
+      expect(resign('resigned-2', out, out).code).toBe(0);
+      expect(indexOf(join(work, 'resigned-2')).version).toBe(5);
+      const after = join(work, 'resigned-2');
+      expect(signed(join(work, 'signed-after-resign'), after).code).toBe(0);
+      expect(indexOf(join(work, 'signed-after-resign')).version).toBe(6);
+    },
+    T,
+  );
+
+  it(
+    "re-signs the last signed content, not the commit's, while a content change waits for approval",
+    () => {
+      setPack(3, 'GitHub three');
+      try {
+        const last = join(work, 'signed-3');
+        const result = resign('resigned-pending', last, last);
+        expect(result.code).toBe(0);
+        expect(result.out).toContain('yields other content than the last signature');
+        expect(content(indexOf(join(work, 'resigned-pending')))).toEqual(content(indexOf(last)));
+      } finally {
+        git('checkout', '-q', '--', '.');
+        git('clean', '-qfd');
+      }
+    },
+    T,
+  );
+
+  it(
+    'refuses without the last signature, with any flag of the approved path, and without the key',
+    () => {
+      const last = join(work, 'signed-3');
+      const none = join(work, 'rs-no-last');
+      mkdirSync(none);
+      const cases: [string, ReturnType<typeof resign>, string][] = [
+        ['no flag', resign('rs-1', last, null), '--last-signed <value> is required'],
+        ['empty', resign('rs-2', last, none), "GitHub's copy of the last signature is not in"],
+        [
+          'artefact',
+          resign('rs-3', last, last, ['--artefact', join(work, 'art')]),
+          'resign takes no --artefact',
+        ],
+        [
+          'first',
+          resign('rs-4', last, last, ['--first-publish']),
+          'resign takes no --first-publish',
+        ],
+        ['jump', resign('rs-5', last, last, ['--allow-jump']), 'resign takes no --allow-jump'],
+        [
+          'test keys',
+          resign('rs-6', last, last, ['--test-keys', join(work, 'rs-test-keys')]),
+          'resign takes no --test-keys',
+        ],
+        ['no key', resign('rs-7', last, last, [], {}), 'REGISTRY_ONLINE_KEY is not set'],
+      ];
+      for (const [name, result, message] of cases) {
+        expect([name, result.code]).toEqual([name, 1]);
+        expect(result.out).toContain(message);
+        expect(result.out).not.toContain('Re-signed');
+      }
+    },
+    T,
+  );
+
+  it(
+    'refuses when the site does not serve exactly the last signature, or serves nothing',
+    () => {
+      const last = join(work, 'signed-3');
+      const other = doctored('rs-live-other', last, (i) => {
+        i['version'] = 4;
+      });
+      const changedPacks = doctored('rs-live-packs', last, (i) => {
+        (i['packs'] as unknown[]).pop();
+      });
+      const nothing = join(work, 'rs-nothing');
+      mkdirSync(nothing);
+      writeFileSync(join(nothing, '.nothing-published'), 'x\n');
+      const cases: [string, ReturnType<typeof resign>, string][] = [
+        [
+          'newer live',
+          resign('rs-8', other, last),
+          "the published index.json is not GitHub's copy",
+        ],
+        ['older live', resign('rs-9', join(work, 'signed-2'), last), "is not GitHub's copy"],
+        ['other packs', resign('rs-10', changedPacks, last), "is not GitHub's copy"],
+        ['nothing', resign('rs-11', nothing, last), 'the site serves no registry'],
+      ];
+      for (const [name, result, message] of cases) {
+        expect([name, result.code]).toEqual([name, 1]);
+        expect(result.out).toContain(message);
+      }
+    },
+    T,
+  );
+
+  it(
+    'refuses a key change, a version below registry/state.json, and a changed pack file',
+    () => {
+      const last = join(work, 'signed-3');
+      // A newer keys.json at the commit: a key change goes through the approved path.
+      const paths = { pubDir: join(repo, 'registry', 'keys'), trustRoot: null, test: false };
+      resignKeys(paths, readRootKeyFile(join(work, 'offline', 'root-2.key'), PASS), {
+        now: Date.now(),
+        keysDays: 60,
+      });
+      try {
+        const keys = resign('rs-12', last, last);
+        expect(keys.code).toBe(1);
+        expect(keys.out).toContain("the last signed keys.json is not this commit's");
+      } finally {
+        git('checkout', '-q', '--', 'registry/keys');
+      }
+      setState(10);
+      try {
+        const below = resign('rs-13', last, last);
+        expect(below.code).toBe(1);
+        expect(below.out).toContain('below version 10 known to be published');
+      } finally {
+        setState(0);
+      }
+      const tampered = join(work, 'rs-tampered-last');
+      cpSync(last, tampered, { recursive: true });
+      const path = join(tampered, indexOf(last).packs[0].versions[0].path);
+      writeFileSync(path, readFileSync(path, 'utf8').replace('"GitHub"', '"GitHub!"'));
+      const pack = resign('rs-14', last, tampered);
+      expect(pack.code).toBe(1);
+      expect(pack.out).toContain('size or SHA-256 differs');
     },
     T,
   );

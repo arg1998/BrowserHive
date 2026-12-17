@@ -9,11 +9,16 @@
  * version not below what `registry/state.json` and GitHub's copy of the last signature know and
  * within the fast-forward bound, issued within 15 days unless it is that last signature, its
  * published versions unchanged), and only then signs `index.json` with the online key from
- * `REGISTRY_ONLINE_KEY`.
+ * `REGISTRY_ONLINE_KEY`. `resign` is the weekly re-sign (the TUF timestamp role, D-90), run without
+ * approval in the `registry-timestamp` environment: it signs GitHub's copy of the last signature
+ * again, changing only the index's `version`, `issued_at` and `expires`, and refuses anything else.
  * Commands:
  *
  *   sign  --artefact <dir> --out <dir> --previous <dir> [--last-signed <dir>] [--first-publish]
  *         [--allow-jump] [--checksums <file>]
+ *   resign --out <dir> --previous <dir> --last-signed <dir> [--checksums <file>]
+ *                                                           the last signature's content, fresh;
+ *                                                           no other flag (see resignCommand)
  *   sign  --artefact <dir> --out <dir> --test-keys <dir>    pull-request previews: a throwaway root
  *                                                           and online key no release trusts
  *   fetch --url <base> --out <dir> [--packs]                download the published layout
@@ -351,7 +356,9 @@ function onlineKeyFromEnv() {
   const value = (process.env['REGISTRY_ONLINE_KEY'] ?? '').trim();
   delete process.env['REGISTRY_ONLINE_KEY'];
   if (value === '')
-    refuse('REGISTRY_ONLINE_KEY is not set (the registry-signing environment secret)');
+    refuse(
+      'REGISTRY_ONLINE_KEY is not set (the registry-signing and registry-timestamp environment secret)',
+    );
   const [prefix, keyId, b64] = value.split('.');
   if (prefix !== SECRET_PREFIX || keyId === undefined || b64 === undefined) {
     refuse('REGISTRY_ONLINE_KEY is not a value written by registry-keys.mjs online-key');
@@ -397,6 +404,69 @@ function checkArtefact(repo, artefact) {
   return expected;
 }
 
+/**
+ * The online key from `REGISTRY_ONLINE_KEY`, checked against the commit's `keys.json`: listed, and
+ * neither it nor `keys.json` about to expire (a warning before, a refusal one day before).
+ *
+ * @param {ReturnType<typeof commitKeys>} commit @param {number} now
+ */
+function onlineSigner(commit, now) {
+  const expires = Date.parse(commit.keys.expires);
+  if (!(expires > now + DAY_MS))
+    refuse(`keys.json expires ${commit.keys.expires}: re-sign it (registry-keys.mjs sign-keys)`);
+  if (expires < now + 21 * DAY_MS)
+    console.warn(`::warning::keys.json expires ${commit.keys.expires}; re-sign it soon`);
+  const online = onlineKeyFromEnv();
+  const listed = commit.keys.online.find((k) => k.key_id === online.keyId);
+  if (listed === undefined || listed.public_key !== online.publicKey) {
+    refuse(`the online key ${online.keyId} is not listed in keys.json`);
+  }
+  const notAfter = Date.parse(listed.not_after);
+  if (!(notAfter > now + DAY_MS))
+    refuse(`the online key is valid until ${listed.not_after}: rotate it`);
+  if (notAfter < now + 14 * DAY_MS)
+    console.warn(`::warning::the online key is valid until ${listed.not_after}; rotate it`);
+  return { online, notAfter };
+}
+
+/** 14 days after `now`, never past the online key's `not_after`. @param {number} now @param {number} notAfter */
+function indexExpiry(now, notAfter) {
+  return instant(Math.min(now + INDEX_LIFETIME_MS, notAfter - 1000));
+}
+
+/**
+ * Signs `index` with the online key, checks the signature, and writes the layout to `out` (and
+ * the checksums file the attestation reads, when `--checksums` names one).
+ *
+ * @param {string} out
+ * @param {Record<string, string | true>} flags
+ * @param {{ keysBytes: Buffer, keysSig: string | Buffer, index: object,
+ *   online: { privateKey: import('node:crypto').KeyObject, publicKey: string, keyId: string },
+ *   files: Map<string, Buffer> }} layout
+ */
+function writeSigned(out, flags, layout) {
+  const indexBytes = Buffer.from(canonicalJson(layout.index));
+  if (indexBytes.byteLength > INDEX_MAX_BYTES)
+    refuse(`index.json is ${indexBytes.byteLength} bytes`);
+  const indexSig = signatureFile(indexBytes, [layout.online]);
+  if (
+    verifiedBy(indexBytes, indexSig, new Map([[layout.online.keyId, layout.online.publicKey]])) ===
+    null
+  ) {
+    refuse('the new signature does not verify');
+  }
+  writeOut(join(out, 'keys.json'), layout.keysBytes);
+  writeOut(join(out, 'keys.json.sig'), layout.keysSig);
+  writeOut(join(out, 'index.json'), indexBytes);
+  writeOut(join(out, 'index.json.sig'), indexSig);
+  for (const [path, bytes] of layout.files) writeOut(join(out, path), bytes);
+  const checksums = flags['checksums'];
+  if (typeof checksums === 'string') {
+    const lines = filesUnder(out).map((f) => `${sha256Hex(readFileSync(join(out, f)))}  ${f}`);
+    writeOut(resolve(checksums), `${lines.join('\n')}\n`);
+  }
+}
+
 /** @param {Record<string, string | true>} flags @param {string} repo */
 function signCommand(flags, repo) {
   const artefact = resolve(required(flags, 'artefact'));
@@ -435,21 +505,7 @@ function signCommand(flags, repo) {
     chain = { keysBytes, keysSig: signatureFile(keysBytes, [root]), online, notAfter, version: 1 };
   } else {
     const commit = commitKeys(repo);
-    const expires = Date.parse(commit.keys.expires);
-    if (!(expires > now + DAY_MS))
-      refuse(`keys.json expires ${commit.keys.expires}: re-sign it (registry-keys.mjs sign-keys)`);
-    if (expires < now + 21 * DAY_MS)
-      console.warn(`::warning::keys.json expires ${commit.keys.expires}; re-sign it soon`);
-    const online = onlineKeyFromEnv();
-    const listed = commit.keys.online.find((k) => k.key_id === online.keyId);
-    if (listed === undefined || listed.public_key !== online.publicKey) {
-      refuse(`the online key ${online.keyId} is not listed in keys.json`);
-    }
-    const notAfter = Date.parse(listed.not_after);
-    if (!(notAfter > now + DAY_MS))
-      refuse(`the online key is valid until ${listed.not_after}: rotate it`);
-    if (notAfter < now + 14 * DAY_MS)
-      console.warn(`::warning::the online key is valid until ${listed.not_after}; rotate it`);
+    const { online, notAfter } = onlineSigner(commit, now);
     const recorded = recordedVersion(repo);
     const last = lastSignedOf(flags['last-signed'], commit);
     const floor = Math.max(recorded, last?.index.version ?? 0);
@@ -512,29 +568,16 @@ function signCommand(flags, repo) {
     schema: 1,
     version: chain.version,
     issued_at: instant(now),
-    expires: instant(Math.min(now + INDEX_LIFETIME_MS, chain.notAfter - 1000)),
+    expires: indexExpiry(now, chain.notAfter),
     packs: expected.index.packs,
   };
-  const indexBytes = Buffer.from(canonicalJson(index));
-  if (indexBytes.byteLength > INDEX_MAX_BYTES)
-    refuse(`index.json is ${indexBytes.byteLength} bytes`);
-  const indexSig = signatureFile(indexBytes, [chain.online]);
-  if (
-    verifiedBy(indexBytes, indexSig, new Map([[chain.online.keyId, chain.online.publicKey]])) ===
-    null
-  ) {
-    refuse('the new signature does not verify');
-  }
-  writeOut(join(out, 'keys.json'), chain.keysBytes);
-  writeOut(join(out, 'keys.json.sig'), chain.keysSig);
-  writeOut(join(out, 'index.json'), indexBytes);
-  writeOut(join(out, 'index.json.sig'), indexSig);
-  for (const [path, bytes] of expected.files) writeOut(join(out, path), bytes);
-  const checksums = flags['checksums'];
-  if (typeof checksums === 'string') {
-    const lines = filesUnder(out).map((f) => `${sha256Hex(readFileSync(join(out, f)))}  ${f}`);
-    writeOut(resolve(checksums), `${lines.join('\n')}\n`);
-  }
+  writeSigned(out, flags, {
+    keysBytes: chain.keysBytes,
+    keysSig: chain.keysSig,
+    index,
+    online: chain.online,
+    files: expected.files,
+  });
   const versions = expected.index.packs.reduce((n, p) => n + p.versions.length, 0);
   const mode =
     typeof testDir === 'string' ? 'a throwaway test key' : `online key ${chain.online.keyId}`;
@@ -543,6 +586,141 @@ function signCommand(flags, repo) {
   summary(
     `### Site-pack registry\n\n${line}${typeof testDir === 'string' ? '' : ` Record it: set \`index_version\` in registry/state.json to ${index.version} in a later pull request.`}`,
   );
+}
+
+/** The flags `resign` takes; any other (an artefact, first_publish, index_jump, test keys) is refused. */
+const RESIGN_FLAGS = new Set(['out', 'previous', 'last-signed', 'checksums', 'repo']);
+/** The only index fields a re-sign changes (the TUF timestamp role, D-90). */
+const RESIGN_FIELDS = new Set(['version', 'issued_at', 'expires']);
+const APPROVED_PATH =
+  "content, key and version changes go through the website workflow with sign (the owner's approval)";
+
+/**
+ * The new index of a re-sign against the last signed one: the same fields, each unchanged but
+ * `version` (one more), `issued_at` (not earlier; instants are to the second) and `expires` (at
+ * most 14 days after it). The check the mode rests on, made on the exact objects that are signed.
+ *
+ * @param {Record<string, unknown>} was @param {Record<string, unknown>} next
+ */
+function requireOnlyFreshness(was, next) {
+  const names = new Set([...Object.keys(was), ...Object.keys(next)]);
+  for (const name of names) {
+    if (RESIGN_FIELDS.has(name)) continue;
+    if (
+      !(name in was) ||
+      !(name in next) ||
+      canonicalJson(was[name]) !== canonicalJson(next[name])
+    ) {
+      refuse(`a re-sign would change the index's ${name}; ${APPROVED_PATH}`);
+    }
+  }
+  const issued = Date.parse(String(next['issued_at']));
+  if (
+    next['version'] !== Number(was['version']) + 1 ||
+    !(issued >= Date.parse(String(was['issued_at']))) ||
+    !(Date.parse(String(next['expires'])) > issued) ||
+    Date.parse(String(next['expires'])) - issued > INDEX_LIFETIME_MS
+  ) {
+    refuse(
+      'a re-sign takes the next version, an issued_at not before the last one and at most 14 days of life',
+    );
+  }
+}
+
+/**
+ * The weekly re-sign (spec 13 §10.7, D-90): GitHub's copy of the last signature, signed again with
+ * a new `version`, `issued_at` and `expires` and nothing else, in the `registry-timestamp`
+ * environment, which has no reviewer. It refuses, so the owner's approved path is the only way to
+ * change what is published, unless:
+ * - GitHub's copy of the last signature (`--last-signed`) exists and verifies under the pinned roots;
+ * - its `keys.json` and `keys.json.sig` are this commit's `registry/keys/` files, byte for byte (no
+ *   key change rides on a re-sign);
+ * - the site serves exactly that signature, all four files byte for byte (`--previous`), so nothing
+ *   signed outside GitHub's record is followed and the counter goes on from it;
+ * - that index verifies under an online key the commit lists and is not below `registry/state.json`;
+ * - every listed pack file of the last signature matches its size and SHA-256;
+ * - the online key in `REGISTRY_ONLINE_KEY` is listed and valid (as for `sign`).
+ * The new index is the last one's fields with only those three changed (`requireOnlyFreshness`),
+ * and the output holds the last signature's own key and pack files. When the commit's `registry/`
+ * yields other content, that content waits for the owner's approval: the run warns and re-signs the
+ * last signed content.
+ *
+ * @param {Record<string, string | true>} flags @param {string} repo
+ */
+function resignCommand(flags, repo) {
+  for (const name of Object.keys(flags)) {
+    if (!RESIGN_FLAGS.has(name)) {
+      refuse(
+        `resign takes no --${name}: it re-signs the last signed content only; ${APPROVED_PATH}`,
+      );
+    }
+  }
+  const out = resolve(required(flags, 'out'));
+  requireEmpty(out);
+  const previous = resolve(required(flags, 'previous'));
+  const lastDir = required(flags, 'last-signed');
+  const commit = commitKeys(repo);
+  const last = lastSignedOf(lastDir, commit);
+  if (last === null) {
+    refuse(
+      `GitHub's copy of the last signature is not in ${lastDir}: a re-sign only refreshes it; ${APPROVED_PATH}`,
+    );
+  }
+  const keysDir = join(repo, 'registry', 'keys');
+  for (const name of ['keys.json', 'keys.json.sig']) {
+    if (!readRegular(last.dir, name, 'the last signed').equals(readFileSync(join(keysDir, name)))) {
+      refuse(
+        `the last signed ${name} is not this commit's registry/keys/${name}; ${APPROVED_PATH}`,
+      );
+    }
+  }
+  if (existsSync(join(previous, NOTHING_PUBLISHED))) {
+    refuse(`the site serves no registry; ${APPROVED_PATH}`);
+  }
+  for (const name of LAYOUT_FILES) {
+    const live = readRegular(previous, name, 'the published');
+    if (!live.equals(readRegular(last.dir, name, 'the last signed'))) {
+      refuse(
+        `the published ${name} is not GitHub's copy of the last signature (version ${last.index.version}); ${APPROVED_PATH}`,
+      );
+    }
+  }
+  const floor = Math.max(recordedVersion(repo), last.index.version);
+  // The live layout is the last signature, so this checks it against the commit's online keys
+  // and registry/state.json (a version below the recorded one is refused as a rollback).
+  verifyPublished(previous, commit, floor);
+  /** @type {Map<string, Buffer>} */
+  const files = new Map();
+  for (const path of verifyPackFiles(last.dir, last.index)) {
+    files.set(path, readRegular(last.dir, path, 'the last signed'));
+  }
+  const now = Date.now();
+  const { online, notAfter } = onlineSigner(commit, now);
+  /** @type {Record<string, unknown>} */
+  const was = jsonOf(readRegular(last.dir, 'index.json', 'the last signed'), 'index.json');
+  const index = {
+    ...was,
+    version: last.index.version + 1,
+    issued_at: instant(now),
+    expires: indexExpiry(now, notAfter),
+  };
+  requireOnlyFreshness(was, index);
+  const built = collectRegistry(fsReader(repo));
+  const waiting =
+    built.problems.length > 0 || canonicalJson(built.index.packs) !== canonicalJson(was['packs']);
+  writeSigned(out, flags, {
+    keysBytes: readFileSync(join(keysDir, 'keys.json')),
+    keysSig: readFileSync(join(keysDir, 'keys.json.sig')),
+    index,
+    online,
+    files,
+  });
+  const line = `Re-signed index.json version ${last.index.version} as version ${index.version} (the same ${last.index.packs.length} packs, ${files.size} versions) with online key ${online.keyId}; expires ${index.expires}.`;
+  console.log(line);
+  const pending =
+    'registry/ at this commit yields other content than the last signature: it is not published until the owner approves a signing run (the website workflow with sign); this run re-signed the last signed content';
+  if (waiting) console.warn(`::warning::${pending}`);
+  summary(`### Site-pack registry\n\n${line}${waiting ? `\n\n**${pending}.**` : ''}`);
 }
 
 /** @param {string} url @param {number} max @returns {Promise<Buffer | null>} */
@@ -763,10 +941,14 @@ async function main() {
   const here = dirname(fileURLToPath(import.meta.url));
   const repo = resolve(typeof flags['repo'] === 'string' ? flags['repo'] : join(here, '..'));
   if (command === 'sign') signCommand(flags, repo);
+  else if (command === 'resign') resignCommand(flags, repo);
   else if (command === 'fetch') await fetchCommand(flags);
   else if (command === 'carry') carryCommand(flags, repo);
   else if (command === 'pending') pendingCommand(flags, repo);
-  else refuse('usage: registry-sign.mjs sign|fetch|carry|pending … (see the header of this file)');
+  else
+    refuse(
+      'usage: registry-sign.mjs sign|resign|fetch|carry|pending … (see the header of this file)',
+    );
 }
 
 main().catch((error) => {
