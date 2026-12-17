@@ -7,6 +7,11 @@
  * and the wheel turns in notches until the target's centre sits at 30–60 % of the viewport height.
  * At most three rounds; whatever is left (a sticky layout, a carousel with `overflow: hidden`, a
  * page that cancels wheels) falls back to `scrollIntoViewIfNeeded`.
+ *
+ * The approach (the wait for the element to show, the wheel, the fallback) fits in the caller's
+ * budget, a fraction of its timeout: an element that never shows fails the approach at the budget
+ * and the caller's native call reports it with its full timeout, so a call never waits its timeout
+ * twice (once here, once natively; before, it did).
  */
 
 import { sleep as defaultSleep, type Sleep } from './clock.ts';
@@ -18,7 +23,7 @@ import {
   scrollBy,
 } from './cursor.ts';
 import { IDLE_PATH } from './idle.ts';
-import { type WheelPoint, wheelTargetOf } from './page-script.ts';
+import { afterFrames, FRAME_SETTLE, type WheelPoint, wheelTargetOf } from './page-script.ts';
 import type { Rng } from './rng.ts';
 import { landingFraction } from './wheel.ts';
 
@@ -48,9 +53,18 @@ export interface ApproachParams {
   readonly sleep?: Sleep;
   /** The caller's timeout (ms, `0` = none). */
   readonly timeout: number;
-  /** Time the wheel may take in total (ms); absent: no budget. */
+  /**
+   * Time the approach may take (ms): the wait for the element to show, the wheel, the reads and the
+   * fallback. Absent: no budget (the caller's timeout is `0`). A page call past it still gets
+   * {@link APPROACH_GRACE_MS}, never more than the caller's timeout.
+   */
   readonly budgetMs?: number;
+  /** Wall clock (ms); default `Date.now`. */
+  readonly now?: () => number;
 }
+
+/** What a page call of the approach may take once the budget is spent (a box read, the fallback). */
+export const APPROACH_GRACE_MS = 1_000;
 
 /** True when `box` sits in the viewport with the margin (a box taller than it: its top does). */
 export function inView(box: BoundingBox, viewport: { width: number; height: number }): boolean {
@@ -70,19 +84,21 @@ export function inView(box: BoundingBox, viewport: { width: number; height: numb
 export const SCROLL_SETTLE = { pollMs: 34, reads: 8 } as const;
 
 /**
- * The box once the scroll has landed. A wheel's acknowledgement can come before the frame that
- * applies its scroll (measured: a box read right after the last notch was one notch stale), so the
- * box is read until two reads agree.
+ * The box once the scroll has landed. A wheel's acknowledgement comes before the main frame that
+ * applies its scroll; on a slow host that frame can come 200 ms later (macOS CI, measured), and two
+ * reads 34 ms apart then agree on the stale box (the press missed by one notch). So the page renders
+ * two frames first ({@link FRAME_SETTLE}), then the box is read until two reads agree.
  */
 async function settledBox(
   locator: ApproachLocator,
-  timeout: number,
+  timeout: () => number,
   wait: Sleep,
 ): Promise<BoundingBox | null> {
-  let last = await locator.boundingBox({ timeout });
+  await locator.evaluate(afterFrames, FRAME_SETTLE, { timeout: timeout() }).catch(() => false);
+  let last = await locator.boundingBox({ timeout: timeout() });
   for (let i = 1; i < SCROLL_SETTLE.reads && last !== null; i++) {
     await wait(SCROLL_SETTLE.pollMs);
-    const next = await locator.boundingBox({ timeout });
+    const next = await locator.boundingBox({ timeout: timeout() });
     if (next === null) return null;
     if (Math.abs(next.x - last.x) < 0.5 && Math.abs(next.y - last.y) < 0.5) return next;
     last = next;
@@ -97,13 +113,19 @@ async function settledBox(
  */
 export async function bringIntoView(params: ApproachParams): Promise<BoundingBox | null> {
   const { page, locator, rng } = params;
-  const timeout = params.timeout;
   const wait = params.sleep ?? defaultSleep;
-  await locator.waitFor({ state: 'visible', timeout });
-  let box = await locator.boundingBox({ timeout });
+  const now = params.now ?? Date.now;
+  const deadline = params.budgetMs === undefined ? undefined : now() + params.budgetMs;
+  /** The Playwright timeout of the next page call: what is left of the budget, at least the grace. */
+  const timeout = (): number => {
+    if (deadline === undefined) return params.timeout;
+    const left = Math.max(APPROACH_GRACE_MS, Math.floor(deadline - now()));
+    return params.timeout === 0 ? left : Math.min(params.timeout, left);
+  };
+  await locator.waitFor({ state: 'visible', timeout: timeout() });
+  let box = await locator.boundingBox({ timeout: timeout() });
   if (box === null) return null;
   const viewport = page.viewportSize() ?? { width: 1280, height: 720 };
-  let budget = params.budgetMs;
   for (let round = 0; round < APPROACH_ROUNDS && !inView(box, viewport); round++) {
     const fraction = landingFraction(rng);
     const dy =
@@ -125,7 +147,7 @@ export async function bringIntoView(params: ApproachParams): Promise<BoundingBox
     const target: WheelPoint = await locator.evaluate(
       wheelTargetOf,
       { axes, pointer: { x: Math.round(pointer.x), y: Math.round(pointer.y) } },
-      { timeout },
+      { timeout: timeout() },
     );
     if (target.point === null) break;
     if (target.point.x !== Math.round(pointer.x) || target.point.y !== Math.round(pointer.y)) {
@@ -135,13 +157,11 @@ export async function bringIntoView(params: ApproachParams): Promise<BoundingBox
         path: IDLE_PATH,
       });
     }
-    const started = Date.now();
     await scrollBy(page, dx, dy, {
       rng,
       sleep: wait,
-      ...(budget !== undefined && { budgetMs: Math.max(0, budget) }),
+      ...(deadline !== undefined && { budgetMs: Math.max(0, deadline - now()) }),
     });
-    if (budget !== undefined) budget -= Date.now() - started;
     const before = box;
     box = await settledBox(locator, timeout, wait);
     if (box === null) return null;
@@ -149,8 +169,8 @@ export async function bringIntoView(params: ApproachParams): Promise<BoundingBox
     if (Math.abs(box.y - before.y) < 1 && Math.abs(box.x - before.x) < 1) break;
   }
   if (!inView(box, viewport)) {
-    await locator.scrollIntoViewIfNeeded({ timeout });
-    box = await locator.boundingBox({ timeout });
+    await locator.scrollIntoViewIfNeeded({ timeout: timeout() });
+    box = await locator.boundingBox({ timeout: timeout() });
   }
   return box;
 }

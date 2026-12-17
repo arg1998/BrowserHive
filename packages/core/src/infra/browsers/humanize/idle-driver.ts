@@ -47,7 +47,12 @@ import {
   SELECTION_MIN_GAP_MS,
   type SelectionPlan,
 } from './idle.ts';
-import { type IdleView, type PageScriptArg, pageScriptExpression } from './page-script.ts';
+import {
+  FRAME_SETTLE,
+  type IdleView,
+  type PageScriptArg,
+  pageScriptExpression,
+} from './page-script.ts';
 import { humanPath } from './path.ts';
 import { chance, clamp, type Rng } from './rng.ts';
 import { planWheel } from './wheel.ts';
@@ -509,10 +514,13 @@ export class IdleController {
   }
 
   /**
-   * The view once the scroll has landed: a wheel's acknowledgement can come before the frame that
-   * applies it (measured: one notch stale right after the last wheel), so read until two agree.
+   * The view once the scroll has landed: a wheel's acknowledgement comes before the main frame that
+   * applies it, which can come 200 ms later on a slow host (macOS CI, measured; two reads 34 ms apart
+   * then agree on the stale offset). So the page renders two frames first (`FRAME_SETTLE`), then the
+   * view is read until two reads agree.
    */
   private async settledView(page: IdlePage, signal: AbortSignal): Promise<IdleView | null> {
+    await this.script(page, { op: 'frames', ...FRAME_SETTLE }).catch(() => undefined);
     let last = await this.readView(page, null);
     for (let i = 1; i < 8 && last !== null && !signal.aborted; i++) {
       await this.deps.sleep(34, signal);
