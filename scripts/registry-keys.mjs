@@ -711,10 +711,10 @@ export async function main(argv) {
       console.log(`New online key ${made.keyId}, valid until ${made.notAfter}.`);
       printKeys(made.keys);
       console.log(
-        `The secret value is in ${secretOut} (mode 0600). Put it into the environment secret, then delete the file:`,
+        `The secret value is in ${secretOut} (mode 0600). Put it into both environment secrets (registry-signing, and registry-timestamp for the weekly re-sign; D-90), then delete the file:`,
       );
       console.log(
-        `  gh secret set REGISTRY_ONLINE_KEY --env registry-signing < '${secretOut}' && shred -u '${secretOut}'`,
+        `  gh secret set REGISTRY_ONLINE_KEY --env registry-signing < '${secretOut}' && gh secret set REGISTRY_ONLINE_KEY --env registry-timestamp < '${secretOut}' && shred -u '${secretOut}'`,
       );
       console.log(nextPr);
       return;

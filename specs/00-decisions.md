@@ -1483,7 +1483,7 @@ OS defaults: `~/Library/Application Support/BrowserHive` (macOS), `%LOCALAPPDATA
 
 ## D-80 The registry-signing environment: the owner reviews, self-review allowed
 
-**Status:** Accepted (owner decision 2026-11-21, T4a)
+**Status:** Accepted (owner decision 2026-11-21, T4a); the weekly re-sign no longer waits here (D-90)
 
 **Context.** Spec 13 §10.7 put the `registry-sign` job in the GitHub environment `registry-signing` with the owner as required reviewer and "self-review prevented". GitHub's *Prevent self-review* refuses an approval from the person who triggered the run; the owner is the only maintainer and triggers every run on `main` (by merging) and every weekly re-sign (the schedule runs as the last committer), so that setting would block every signing run.
 
@@ -1596,3 +1596,36 @@ Every bound is measured both against the version in force and against the last v
 **Consequences.** Humanized sessions now send input between calls, scroll only by wheel and type `fill` (native where typing would differ: a line break into an `<input>`, a non-number into `input[type=number]`); a call that follows idle reading starts after the step in flight (≤ 1 s) and the restore (≤ 1.5 s plus its last driver call, ≤ 1 s): about 0.2 s measured, about 3.5 s at worst. Pages see hover over plain text. A restore wheels only the scroller idle moved (a modal that takes over scrolling is left alone), and a host's hand is freed even when a session closes during a call (review of PR #137). Deferred: coalesced moves per frame, smooth-scroll emulation, per-session hand variation, Shift for uppercase, a decoy-element guard (needs owner: contract change), idle during long waits (`wait_for_*`, navigation), "looked away" blur emulation, a dashboard "reading" badge, a global idle cap. A curved path from a hovered menu to its item can leave the menu on a short hop (pre-existing path model; recorded, not changed). To re-check on Patchright 1.66 (D-88): `keyboard.type(ch, {delay})` holding keys, one move acknowledgement per frame, the notch on Chromium 160.
 
 **Amendment (2026-12-15, macOS CI regression after the merge of #137).** `integration (macos-latest)` failed the far click and the focused-field test on main (runs 49520665999 passed them, 49566177889 and PR #143 failed them, the restore test too): the press landed one notch off the target (`div` instead of `button#far`; `div#trap` instead of `input#auto`). Measured on the macOS runner (probe branch, Chromium 160 headless): the 40 px notch and the CDP wheel are fine (`deltaY` as sent, `deltaMode` 0, one `scroll` event, no animation), but frames are slow and irregular (rAF median 33 ms, up to 217 ms apart) and a wheel's scroll reaches the page's reads only with the next main frame, so "two reads 34 ms apart agree" agreed on the stale offset (1 of 6 wheels) and the box was read before the last notch landed; the press check did not catch it because it hit-tests relative to the element's current box. Fixed for every host, no macOS special case: after a wheel the page first renders two animation frames (`FRAME_SETTLE`, ≤ 600 ms) before positions are read (approach, idle restore, `scroll`'s report), and the press check re-reads the box and follows a target that moved. Reproduced on Linux with a full-page backdrop blur that slows frames the same way (the old code pressed `div` in 4 of 4 runs and failed the restore test in 3 of 3, twice off by exactly one notch; the fix passed 5 of 5 and 3 of 3). Also: the approach's wait for the element to show now fits in its budget (0.3 of the timeout, 0.6 for `scroll(selector)`) instead of the full timeout, so an element that never shows no longer waits the timeout twice (approach, then native).
+
+## D-90 The weekly registry re-sign runs without approval; content changes still need it
+
+**Status:** Accepted (owner decision 2026-12-16, after the index on browserhive.ai expired on 2026-12-12 because weekly approvals were missed; amends D-80 and spec 13 §10.7)
+
+**Context.** An index lives at most 14 days (spec 13 §10.2), so CI re-signs the same content every week (the TUF timestamp role). `registry-resign.yml` ran the website workflow with `sign`, whose `registry-sign` job waits for the owner's approval in `registry-signing` (D-80). Approvals were missed, the published index expired, and installs report `SITE_PACKS_STALE` and stop listing new content until a fresh index verifies (§10.3 step 4).
+
+**Decision.**
+- **The timestamp role is automated.** `registry-resign.yml` (Mondays, and on demand) calls `website.yml` with `resign_only`. Its `registry-timestamp` job runs in a new environment, `registry-timestamp`: deployment branches `main` only, no required reviewer, its own copy of `REGISTRY_ONLINE_KEY`. It runs only on `main`, only while `REGISTRY_PUBLISH` is `true`, and never together with `registry-sign`.
+- **What a re-sign may change.** The job installs no dependency, and the key reaches one step: `node scripts/registry-sign.mjs resign`. That command signs GitHub's copy of the last signature (`registry-last-signed.mjs`) again and refuses unless:
+  - that copy exists and verifies under the pinned roots;
+  - its `keys.json` and `keys.json.sig` are the commit's `registry/keys/` files, byte for byte;
+  - the site serves exactly that signature (all four files, byte for byte), signed by an online key the commit lists and not below `registry/state.json`;
+  - every pack file it lists matches its size and SHA-256.
+
+  The new index is the last one with only `version` (one more), `issued_at` and `expires` changed, checked field by field on the object that is signed. `expires` is at most 14 days ahead and never past the online key's `not_after`. The output carries the last signature's key and pack files unchanged. The command takes no artefact, `first_publish`, `index_jump` or test keys. A lint test (`test/lint/workflow-secrets.test.ts`) keeps the key in these two jobs only, and keeps the `registry-timestamp` step that reads it running `resign` and nothing else.
+- **Content changes still need approval.** A change to packs, versions or `keys.json`, a first publication and an index jump go only through `registry-sign` in `registry-signing`, with the owner's approval (D-80). When `main`'s `registry/` yields other content than the last signature (a change still waiting for approval), the re-sign warns in its summary and re-signs the last signed content. The new content is published only after the owner approves a signing run.
+- **The index lifetime stays 14 days.**
+
+**What a compromised CI job could do.** As written, the job can only extend the freshness of content that was already signed through the approved path. It cannot change a pack, a version or `keys.json`. `keys.json` is signed only by the root keys, which stay offline, so no CI job can add, extend or replace an online key. Code that controls the signing step itself (a malicious change merged to `main`, a compromised pinned action or runner) holds the online key and could sign any index, as it could during an approved run, but now with no person starting the run. That exposure is bounded:
+- the online key is valid at most 90 days (`not_after`, enforced by every client);
+- a root-signed `keys.json` revokes it without a release (§10.2);
+- auto-update applies only small tightening steps by itself (D-85, D-87), and everything else waits for each operator's approval.
+
+**Why not a 30-day lifetime.** It was the alternative to automation, and was rejected for two reasons:
+- Released clients refuse an index whose `expires` is more than 14 days after `issued_at` (`INDEX_MAX_LIFETIME_MS` in `verify.ts`, §10.8). Every install would refuse a 30-day index, and releases already installed would never accept one.
+- The lifetime is also the window in which an old, validly signed index can be served (by a CDN, or by a holder of the deploy token) to hide a newer one, such as a revoked or fixed version. 30 days doubles that window.
+
+**Consequences.**
+- No owner action is needed each week.
+- A re-sign that refuses fails its run and publishes nothing. This happens, for example, while a key rotation is merged but its signing run is not yet approved, or when the site serves something other than GitHub's last signature. Installs then report `SITE_PACKS_STALE` 14 days after the last signature, as before.
+- Each online-key rotation puts the new secret into both environments. `registry-keys.mjs online-key` prints both commands.
+- The owner creates `registry-timestamp` once (docs/contributing/registry.md, "Repository settings").

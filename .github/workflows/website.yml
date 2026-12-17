@@ -5,12 +5,16 @@ name: website
 # §10.8). Independent of the library pipeline in ci.yml.
 #
 # Registry: `registry-build` (no secrets) assembles the unsigned layout from registry/. On main,
-# when registry/ changed, the published index lags the commit (D76), or a re-sign was asked for (registry-resign.yml, or a manual run with
-# `sign`), `registry-sign` signs it in the `registry-signing` environment (owner approval, the
-# online key) without installing dependencies, and the deploy publishes it. Otherwise the deploy
-# carries the published registry over, verified, so a docs-only deploy never drops it. Signing is
-# off until the repository variable REGISTRY_PUBLISH is `true` (set after the key ceremony).
-# Pull requests sign with a throwaway test key that no release trusts.
+# when registry/ changed, the published index lags the commit (D76), or a manual run asks for
+# `sign`, `registry-sign` signs it in the `registry-signing` environment (owner approval, the
+# online key) without installing dependencies, and the deploy publishes it. The weekly re-sign
+# (registry-resign.yml, `resign_only`) runs `registry-timestamp` instead, in the
+# `registry-timestamp` environment (no reviewer, D-90): `registry-sign.mjs resign` signs GitHub's
+# copy of the last signature again, changing only the index's version, issued_at and expires, and
+# refuses anything else. Otherwise the deploy carries the published registry over, verified, so a
+# docs-only deploy never drops it. Signing is off until the repository variable REGISTRY_PUBLISH
+# is `true` (set after the key ceremony). Pull requests sign with a throwaway test key that no
+# release trusts.
 
 on:
   pull_request:
@@ -33,6 +37,10 @@ on:
   workflow_call:
     inputs:
       sign:
+        type: boolean
+        default: false
+      # The weekly re-sign (registry-resign.yml): the last signature's content, fresh; no approval.
+      resign_only:
         type: boolean
         default: false
 
@@ -198,7 +206,8 @@ jobs:
             exit 1
           fi
 
-  # main only, after the owner approves the `registry-signing` environment. Checks out the commit
+  # main only, after the owner approves the `registry-signing` environment (never in a re-sign-only
+  # run, which `registry-timestamp` serves). Checks out the commit
   # and runs node with no dependency installed: registry-sign.mjs recomputes every pack file and
   # the index from the commit, refuses any difference from the artefact, verifies the published
   # layout (pinned roots, the commit's online keys, registry/state.json, unchanged versions), then
@@ -208,7 +217,7 @@ jobs:
     if: >-
       github.ref == 'refs/heads/main' && github.event_name != 'pull_request' &&
       (needs.changes.outputs.registry == 'true' || needs.registry-build.outputs.pending == 'true') &&
-      vars.REGISTRY_PUBLISH == 'true'
+      inputs.resign_only != true && vars.REGISTRY_PUBLISH == 'true'
     runs-on: ubuntu-latest
     environment: registry-signing
     permissions:
@@ -250,6 +259,51 @@ jobs:
           path: ${{ runner.temp }}/registry-signed
           # The floor and fallback of later runs (scripts/registry-last-signed.mjs); weekly re-signs
           # keep a fresh one.
+          retention-days: 90
+
+  # The weekly re-sign (spec 13 §10.7, D-90; the TUF timestamp role), main only, in the
+  # `registry-timestamp` environment: deployment branches `main`, no reviewer, its own copy of
+  # REGISTRY_ONLINE_KEY. No dependency is installed, and the key reaches one step: `resign`, which
+  # signs GitHub's copy of the last signature again (version, issued_at and expires only) and
+  # refuses unless the site serves exactly that signature and its keys.json is the commit's. A
+  # content or key change, a first publication or an index jump is `registry-sign`'s, with approval.
+  registry-timestamp:
+    if: >-
+      github.ref == 'refs/heads/main' && github.event_name != 'pull_request' &&
+      inputs.resign_only == true && inputs.sign != true && vars.REGISTRY_PUBLISH == 'true'
+    runs-on: ubuntu-latest
+    environment: registry-timestamp
+    permissions:
+      contents: read
+      actions: read
+      id-token: write
+      attestations: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - run: node --version
+      - name: GitHub's copy of the last signature (what is re-signed)
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: node scripts/registry-last-signed.mjs --out "$RUNNER_TEMP/last-signed"
+      - name: The published layout (must be that signature)
+        run: node scripts/registry-sign.mjs fetch --url "$REGISTRY_URL" --out "$RUNNER_TEMP/published"
+      - name: Re-sign the same content
+        env:
+          REGISTRY_ONLINE_KEY: ${{ secrets.REGISTRY_ONLINE_KEY }}
+        run: >-
+          node scripts/registry-sign.mjs resign --out "$RUNNER_TEMP/registry-signed"
+          --previous "$RUNNER_TEMP/published" --last-signed "$RUNNER_TEMP/last-signed"
+          --checksums "$RUNNER_TEMP/registry-checksums.txt"
+      - uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
+        with:
+          subject-checksums: ${{ runner.temp }}/registry-checksums.txt
+      # The same artefact name as registry-sign: the floor and source of the next re-sign.
+      - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+        with:
+          name: registry-signed
+          path: ${{ runner.temp }}/registry-signed
           retention-days: 90
 
   # Preview on a workers.dev URL for PRs from this repository (forks get no secrets), with the
@@ -307,12 +361,14 @@ jobs:
             echo "Site-pack registry (test key): $url/registry/v1/index.json" >> "$GITHUB_STEP_SUMMARY"
           fi
 
+  # A Workers assets deploy replaces every file, so a re-sign deploys the whole site with it.
   deploy:
-    needs: [build, registry-build, registry-sign]
+    needs: [build, registry-build, registry-sign, registry-timestamp]
     if: >-
       !cancelled() && github.ref == 'refs/heads/main' && github.event_name != 'pull_request' &&
       needs.build.result == 'success' && needs.registry-build.result == 'success' &&
-      (needs.registry-sign.result == 'success' || needs.registry-sign.result == 'skipped')
+      (needs.registry-sign.result == 'success' || needs.registry-sign.result == 'skipped') &&
+      (needs.registry-timestamp.result == 'success' || needs.registry-timestamp.result == 'skipped')
     runs-on: ubuntu-latest
     permissions:
       contents: read
@@ -323,7 +379,7 @@ jobs:
     env:
       CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
       CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
-      SIGNED: ${{ needs.registry-sign.result == 'success' }}
+      SIGNED: ${{ needs.registry-sign.result == 'success' || needs.registry-timestamp.result == 'success' }}
     defaults:
       run:
         working-directory: website

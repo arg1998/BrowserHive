@@ -77,11 +77,17 @@ Everything the registry publishes comes from these files, never from git history
 
 Otherwise the deploy stops and the site keeps what it serves. A revoked online key's layout is never carried, kept or re-deployed. `website/scripts/deploy-guard.ts` also refuses any deploy, in CI or by `bun run website:deploy`, that would remove a published registry.
 
-**When signing runs.** Only when `registry/` changed, when a push to `main` finds the published index listing other packs or versions than the commit (or another `keys.json`: a signing run that was rejected, cancelled or timed out, so the next push asks again), on the weekly re-sign, or on a manual run of the **website** workflow with **sign**. In every case, only once the repository variable `REGISTRY_PUBLISH` is `true`. When nothing is published yet, the signing job refuses unless the manual run also sets **first_publish**. When the published version is above every version `registry/state.json` and GitHub know, it refuses unless the run sets **index_jump** (check the version first).
+**When signing runs.** Only when `registry/` changed, when a push to `main` finds the published index listing other packs or versions than the commit (or another `keys.json`: a signing run that was rejected, cancelled or timed out, so the next push asks again), or on a manual run of the **website** workflow with **sign**. The weekly re-sign is a different job and needs no approval (below). In every case, only once the repository variable `REGISTRY_PUBLISH` is `true`. When nothing is published yet, the signing job refuses unless the manual run also sets **first_publish**. When the published version is above every version `registry/state.json` and GitHub know, it refuses unless the run sets **index_jump** (check the version first).
 
 **Recording the version.** GitHub's copy of the last signature is the floor that keeps working by itself while a signature is less than 90 days old. `registry/state.json` is the floor that survives longer gaps: now and then, copy the version from the signing job's summary into its `index_version` in a pull request.
 
-**Weekly re-sign.** `registry-resign.yml` runs every Monday and asks for the same approval. It re-signs the same content with a new version and expiry. Approve it within the week: GitHub → Actions → the waiting run → **Review deployments** → **Approve**. A missed week is harmless for 14 days. After that, installs show stale site packs (`SITE_PACKS_STALE`) and keep working with what they have.
+**Weekly re-sign (automatic).** `registry-resign.yml` runs every Monday and needs no approval ([D-90](../../specs/00-decisions.md#d-90-the-weekly-registry-re-sign-runs-without-approval-content-changes-still-need-it)). It calls the website workflow with `resign_only`. Its **`registry-timestamp`** job runs in the environment of the same name, which has no reviewer, and runs `node scripts/registry-sign.mjs resign` with no dependency installed. That command signs GitHub's copy of the last signature again. Only the index's `version`, `issued_at` and `expires` change. It refuses when:
+- GitHub holds no last signature;
+- the site does not serve exactly that signature;
+- its `keys.json` is not the commit's;
+- a pack file does not match the index.
+
+It can never publish new content or keys. When `main` holds a registry change that is still waiting for your approval, the re-sign warns in its summary and refreshes the content that is already published; approve the signing run to publish the change. To re-sign now: `gh workflow run registry-resign.yml`. If a re-sign fails, installs show stale site packs (`SITE_PACKS_STALE`) 14 days after the last signature and keep working with what they have.
 
 **Rejecting** a signing run (or letting it time out) publishes nothing and skips that deploy. The next run deploys again.
 
@@ -106,10 +112,26 @@ REGISTRY_DIR=/tmp/registry bun run website:deploy
 ## Repository settings (the owner)
 
 - **Required status checks.** In the `main` ruleset, add **`registry-check`**, **`workflow-lint`** and **`registry-preview-verify`** to the required checks. Skipped jobs report success, so this costs nothing on pull requests that do not touch the registry. Without it, a red `registry-check` does not block a merge; the signing job still refuses changed published versions.
-- **Environment.** Create `registry-signing` with these settings:
-  - **Required reviewers**: you. Leave **Prevent self-review** off: you are the only maintainer.
-  - **Deployment branches and tags**: selected branches, `main` only.
-  - **Secret**: `REGISTRY_ONLINE_KEY`. Store it in this environment only, never as a repository secret. The `secret-scope-canary` job in `ci.yml` names no environment and fails on every run while a repository or organisation secret of that name exists.
+- **Environments.** Create two. Both hold the same secret `REGISTRY_ONLINE_KEY`. Store it in these two environments only, never as a repository secret. The `secret-scope-canary` job in `ci.yml` names no environment and fails on every run while a repository or organisation secret of that name exists.
+  - **`registry-signing`** (every content or key change):
+    - **Required reviewers**: you. Leave **Prevent self-review** off: you are the only maintainer.
+    - **Deployment branches and tags**: selected branches, `main` only.
+  - **`registry-timestamp`** (the weekly re-sign, D-90):
+    - **Required reviewers**: none.
+    - **Deployment branches and tags**: selected branches, `main` only.
+
+    Create it before `registry-resign.yml` first runs with it. GitHub creates a missing environment without any restriction, and the run then fails for want of the key.
+
+    In the web UI: Settings → Environments → **New environment** → `registry-timestamp`. Under **Deployment branches and tags**, choose **Selected branches and tags** and add the rule `main`. Leave **Required reviewers** unchecked. Under **Environment secrets**, add `REGISTRY_ONLINE_KEY`.
+
+    With `gh`:
+    ```sh
+    gh api -X PUT repos/{owner}/{repo}/environments/registry-timestamp \
+      --input - <<<'{"deployment_branch_policy":{"protected_branches":false,"custom_branch_policies":true}}'
+    gh api -X POST repos/{owner}/{repo}/environments/registry-timestamp/deployment-branch-policies \
+      -f name=main -f type=branch
+    gh secret set REGISTRY_ONLINE_KEY --env registry-timestamp < <the online-key secret file>
+    ```
 - **Cloudflare token.** Keep the production `CLOUDFLARE_API_TOKEN` in the `website` environment (which is limited to `main`), and give previews a separate token or none. A token that pull-request code can read can replace what browserhive.ai serves. It cannot forge the registry, but it can withhold it.
 
 ## Key operations (the owner)
@@ -150,7 +172,7 @@ All key operations run with `node scripts/registry-keys.mjs` (also `bun run regi
    - It writes `registry/keys/keys.json` (version 1, expires in 120 days, the key valid 90 days) and `keys.json.sig`, and prints the key id and dates.
    - Carry the secret file to a machine with `gh`, then run:
      ```sh
-     gh secret set REGISTRY_ONLINE_KEY --env registry-signing < registry-online.secret && shred -u registry-online.secret
+     gh secret set REGISTRY_ONLINE_KEY --env registry-signing < registry-online.secret && gh secret set REGISTRY_ONLINE_KEY --env registry-timestamp < registry-online.secret && shred -u registry-online.secret
      ```
 4. Check: `node scripts/registry-keys.mjs status` reports the two roots, "trust-root.ts pins exactly registry/keys", and "keys.json verifies under the root keys".
 5. Commit `registry/keys/` and `packages/core/src/infra/site-packs/trust-root.ts` (`feat(core): pin the site-pack registry root keys`), open the pull request and merge it. It holds only public keys, and gitleaks scans it.
@@ -171,8 +193,8 @@ The signing job warns from 14 days before the online key's `not_after`, and refu
    node scripts/registry-keys.mjs online-key --root <either root key> --secret-out <file>
    ```
    This adds the new key next to the old one in `keys.json` (expired keys are dropped) and re-signs it with a new version and a fresh 120-day expiry.
-2. Put the new secret in place: `gh secret set REGISTRY_ONLINE_KEY --env registry-signing < <file> && shred -u <file>`.
-3. Commit `registry/keys/keys.json` and `keys.json.sig` in a pull request and merge it. The merge signs and publishes with the new key; approve it.
+2. Put the new secret in both environments: `gh secret set REGISTRY_ONLINE_KEY --env registry-signing < <file> && gh secret set REGISTRY_ONLINE_KEY --env registry-timestamp < <file> && shred -u <file>`.
+3. Commit `registry/keys/keys.json` and `keys.json.sig` in a pull request and merge it. The merge signs and publishes with the new key; approve it. Until that signature is live, the weekly re-sign refuses: its key or `keys.json` is not the published one. So do steps 2 and 3 together.
 4. Once that index is live, drop the old key with `node scripts/registry-keys.mjs revoke --root <either root key> --key-id <old id>`, then commit and merge again.
 
 `keys.json` itself must also be re-signed at least every 120 days; rotating the online key does that. To extend it without a new key, run `node scripts/registry-keys.mjs sign-keys --root <either root key>`.
@@ -202,7 +224,7 @@ A root change needs a release, because the roots are built into each release. In
 
 Accepted for 0.3.0; watch or plan them:
 
-- **The first production runs.** The signing job waiting for approval in `registry-signing`, the build attestation, `fetch` and `carry` against the live site, and `registry-resign.yml` calling `website.yml` (its `workflow_call` permissions and concurrency) have only run in tests and pull-request previews. Watch the first runs after the key ceremony.
+- **The first production runs.** The `registry-timestamp` re-sign (D-90; covered by `scripts/registry/registry.test.ts`, not yet run on `main`), the signing job waiting for approval in `registry-signing`, the build attestation, `fetch` and `carry` against the live site, and `registry-resign.yml` calling `website.yml` (its `workflow_call` permissions and concurrency) have only run in tests and pull-request previews. Watch the first runs after the key ceremony.
 - **Root-key replacement** (above): `registry-keys.mjs` signs `keys.json` with one root, and the signing job verifies the published layout against the repository's roots, so the first signature after `init-roots --replace` refuses until the published `keys.json` carries a new root's signature.
 - **The attestation is not checked before `carry`.** A deploy that carries the published index verifies its signatures, not the build attestation (`gh attestation verify … --signer-workflow …/website.yml`).
 
@@ -215,5 +237,6 @@ Accepted for 0.3.0; watch or plan them:
 | `bun scripts/registry-build.ts --sync` | Rewrite `registry/packs` and `registry/versions` canonically, and archive each pack's current version. |
 | `node scripts/registry-keys.mjs dry-run --layout dist/registry/v1` | Rehearse the ceremony with throwaway keys. |
 | `node scripts/registry-sign.mjs sign --artefact dist/registry/v1 --out <dir> --test-keys <dir>` | Sign a build with a throwaway test root, as previews do. |
+| `node scripts/registry-sign.mjs resign --out <dir> --previous <live> --last-signed <dir>` | The weekly re-sign (needs `REGISTRY_ONLINE_KEY`): the last signature's content, fresh, or a refusal. |
 | `bun scripts/registry-verify.ts <dir> --test-root <dir>/test-root.pub --expect-pinned-refusal` | Verify a test-signed layout, and check that this build refuses it. |
 | `bunx browserhive sitepacks verify <dir>` | Verify a downloaded layout against the release's own root keys. |
