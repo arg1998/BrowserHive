@@ -83,6 +83,74 @@ describe('reachPressPoint', () => {
     for (const p of probes) expect(p).toEqual({ ox: 50, oy: 20 });
   });
 
+  it('a target that moved since its box was read is followed before the check (macOS CI, D-89)', async () => {
+    // The approach read the box one 40 px notch before the scroll landed (measured on macOS CI);
+    // the check is relative to the element's current box, so it passed and the press missed.
+    const moves: { x: number; y: number }[] = [];
+    const landed = { ...BOX, y: BOX.y - 40 };
+    const page = {
+      viewportSize: () => ({ width: 1280, height: 800 }),
+      mouse: {
+        move: async (x: number, y: number) => {
+          moves.push({ x, y });
+        },
+        down: async () => undefined,
+        up: async () => undefined,
+        wheel: async () => undefined,
+      },
+    };
+    const at = await reachPressPoint({
+      page,
+      locator: {
+        evaluate: async <R>() => clear as R,
+        boundingBox: async () => landed,
+      },
+      tracker: new CursorTracker(),
+      rng: seededRng('press'),
+      sleep: async () => undefined,
+      timeout: 30_000,
+      box: BOX,
+      first: { x: 150, y: 320 },
+      fixed: false,
+      settle: () => 0,
+    });
+    expect(at).toEqual({ x: 150, y: 280 });
+    const last = moves.at(-1);
+    expect(last).toEqual({ x: 150, y: 280 });
+  });
+
+  it('a target that keeps moving is never pressed (the native call waits for it to be stable)', async () => {
+    let y = BOX.y;
+    const page = {
+      viewportSize: () => ({ width: 1280, height: 800 }),
+      mouse: {
+        move: async () => undefined,
+        down: async () => undefined,
+        up: async () => undefined,
+        wheel: async () => undefined,
+      },
+    };
+    const at = await reachPressPoint({
+      page,
+      locator: {
+        evaluate: async <R>() => clear as R,
+        boundingBox: async () => {
+          y += 30;
+          return { ...BOX, y };
+        },
+      },
+      tracker: new CursorTracker(),
+      rng: seededRng('press'),
+      sleep: async () => undefined,
+      timeout: 30_000,
+      box: BOX,
+      first: { x: 150, y: 320 },
+      fixed: false,
+      settle: () => 0,
+    });
+    expect(at).toBeNull();
+  });
+
   it('a check that cannot run is no press', async () => {
     const { reach } = setup(['throws']);
     expect(await reach()).toBeNull();

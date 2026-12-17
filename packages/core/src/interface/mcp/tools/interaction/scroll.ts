@@ -105,7 +105,22 @@ export async function scrollInPage(args: ScrollScriptArgs): Promise<ScrollScript
     scroller.scrollTo({ left: args.x, top: args.y, behavior: args.behavior });
   }
   if (args.mode === 'read' && args.settle === true) {
-    // Two equal reads 34 ms apart, at most ~270 ms.
+    // A wheel's scroll reaches this thread with the next main frame, which can come 200 ms late on
+    // a slow host (macOS CI, measured): two frames first (at most 600 ms, for a page that renders
+    // none), then two equal reads 34 ms apart, at most ~270 ms.
+    await new Promise<void>((resolve) => {
+      let left = 2;
+      const cap = setTimeout(resolve, 600);
+      const step = (): void => {
+        left--;
+        if (left > 0) requestAnimationFrame(step);
+        else {
+          clearTimeout(cap);
+          resolve();
+        }
+      };
+      requestAnimationFrame(step);
+    });
     let last = read();
     for (let i = 0; i < 8; i++) {
       await new Promise((resolve) => setTimeout(resolve, 34));

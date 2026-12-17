@@ -54,12 +54,47 @@ export type PageScriptArg =
       readonly to: { readonly x: number; readonly y: number };
     }
   | { readonly op: 'clear-selection' }
+  /** Resolves after `frames` animation frames (at most `capMs`): see {@link afterFrames}. */
+  | { readonly op: 'frames'; readonly frames: number; readonly capMs: number }
   | {
       readonly op: 'wheel-point';
       /** `document`: a point whose wheel scrolls the document; `main`: the main scroller. */
       readonly scroller: 'document' | 'main';
       readonly pointer: { readonly x: number; readonly y: number } | null;
     };
+
+/**
+ * Waiting for the page to render before reading where a wheel left it. A CDP wheel's scroll runs on
+ * the compositor and reaches the main thread (`getBoundingClientRect`, `scrollY`) only with the next
+ * main frame. On a slow host frames come late and irregularly (macOS CI, measured: rAF median 33 ms,
+ * max 217 ms), so two reads 34 ms apart could both be stale and agree; two animation frames after
+ * the wheel's acknowledgement include its scroll (measured 6 of 6 there). Capped, for a page that
+ * renders no frames (hidden): the reads that follow still have to agree.
+ */
+export const FRAME_SETTLE = { frames: 2, capMs: 600 } as const;
+
+/**
+ * Runs on an element (a `locator.evaluate`, isolated world, the element's own frame): resolves
+ * `true` after `frames` animation frames, `false` when `capMs` passed first. Self-contained.
+ */
+export function afterFrames(
+  _el: Element,
+  arg: { readonly frames: number; readonly capMs: number },
+): Promise<boolean> {
+  return new Promise<boolean>((resolve) => {
+    let left = arg.frames;
+    const cap = setTimeout(() => resolve(false), arg.capMs);
+    const step = (): void => {
+      left--;
+      if (left > 0) requestAnimationFrame(step);
+      else {
+        clearTimeout(cap);
+        resolve(true);
+      }
+    };
+    requestAnimationFrame(step);
+  });
+}
 
 /** Answer of `wheel-point` (and of {@link wheelTargetOf}). */
 export interface WheelPoint {
@@ -71,6 +106,22 @@ export interface WheelPoint {
  * `clear-selection`, which empties the selection a reading selection left.
  */
 export function humanizePageScript(arg: PageScriptArg): unknown {
+  if (arg.op === 'frames') {
+    // Same as `afterFrames` (this function is serialized whole, so it cannot call it).
+    return new Promise<boolean>((resolve) => {
+      let left = arg.frames;
+      const cap = setTimeout(() => resolve(false), arg.capMs);
+      const step = (): void => {
+        left--;
+        if (left > 0) requestAnimationFrame(step);
+        else {
+          clearTimeout(cap);
+          resolve(true);
+        }
+      };
+      requestAnimationFrame(step);
+    });
+  }
   // Elements a pointer must not rest on, press on, or read from: interactive, navigational,
   // media, editable, or titled (a tooltip).
   const DENY =
